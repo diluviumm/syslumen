@@ -6,6 +6,9 @@ rust-version = "1.100"
 description = "Native syscall trace explorer for strace output"
 license = "MIT"
 repository = "https://github.com/diluviumm/syslumen"
+readme = "README.md"
+keywords = ["strace", "syscall", "trace", "debugging", "linux"]
+categories = ["development-tools::debugging", "command-line-utilities"]
 
 [dependencies]
 accesskit = "0.24"
