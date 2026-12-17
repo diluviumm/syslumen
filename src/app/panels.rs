@@ -161,6 +161,7 @@ impl SyslumenApp {
         entity: Entity<Self>,
         demo_tip: Entity<TooltipView>,
         open_tip: Entity<TooltipView>,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         div()
             .flex()
@@ -255,6 +256,77 @@ impl SyslumenApp {
                             .child("Open the bundled demo trace"),
                     ),
             )
+            .child(
+                div()
+                    .mt_4()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .w(px(520.))
+                    .child(
+                        div()
+                            .id("command-input")
+                            .flex_1()
+                            .flex()
+                            .items_center()
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgb(PANEL))
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .track_focus(&self.command_focus)
+                            .on_key_down(cx.listener(Self::on_command_key_down))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                window.focus(&this.command_focus, cx);
+                            }))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .text_xs()
+                                    .text_color(rgb(if self.command.is_empty() {
+                                        MUTED
+                                    } else {
+                                        TEXT
+                                    }))
+                                    .child(if self.command.is_empty() {
+                                        "run a command under strace...".to_owned()
+                                    } else {
+                                        format!("{}|", self.command)
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("run-command")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(ACCENT))
+                            .bg(rgb(0x14301f))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(0x1a4029)))
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| this.run_command(cx));
+                                }
+                            })
+                            .child(if self.running_command.is_some() {
+                                "running..."
+                            } else {
+                                "run under strace"
+                            }),
+                    ),
+            )
+            .children(self.running_command.as_ref().map(|command| {
+                div()
+                    .mt_2()
+                    .text_xs()
+                    .text_color(rgb(MUTED))
+                    .child(format!("running: {command}"))
+            }))
             .children((!self.settings.recent_files.is_empty()).then(|| {
                 div()
                     .mt_4()

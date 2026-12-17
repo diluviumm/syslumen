@@ -137,6 +137,9 @@ pub struct SyslumenApp {
     last_len: u64,
     filter_generation: u64,
     time_range: Option<(u64, u64)>,
+    command: String,
+    command_focus: FocusHandle,
+    running_command: Option<String>,
     bookmarks: Arc<HashSet<usize>>,
     bookmarked_only: bool,
     compare: Option<Arc<Trace>>,
@@ -196,6 +199,9 @@ impl SyslumenApp {
             last_len: 0,
             filter_generation: 0,
             time_range: None,
+            command: String::new(),
+            command_focus: cx.focus_handle(),
+            running_command: None,
             bookmarks: Arc::new(HashSet::new()),
             bookmarked_only: false,
             compare: None,
@@ -813,7 +819,7 @@ impl SyslumenApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.focus.is_focused(window) {
+        if self.focus.is_focused(window) || self.command_focus.is_focused(window) {
             return;
         }
         let keystroke = &event.keystroke;
@@ -906,6 +912,77 @@ impl SyslumenApp {
             self.schedule_filter(cx);
             cx.notify();
         }
+    }
+
+    fn on_command_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let keystroke = &event.keystroke;
+        match keystroke.key.as_str() {
+            "backspace" => {
+                self.command.pop();
+            }
+            "escape" => {
+                self.command.clear();
+                window.focus(&self.root_focus, cx);
+            }
+            "enter" => self.run_command(cx),
+            _ => {
+                if keystroke.modifiers.control && keystroke.key == "v" {
+                    if let Some(pasted) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        self.command.push_str(&pasted);
+                    }
+                } else if let Some(text) = &keystroke.key_char
+                    && !text.is_empty()
+                    && !text.chars().any(|c| c.is_control())
+                {
+                    self.command.push_str(text);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn run_command(&mut self, cx: &mut Context<Self>) {
+        if self.running_command.is_some() {
+            return;
+        }
+        let command = self.command.trim().to_owned();
+        if command.is_empty() {
+            return;
+        }
+        self.running_command = Some(command.clone());
+        self.error = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let run = command.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move { syslumen::run::trace_command(&run) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.running_command = None;
+                match result {
+                    Ok((trace, status)) => {
+                        this.load_trace(trace, format!("run: {command}").into());
+                        if !status.success() {
+                            this.error = Some(
+                                format!("Command exited with {status}; the trace is still loaded.")
+                                    .into(),
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        this.error = Some(format!("Could not run strace: {err}").into());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn format_time(t_ns: u64) -> String {
@@ -1729,7 +1806,7 @@ impl Render for SyslumenApp {
                 .child(content)
                 .into_any_element()
         } else {
-            self.render_welcome(entity.clone(), tip_demo, tip_open)
+            self.render_welcome(entity.clone(), tip_demo, tip_open, cx)
         };
 
         let error_banner = self.error.as_ref().map(|err| {

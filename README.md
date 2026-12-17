@@ -32,6 +32,7 @@ Syslumen is a native desktop explorer.
 - Also reads `perf script` and `ftrace` syscall output (enter/exit pairs are
   detected automatically).
 - Reads from stdin with `-`, so journald, SSH, Docker or HTTP sources can be piped in.
+- Runs a command under strace from the UI (or with `--run` on the CLI) and opens the result.
 - Drag and drop a trace onto the window, or explore the bundled demo trace.
 - Virtualized event table with time, pid, syscall, args, result and duration.
 - Click a column header to sort; click again to reverse, a third time to clear.
@@ -92,6 +93,7 @@ Open a specific view:
 ```sh
 syslumen --tab timeline trace.log   # events | timeline | summary
 syslumen --sort duration:desc trace.log
+syslumen --run "ls /etc"
 ```
 
 ### From a pipe or a remote source

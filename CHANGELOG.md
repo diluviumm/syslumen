@@ -13,6 +13,7 @@ All notable changes to Syslumen are documented here. The format follows
 - Man page (`docs/syslumen.1`); the desktop entry now accepts several files.
 - Filter keystrokes are debounced so very large traces filter once.
 - Export as CSV, JSON or Markdown; the format is a setting.
+- Run a command under strace from the welcome screen or with `--run`.
 
 ### Fixed
 

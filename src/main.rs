@@ -39,6 +39,7 @@ fn main() {
     let mut sort = None;
     let mut follow = false;
     let mut paths: Vec<String> = Vec::new();
+    let mut run: Option<String> = None;
     let mut rest = first.into_iter().chain(args);
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -53,6 +54,13 @@ fn main() {
                 });
             }
             "--follow" => follow = true,
+            "--run" => {
+                let Some(command) = rest.next() else {
+                    eprintln!("usage: syslumen --run <command>");
+                    std::process::exit(2);
+                };
+                run = Some(command);
+            }
             "--sort" => {
                 let Some(value) = rest.next() else {
                     eprintln!(
@@ -97,13 +105,27 @@ fn main() {
 
     let stdin_source = paths.len() == 1 && paths[0] == "-";
     let single = paths.len() == 1 && !stdin_source;
-    let follow = follow && single;
-    let source_path = if single {
+    let has_run = run.is_some();
+    let follow = follow && single && !has_run;
+    let source_path = if single && !has_run {
         Some(std::path::PathBuf::from(&paths[0]))
     } else {
         None
     };
-    let opened = if paths.is_empty() {
+    let opened = if let Some(command) = run {
+        match syslumen::run::trace_command(&command) {
+            Ok((trace, status)) => {
+                if !status.success() {
+                    eprintln!("command exited with {status}");
+                }
+                Some((trace, format!("run: {command}")))
+            }
+            Err(err) => {
+                eprintln!("could not run strace: {err}");
+                std::process::exit(1);
+            }
+        }
+    } else if paths.is_empty() {
         None
     } else {
         let trace = if stdin_source {
@@ -191,6 +213,7 @@ Options:
   --sort <COLUMN>       time | pid | syscall | result | duration
                         add :asc or :desc to pick the direction
   --follow              reload the trace when the file grows
+  --run <COMMAND>       run a command under strace and open its trace
   --summary <FILE>      print a terminal summary and exit
   -h, --help            show this help
   -V, --version         show the version
