@@ -67,7 +67,7 @@ fn main() {
                 ))),
                 ..Default::default()
             },
-            move |_, cx| cx.new(|_| app::SyslumenApp::new(trace, label)),
+            move |_, cx| cx.new(|cx| app::SyslumenApp::new(trace, label, cx)),
         )
         .detach_and_log_err(cx);
         cx.activate(true);
