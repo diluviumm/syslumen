@@ -38,6 +38,8 @@ Syslumen is a native desktop explorer.
 - Detail pane with parsed args, return value, flags, copy and close.
 - Per-thread timeline with zoom and pan, colored by syscall category.
 - Summary of syscalls by count, total time and error count.
+- Diff tab comparing the open trace with a second one, syscall by syscall.
+- Bookmarks (`b` or the star button) and reusable saved filters.
 - Open and export dialogs through the desktop portal, CSV export of the
   filtered events.
 - Settings (row density, tooltip delay, restore last trace) persisted in

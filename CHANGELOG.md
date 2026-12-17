@@ -6,6 +6,21 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Live tail with `--follow`: the trace reloads as the file grows.
+- Multi-file merge: `parse_many`, several CLI paths, multi-select in the open
+  dialog and drag and drop of multiple traces.
+- Diff tab that compares per-syscall call counts, time and errors against a
+  second trace.
+- Bookmarks (`b` or the star button) and a bookmarks-only filter.
+- Reusable saved filters, persisted in the settings file.
+- Timeline density aggregation for traces with more calls than pixels.
+- Scrollable detail pane.
+- Parser benchmarks with Criterion.
+- Accessibility roles and labels for tabs, buttons and event rows.
+- Desktop icon, `.desktop` entry, install script and release tarball script.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added

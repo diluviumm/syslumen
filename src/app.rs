@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::settings::{Density, SavedFilter, Settings};
+use accesskit::Role;
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Div, Entity, ExternalPaths,
@@ -1033,6 +1034,9 @@ impl SyslumenApp {
                 });
             })
             .child(label)
+            .role(Role::Tab)
+            .aria_selected(tab == active)
+            .aria_label(format!("{label} tab"))
     }
 
     fn control_button(
@@ -1061,6 +1065,8 @@ impl SyslumenApp {
                 });
             })
             .child(label)
+            .role(Role::Button)
+            .aria_label(label)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1315,6 +1321,15 @@ impl SyslumenApp {
                         if is_error {
                             row = row.text_color(rgb(ERROR_TEXT));
                         }
+                        row = row
+                            .role(Role::Row)
+                            .aria_selected(selected == Some(event_index))
+                            .aria_label(format!(
+                                "{} {} {}",
+                                Self::format_time(event.t_ns),
+                                event.name.as_str(text),
+                                Self::ret_text(event, text)
+                            ));
                         row
                     })
                     .collect::<Vec<_>>()
@@ -2476,7 +2491,9 @@ impl Render for SyslumenApp {
                                     });
                                 }
                             })
-                            .child("Open..."),
+                            .child("Open...")
+                            .role(Role::Button)
+                            .aria_label("Open a trace file"),
                     )
                     .child(
                         div()
@@ -2500,7 +2517,9 @@ impl Render for SyslumenApp {
                                     });
                                 }
                             })
-                            .child("settings"),
+                            .child("settings")
+                            .role(Role::Button)
+                            .aria_label("Open settings"),
                     )
                     .child(
                         div()
@@ -2524,7 +2543,9 @@ impl Render for SyslumenApp {
                                     });
                                 }
                             })
-                            .child("? help"),
+                            .child("? help")
+                            .role(Role::Button)
+                            .aria_label("Open help"),
                     ),
             );
 
