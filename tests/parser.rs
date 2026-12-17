@@ -1,6 +1,6 @@
 use std::fs;
 
-use syslumen::model::{EventKind, Ret, parse, parse_file, parse_many};
+use syslumen::model::{AppendState, EventKind, Ret, parse, parse_file, parse_many};
 
 fn fixture(name: &str) -> String {
     fs::read_to_string(format!(
@@ -185,4 +185,54 @@ fn rejects_files_above_the_span_limit() {
     let result = parse_file(&path);
     assert!(result.is_err());
     std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn appending_chunks_matches_a_full_parse() {
+    let mut text = String::new();
+    for i in 0..200 {
+        text.push_str(&format!(
+            "{} 10:00:{:02}.{:06} openat(AT_FDCWD, \"/tmp/file{}\", O_RDONLY) = {} <0.00000{}>\n",
+            1000 + i % 5,
+            i % 60,
+            i * 1000,
+            i,
+            i % 10,
+            i % 10
+        ));
+    }
+    let full = parse(&text);
+    let split = text[..1000].rfind('\n').unwrap() + 1;
+    let mut trace = parse(&text[..split]);
+    let mut state = AppendState::from_trace(&trace, split);
+    for chunk in text[split..].as_bytes().chunks(700) {
+        trace.append(std::str::from_utf8(chunk).unwrap(), &mut state);
+    }
+    assert_eq!(trace.text.as_str(), full.text.as_str());
+    assert_eq!(trace.events.len(), full.events.len());
+    assert_eq!(trace.stats.lines, full.stats.lines);
+    assert_eq!(trace.stats.parsed, full.stats.parsed);
+    assert_eq!(trace.stats.unparsed, full.stats.unparsed);
+    for (a, b) in trace.events.iter().zip(full.events.iter()) {
+        assert_eq!(a.name, b.name);
+        assert_eq!(a.args, b.args);
+        assert_eq!(a.ret, b.ret);
+        assert_eq!(a.t_ns, b.t_ns);
+        assert_eq!(a.pid, b.pid);
+    }
+}
+
+#[test]
+fn appending_pairs_calls_split_across_chunks() {
+    let first = "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY <unfinished ...>\n";
+    let second = "1 10:00:00.000100 <... openat resumed>) = 3 <0.000100>\n";
+    let mut trace = parse(first);
+    assert_eq!(trace.stats.open_at_end, 1);
+    let mut state = AppendState::from_trace(&trace, first.len());
+    trace.append(second, &mut state);
+    assert_eq!(trace.events.len(), 1);
+    assert_eq!(trace.stats.paired, 1);
+    assert_eq!(trace.stats.open_at_end, 0);
+    assert_eq!(trace.events[0].ret, Ret::Int(3));
+    assert_eq!(trace.events[0].dur_ns, Some(100_000));
 }

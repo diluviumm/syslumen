@@ -14,6 +14,7 @@ All notable changes to Syslumen are documented here. The format follows
 - Filter keystrokes are debounced so very large traces filter once.
 - Export as CSV, JSON or Markdown; the format is a setting.
 - Run a command under strace from the welcome screen or with `--run`.
+- Live tail parses only the appended bytes instead of the whole file.
 
 ### Fixed
 

@@ -13,7 +13,7 @@ use gpui::{
     UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size,
     uniform_list,
 };
-use syslumen::model::{Event, EventFlags, EventKind, Ret, Summary, Trace};
+use syslumen::model::{AppendState, Event, EventFlags, EventKind, Ret, Summary, Trace, TraceText};
 
 mod panels;
 mod table;
@@ -135,6 +135,7 @@ pub struct SyslumenApp {
     follow_path: Option<PathBuf>,
     follow_generation: u64,
     last_len: u64,
+    follow_state: Option<AppendState>,
     filter_generation: u64,
     time_range: Option<(u64, u64)>,
     command: String,
@@ -197,6 +198,7 @@ impl SyslumenApp {
             follow_path: source,
             follow_generation: 0,
             last_len: 0,
+            follow_state: None,
             filter_generation: 0,
             time_range: None,
             command: String::new(),
@@ -218,9 +220,7 @@ impl SyslumenApp {
         if this.follow
             && let Some(path) = this.follow_path.clone()
         {
-            this.follow_generation += 1;
-            this.last_len = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-            this.spawn_follow(path, cx);
+            this.start_follow(path, cx);
         }
         if let Some(display) = source_display {
             this.restore_bookmarks(&display);
@@ -570,10 +570,7 @@ impl SyslumenApp {
         self.follow_generation += 1;
         if self.follow {
             match self.follow_path.clone() {
-                Some(path) => {
-                    self.last_len = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-                    self.spawn_follow(path, cx);
-                }
+                Some(path) => self.start_follow(path, cx),
                 None => {
                     self.follow = false;
                     self.error = Some("Open a trace file first to follow it.".into());
@@ -581,6 +578,22 @@ impl SyslumenApp {
             }
         }
         cx.notify();
+    }
+
+    fn start_follow(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if let Some(trace) = Arc::get_mut(&mut self.trace)
+            && matches!(&trace.text, TraceText::Mapped(_))
+        {
+            // A mapped file cannot grow in place: copy it once so appended
+            // bytes can be parsed incrementally.
+            let owned = trace.text.as_str().to_owned();
+            trace.text = TraceText::Owned(owned);
+        }
+        let len = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+        self.last_len = len;
+        self.follow_state = Some(AppendState::from_trace(&self.trace, len as usize));
+        self.follow_generation += 1;
+        self.spawn_follow(path, cx);
     }
 
     fn spawn_follow(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -610,6 +623,87 @@ impl SyslumenApp {
                     continue;
                 }
 
+                let shrunk = len < last_len;
+                let read_path = path.clone();
+                let bytes = if shrunk {
+                    Vec::new()
+                } else {
+                    cx.background_executor()
+                        .spawn(async move {
+                            use std::io::{Read, Seek, SeekFrom};
+                            let mut file = std::fs::File::open(&read_path)?;
+                            file.seek(SeekFrom::Start(last_len))?;
+                            let mut buffer = Vec::new();
+                            file.read_to_end(&mut buffer)?;
+                            Ok::<_, std::io::Error>(buffer)
+                        })
+                        .await
+                        .unwrap_or_default()
+                };
+                let valid = match std::str::from_utf8(&bytes) {
+                    Ok(_) => bytes.len(),
+                    Err(err) => err.valid_up_to(),
+                };
+                if !shrunk && valid == 0 {
+                    continue;
+                }
+                let chunk = std::str::from_utf8(&bytes[..valid])
+                    .unwrap_or_default()
+                    .to_owned();
+                let consumed = valid as u64;
+
+                let outcome = this
+                    .update(cx, |this, cx| {
+                        if !(this.follow && this.follow_generation == generation) {
+                            return None;
+                        }
+                        if !shrunk {
+                            let events_before = this.trace.events.len();
+                            let mut appended = false;
+                            if let Some(trace) = Arc::get_mut(&mut this.trace)
+                                && matches!(&trace.text, TraceText::Owned(_))
+                            {
+                                if this.follow_state.is_none() {
+                                    this.follow_state = Some(AppendState::from_trace(
+                                        trace,
+                                        this.last_len as usize,
+                                    ));
+                                }
+                                if let Some(state) = this.follow_state.as_mut() {
+                                    appended = trace.append(&chunk, state);
+                                }
+                            }
+                            if appended {
+                                this.last_len += consumed;
+                                if let Some(max) = this.trace.events[events_before..]
+                                    .iter()
+                                    .map(|event| event.t_ns)
+                                    .max()
+                                {
+                                    this.t_max = this.t_max.max(max);
+                                }
+                                this.summary = this.trace.summary();
+                                this.apply_filter();
+                                if !this.visible.is_empty() {
+                                    this.scroll_handle.scroll_to_item(
+                                        this.visible.len() - 1,
+                                        ScrollStrategy::Bottom,
+                                    );
+                                }
+                                cx.notify();
+                                return Some(true);
+                            }
+                        }
+                        Some(false)
+                    })
+                    .unwrap_or(None);
+                match outcome {
+                    None => break,
+                    Some(true) => continue,
+                    Some(false) => {}
+                }
+
+                // Fallback: the file shrank or the trace cannot grow in place.
                 let read_path = path.clone();
                 let parsed = cx
                     .background_executor()
@@ -618,12 +712,13 @@ impl SyslumenApp {
                 let Ok(trace) = parsed else {
                     continue;
                 };
-
                 let keep_going = this
                     .update(cx, |this, cx| {
                         if this.follow && this.follow_generation == generation {
                             this.last_len = len;
                             this.update_trace(trace);
+                            this.follow_state =
+                                Some(AppendState::from_trace(&this.trace, len as usize));
                             if !this.visible.is_empty() {
                                 this.scroll_handle
                                     .scroll_to_item(this.visible.len() - 1, ScrollStrategy::Bottom);

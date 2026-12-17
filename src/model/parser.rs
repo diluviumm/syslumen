@@ -100,25 +100,98 @@ fn timestamp_token(line: &str) -> Option<&str> {
     looks_like_timestamp(token).then_some(token)
 }
 
+/// State carried between incremental parses of appended text.
+#[derive(Default)]
+pub struct AppendState {
+    parsed_len: usize,
+    pending: HashMap<u32, usize>,
+}
+
+impl AppendState {
+    pub fn new(parsed_len: usize) -> Self {
+        Self {
+            parsed_len,
+            pending: HashMap::new(),
+        }
+    }
+
+    /// Rebuilds the state of a trace parsed so far, keeping open calls paired.
+    pub fn from_trace(trace: &Trace, parsed_len: usize) -> Self {
+        let pending = trace
+            .events
+            .iter()
+            .enumerate()
+            .filter(|(_, event)| {
+                event.flags.contains(EventFlags::UNFINISHED)
+                    && !event.flags.contains(EventFlags::PAIRED)
+            })
+            .map(|(index, event)| (event.pid, index))
+            .collect();
+        Self {
+            parsed_len,
+            pending,
+        }
+    }
+
+    pub fn parsed_len(&self) -> usize {
+        self.parsed_len
+    }
+}
+
+impl Trace {
+    /// Appends file growth and parses only the new complete lines.
+    ///
+    /// A partial trailing line stays unparsed until more text arrives. Only
+    /// owned traces can grow; mapped traces return `false` unchanged.
+    pub fn append(&mut self, more: &str, state: &mut AppendState) -> bool {
+        let TraceText::Owned(text) = &mut self.text else {
+            return false;
+        };
+        text.push_str(more);
+        let available = &text[state.parsed_len..];
+        let cut = available.rfind('\n').map(|index| index + 1).unwrap_or(0);
+        if cut > 0 {
+            parse_lines(
+                &available[..cut],
+                state.parsed_len,
+                &mut self.events,
+                &mut state.pending,
+                &mut self.stats,
+            );
+            state.parsed_len += cut;
+        }
+        self.stats.open_at_end = state.pending.len();
+        true
+    }
+}
+
 fn parse_inner(text: &str) -> (Vec<Event>, ParseStats) {
     let mut events = Vec::new();
     let mut stats = ParseStats::default();
     let mut pending: HashMap<u32, usize> = HashMap::new();
-    let mut offset = 0usize;
+    parse_lines(text, 0, &mut events, &mut pending, &mut stats);
+    stats.open_at_end = pending.len();
+    (events, stats)
+}
 
+fn parse_lines(
+    text: &str,
+    base_offset: usize,
+    events: &mut Vec<Event>,
+    pending: &mut HashMap<u32, usize>,
+    stats: &mut ParseStats,
+) {
+    let mut offset = 0usize;
     for chunk in text.split_inclusive('\n') {
         let line = chunk.trim_end_matches(['\n', '\r']);
-        let base = offset;
+        let base = base_offset + offset;
         offset += chunk.len();
         if line.trim().is_empty() {
             continue;
         }
         stats.lines += 1;
-        parse_line(line, base, &mut events, &mut pending, &mut stats);
+        parse_line(line, base, events, pending, stats);
     }
-
-    stats.open_at_end = pending.len();
-    (events, stats)
 }
 
 /// Parses several traces and merges their events in chronological order.
