@@ -61,7 +61,13 @@ Vulkan support.
 cargo build --release
 ```
 
-Install for the current user (binary, icon and desktop entry):
+Install from crates.io:
+
+```sh
+cargo install syslumen
+```
+
+Install the desktop entry and icon for the current user:
 
 ```sh
 ./packaging/install.sh

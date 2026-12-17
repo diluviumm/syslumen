@@ -6,6 +6,10 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Published on crates.io: `cargo install syslumen`.
+
 ### Fixed
 
 - The parser no longer panics on malformed timestamps or a missing return value.
