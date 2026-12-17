@@ -1,6 +1,6 @@
 use std::fs;
 
-use syscillator::model::{EventKind, Ret, parse};
+use syslumen::model::{EventKind, Ret, parse};
 
 fn fixture(name: &str) -> String {
     fs::read_to_string(format!(
@@ -26,7 +26,7 @@ fn parses_ls_fixture() {
         .expect("ls should open a file");
     assert!(openat.dur_ns.unwrap_or(0) > 0);
     assert!(matches!(openat.ret, Ret::Int(3)));
-    assert!(!openat.flags.contains(syscillator::model::EventFlags::ERROR));
+    assert!(!openat.flags.contains(syslumen::model::EventFlags::ERROR));
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn merges_unfinished_with_resumed() {
     let event = &trace.events[0];
     assert_eq!(event.dur_ns, Some(100_000));
     assert!(event.args_tail.is_some());
-    assert!(event.flags.contains(syscillator::model::EventFlags::PAIRED));
+    assert!(event.flags.contains(syslumen::model::EventFlags::PAIRED));
 }
 
 #[test]

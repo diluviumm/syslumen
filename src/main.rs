@@ -101,14 +101,14 @@ fn main() {
     let first = args.next();
     if first.as_deref() == Some("--summary") {
         let Some(path) = args.next() else {
-            eprintln!("usage: syscillator --summary <trace-file>");
+            eprintln!("usage: syslumen --summary <trace-file>");
             std::process::exit(2);
         };
         let text = std::fs::read_to_string(&path).unwrap_or_else(|err| {
             eprintln!("failed to read {path}: {err}");
             std::process::exit(1);
         });
-        let trace = syscillator::model::parse(&text);
+        let trace = syslumen::model::parse(&text);
         let summary = trace.summary();
         println!(
             "lines={} parsed={} unparsed={} events={} syscalls={} errors={}",
