@@ -109,7 +109,7 @@ Print a terminal summary (headless, useful for scripts):
 syslumen --summary trace.log
 ```
 
-Supported strace flags: `-f`, `-tt` or `-ttt`, `-T`, `-y`. The timestamp is
+Supported strace flags: `-f`, `-tt` or `-ttt`, `-r`, `-T`, `-y`. The timestamp is
 required; without `-tt`/`-ttt` lines cannot be placed in time.
 
 `perf script` and `ftrace` syscall traces are detected automatically and paired

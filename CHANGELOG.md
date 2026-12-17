@@ -20,6 +20,7 @@ All notable changes to Syslumen are documented here. The format follows
 - Parser benchmarks with Criterion.
 - Memory-mapped parsing for single-file opens; the 512 MB limit is gone.
 - `perf script` and `ftrace` syscall formats, detected automatically.
+- `strace -r` relative timestamps are accumulated, and padded pid fields are accepted.
 - Trace input from stdin (`-`), so journald, SSH, Docker or HTTP output can be piped in.
 - Larger click targets and keyboard-shortcut metadata for accessibility.
 - Captioned tour video (`docs/tour.mp4`).

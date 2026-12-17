@@ -11,7 +11,7 @@ pub fn parse(text: &str) -> Trace {
     if perf::looks_like_perf(text) {
         return perf::parse_perf(text);
     }
-    let (events, stats) = parse_inner(text);
+    let (events, stats) = parse_strace(text);
     Trace {
         text: TraceText::Owned(text.to_owned()),
         events,
@@ -31,13 +31,67 @@ pub fn parse_file(path: &Path) -> std::io::Result<Trace> {
     let (events, stats) = if perf::looks_like_perf(text) {
         perf::parse_inner(text)
     } else {
-        parse_inner(text)
+        parse_strace(text)
     };
     Ok(Trace {
         text: TraceText::Mapped(map),
         events,
         stats,
     })
+}
+
+/// Parses strace text and turns `-r` deltas into cumulative timestamps.
+fn parse_strace(text: &str) -> (Vec<Event>, ParseStats) {
+    let relative = uses_relative_time(text);
+    let (mut events, stats) = parse_inner(text);
+    if relative {
+        let mut running = 0u64;
+        for event in &mut events {
+            running = running.saturating_add(event.t_ns);
+            event.t_ns = running;
+        }
+    }
+    (events, stats)
+}
+
+/// True when the first timestamp is a small value without a `HH:MM:SS` part,
+/// which is how `strace -r` prints the delta since the previous line.
+fn uses_relative_time(text: &str) -> bool {
+    text.lines()
+        .find_map(timestamp_token)
+        .and_then(|token| token.split_once('.'))
+        .and_then(|(whole, _)| whole.parse::<u64>().ok())
+        .is_some_and(|seconds| seconds < 86_400)
+}
+
+/// The timestamp token of a line, using the same prefix rules as the parser.
+fn timestamp_token(line: &str) -> Option<&str> {
+    let bytes = line.as_bytes();
+    let mut pos = 0usize;
+    if line.starts_with("[pid ") {
+        pos = line.find(']')? + 1;
+    } else {
+        let mut digits = 0usize;
+        while digits < bytes.len() && bytes[digits].is_ascii_digit() {
+            digits += 1;
+        }
+        if digits > 0 && bytes.get(digits) == Some(&b' ') {
+            let mut after = digits;
+            while bytes.get(after) == Some(&b' ') {
+                after += 1;
+            }
+            let token = line[after..].split(' ').next().unwrap_or("");
+            if !looks_like_timestamp(token) {
+                return None;
+            }
+            pos = after;
+        }
+    }
+    while bytes.get(pos) == Some(&b' ') {
+        pos += 1;
+    }
+    let token = line[pos..].split(' ').next().unwrap_or("");
+    looks_like_timestamp(token).then_some(token)
 }
 
 fn parse_inner(text: &str) -> (Vec<Event>, ParseStats) {
@@ -144,10 +198,14 @@ fn parse_line(
             digits += 1;
         }
         if digits > 0 && bytes.get(digits) == Some(&b' ') {
-            let token = line[digits + 1..].split(' ').next().unwrap_or("");
+            let mut after = digits;
+            while bytes.get(after) == Some(&b' ') {
+                after += 1;
+            }
+            let token = line[after..].split(' ').next().unwrap_or("");
             if looks_like_timestamp(token) {
                 pid = line[..digits].parse().ok();
-                pos = digits + 1;
+                pos = after;
             }
         }
     }

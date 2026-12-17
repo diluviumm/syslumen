@@ -164,3 +164,14 @@ fn parses_ftrace_syscalls() {
         "fd: 3, buf: 0x7f00, count: 0x10"
     );
 }
+
+#[test]
+fn accumulates_relative_timestamps() {
+    // Captured with: strace -r -f -e trace=openat,read ls /tmp
+    let text = "1622255      0.000000 openat(AT_FDCWD, \"/etc/ld.so.cache\", O_RDONLY|O_CLOEXEC) = 3\n1622255      0.000106 openat(AT_FDCWD, \"/usr/lib/libcap.so.2\", O_RDONLY|O_CLOEXEC) = 3\n";
+    let trace = parse(text);
+    assert_eq!(trace.events.len(), 2);
+    assert_eq!(trace.events[0].t_ns, 0);
+    assert_eq!(trace.events[1].t_ns, 106_000);
+    assert_eq!(trace.stats.unparsed, 0);
+}

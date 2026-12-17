@@ -69,8 +69,9 @@ Micro-benchmarks (`cargo bench --bench parser`, release build):
 
 ## Known limits
 
-- Timestamps are required (`-tt` or `-ttt`); `-r` relative timestamps are not
-  interpreted yet.
+- Timestamps are required (`-tt`, `-ttt` or `-r`); lines without one cannot be
+  placed in time.
+- Multi-line syscall arguments are not stitched into one event yet.
 - A single trace file is memory-mapped (`TraceText::Mapped`); merging several
   files copies them into one owned buffer.
 - Only Linux is targeted.
