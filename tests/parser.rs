@@ -1,6 +1,6 @@
 use std::fs;
 
-use syslumen::model::{EventKind, Ret, parse, parse_many};
+use syslumen::model::{EventKind, Ret, parse, parse_file, parse_many};
 
 fn fixture(name: &str) -> String {
     fs::read_to_string(format!(
@@ -22,7 +22,7 @@ fn parses_ls_fixture() {
     let openat = trace
         .events
         .iter()
-        .find(|e| e.name.as_str(&trace.text) == "openat")
+        .find(|e| e.name.as_str(trace.text.as_str()) == "openat")
         .expect("ls should open a file");
     assert!(openat.dur_ns.unwrap_or(0) > 0);
     assert!(matches!(openat.ret, Ret::Int(3)));
@@ -102,8 +102,32 @@ fn merges_multiple_traces_by_time_and_rebases_spans() {
 
     assert_eq!(merged.stats.lines, 2);
     assert_eq!(merged.events.len(), 2);
-    assert_eq!(merged.events[0].name.as_str(&merged.text), "openat");
-    assert_eq!(merged.events[1].name.as_str(&merged.text), "read");
-    assert_eq!(merged.events[1].args.as_str(&merged.text), "3, \"x\", 1");
+    assert_eq!(merged.events[0].name.as_str(merged.text.as_str()), "openat");
+    assert_eq!(merged.events[1].name.as_str(merged.text.as_str()), "read");
+    assert_eq!(
+        merged.events[1].args.as_str(merged.text.as_str()),
+        "3, \"x\", 1"
+    );
     assert_eq!(merged.events[0].pid, 1);
+}
+
+#[test]
+fn parses_a_file_through_mmap() {
+    let path = std::env::temp_dir().join(format!(
+        "syslumen-mmap-{}-{}.log",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::write(
+        &path,
+        "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000001>\n",
+    )
+    .unwrap();
+    let trace = parse_file(&path).unwrap();
+    assert_eq!(trace.events.len(), 1);
+    assert_eq!(trace.events[0].name.as_str(trace.text.as_str()), "openat");
+    std::fs::remove_file(&path).unwrap();
 }

@@ -18,6 +18,7 @@ All notable changes to Syslumen are documented here. The format follows
 - Timeline density aggregation for traces with more calls than pixels.
 - Scrollable detail pane.
 - Parser benchmarks with Criterion.
+- Memory-mapped parsing for single-file opens; the 512 MB limit is gone.
 - Accessibility roles and labels for tabs, buttons and event rows.
 - Desktop icon, `.desktop` entry, install script and release tarball script.
 

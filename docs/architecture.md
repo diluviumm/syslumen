@@ -62,6 +62,6 @@ Micro-benchmarks (`cargo bench --bench parser`, release build):
 
 - Timestamps are required (`-tt` or `-ttt`); `-r` relative timestamps are not
   interpreted yet.
-- The whole trace is held in memory; files above 512 MB are rejected when opened
-  from the UI.
+- A single trace file is memory-mapped (`TraceText::Mapped`); merging several
+  files copies them into one owned buffer.
 - Only Linux is targeted.

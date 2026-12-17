@@ -86,15 +86,22 @@ fn main() {
     let opened = if paths.is_empty() {
         None
     } else {
-        let mut texts = Vec::new();
-        for path in &paths {
-            texts.push(std::fs::read_to_string(path).unwrap_or_else(|err| {
-                eprintln!("failed to read {path}: {err}");
+        let trace = if paths.len() == 1 {
+            syslumen::model::parse_file(std::path::Path::new(&paths[0])).unwrap_or_else(|err| {
+                eprintln!("failed to read {}: {err}", paths[0]);
                 std::process::exit(1);
-            }));
-        }
-        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let trace = parse_many(&refs);
+            })
+        } else {
+            let mut texts = Vec::new();
+            for path in &paths {
+                texts.push(std::fs::read_to_string(path).unwrap_or_else(|err| {
+                    eprintln!("failed to read {path}: {err}");
+                    std::process::exit(1);
+                }));
+            }
+            let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+            parse_many(&refs)
+        };
         let label = paths
             .iter()
             .filter_map(|path| {

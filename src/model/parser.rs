@@ -1,11 +1,38 @@
 //! Line parser for `strace -f -tt -T -y` output.
 
 use std::collections::HashMap;
+use std::path::Path;
 
-use super::event::{Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace};
+use super::event::{Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText};
 
 /// Parses an `strace` trace. Unknown lines are counted, never fatal.
 pub fn parse(text: &str) -> Trace {
+    let (events, stats) = parse_inner(text);
+    Trace {
+        text: TraceText::Owned(text.to_owned()),
+        events,
+        stats,
+    }
+}
+
+/// Parses a trace file through a read-only memory map, without copying it.
+pub fn parse_file(path: &Path) -> std::io::Result<Trace> {
+    let file = std::fs::File::open(path)?;
+    // SAFETY: the mapping is read-only and kept alive inside the returned trace.
+    let map = unsafe { memmap2::Mmap::map(&file)? };
+    std::str::from_utf8(&map)
+        .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
+    // SAFETY: validated as UTF-8 just above.
+    let text = unsafe { std::str::from_utf8_unchecked(&map) };
+    let (events, stats) = parse_inner(text);
+    Ok(Trace {
+        text: TraceText::Mapped(map),
+        events,
+        stats,
+    })
+}
+
+fn parse_inner(text: &str) -> (Vec<Event>, ParseStats) {
     let mut events = Vec::new();
     let mut stats = ParseStats::default();
     let mut pending: HashMap<u32, usize> = HashMap::new();
@@ -23,11 +50,7 @@ pub fn parse(text: &str) -> Trace {
     }
 
     stats.open_at_end = pending.len();
-    Trace {
-        text: text.to_owned(),
-        events,
-        stats,
-    }
+    (events, stats)
 }
 
 /// Parses several traces and merges their events in chronological order.
@@ -49,7 +72,7 @@ pub fn parse_many(texts: &[&str]) -> Trace {
             stats: source_stats,
         } = parse(text);
         let offset = combined.len() as u32;
-        combined.push_str(&source);
+        combined.push_str(source.as_str());
         if !combined.ends_with('\n') {
             combined.push('\n');
         }
@@ -70,7 +93,7 @@ pub fn parse_many(texts: &[&str]) -> Trace {
     events.sort_by_key(|event| event.t_ns);
 
     Trace {
-        text: combined,
+        text: TraceText::Owned(combined),
         events,
         stats,
     }

@@ -153,7 +153,7 @@ impl SyslumenApp {
     ) -> Self {
         let loaded = trace.is_some();
         let trace = trace.unwrap_or(Trace {
-            text: String::new(),
+            text: String::new().into(),
             events: Vec::new(),
             stats: Default::default(),
         });
@@ -237,23 +237,6 @@ impl SyslumenApp {
         if paths.is_empty() {
             return;
         }
-        for path in paths {
-            if let Ok(meta) = std::fs::metadata(path)
-                && meta.len() > 512 * 1024 * 1024
-            {
-                self.error = Some(
-                    format!(
-                        "{} is {:.0} MB. Streaming huge files is not implemented yet; open a trace under 512 MB.",
-                        path.display(),
-                        meta.len() as f64 / 1e6
-                    )
-                    .into(),
-                );
-                cx.notify();
-                return;
-            }
-        }
-
         let paths = paths.to_vec();
         self.loading = true;
         self.error = None;
@@ -263,12 +246,16 @@ impl SyslumenApp {
             let loaded = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut texts = Vec::with_capacity(read_paths.len());
-                    for path in &read_paths {
-                        texts.push(std::fs::read_to_string(path)?);
+                    if read_paths.len() == 1 {
+                        syslumen::model::parse_file(&read_paths[0])
+                    } else {
+                        let mut texts = Vec::with_capacity(read_paths.len());
+                        for path in &read_paths {
+                            texts.push(std::fs::read_to_string(path)?);
+                        }
+                        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+                        Ok::<_, std::io::Error>(syslumen::model::parse_many(&refs))
                     }
-                    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-                    Ok::<_, std::io::Error>(syslumen::model::parse_many(&refs))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -566,10 +553,7 @@ impl SyslumenApp {
                 let read_path = path.clone();
                 let parsed = cx
                     .background_executor()
-                    .spawn(async move {
-                        std::fs::read_to_string(&read_path)
-                            .map(|text| syslumen::model::parse(&text))
-                    })
+                    .spawn(async move { syslumen::model::parse_file(&read_path) })
                     .await;
                 let Ok(trace) = parsed else {
                     continue;
@@ -965,9 +949,7 @@ impl SyslumenApp {
             let read_path = path.clone();
             let loaded = cx
                 .background_executor()
-                .spawn(async move {
-                    std::fs::read_to_string(&read_path).map(|text| syslumen::model::parse(&text))
-                })
+                .spawn(async move { syslumen::model::parse_file(&read_path) })
                 .await;
             let label = path
                 .file_name()

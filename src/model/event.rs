@@ -112,10 +112,33 @@ pub struct ParseStats {
     pub open_at_end: usize,
 }
 
+/// Source text of a trace: owned in memory or mapped from a file.
+#[derive(Debug)]
+pub enum TraceText {
+    Owned(String),
+    Mapped(memmap2::Mmap),
+}
+
+impl TraceText {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Owned(text) => text,
+            // Only `parse_file` builds this variant, after UTF-8 validation.
+            Self::Mapped(map) => unsafe { std::str::from_utf8_unchecked(map) },
+        }
+    }
+}
+
+impl From<String> for TraceText {
+    fn from(text: String) -> Self {
+        Self::Owned(text)
+    }
+}
+
 /// A parsed trace: the source text plus spans into it.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Trace {
-    pub text: String,
+    pub text: TraceText,
     pub events: Vec<Event>,
     pub stats: ParseStats,
 }

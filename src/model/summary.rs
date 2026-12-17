@@ -26,7 +26,7 @@ impl Trace {
             if event.kind != EventKind::Syscall {
                 continue;
             }
-            let name = event.name.as_str(&self.text);
+            let name = event.name.as_str(self.text.as_str());
             let agg = map.entry(name).or_insert_with(|| NameAgg {
                 name: name.to_owned(),
                 ..NameAgg::default()
