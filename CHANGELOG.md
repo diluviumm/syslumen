@@ -17,6 +17,7 @@ All notable changes to Syslumen are documented here. The format follows
 - Live tail parses only the appended bytes instead of the whole file.
 - Per-event notes, persisted per trace, with a notes-only filter.
 - Opt-in logging with `SYSLUMEN_LOG=1` (or `debug`).
+- Headless GPUI smoke test that renders every tab.
 
 ### Fixed
 

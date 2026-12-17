@@ -2173,8 +2173,8 @@ fn timeline_window(zoom: f64, pan: f64, t_min: u64, t_max: u64) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCENT, BG, ERROR_TEXT, MUTED, PANEL, SELECTED, TEXT, contains_ci, csv_escape, json_escape,
-        markdown_escape, timeline_window,
+        ACCENT, BG, ERROR_TEXT, MUTED, PANEL, SELECTED, SyslumenApp, TEXT, Tab, contains_ci,
+        csv_escape, json_escape, markdown_escape, timeline_window,
     };
 
     #[test]
@@ -2227,6 +2227,27 @@ mod tests {
     fn export_cells_escape_per_format() {
         assert_eq!(json_escape("a\"b\\c\nd"), "a\\\"b\\\\c\\nd");
         assert_eq!(markdown_escape("a|b\nc"), "a\\|b c");
+    }
+
+    #[gpui::test]
+    fn renders_every_tab(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        for tab in [Tab::Events, Tab::Timeline, Tab::Summary, Tab::Diff] {
+            window
+                .update(cx, |app, _, _| {
+                    app.tab = tab;
+                    app.apply_filter();
+                })
+                .unwrap();
+            cx.update_window(gpui::AnyWindowHandle::from(window), |_, window, cx| {
+                window.draw(cx).clear(cx)
+            })
+            .unwrap();
+        }
     }
 
     #[test]
