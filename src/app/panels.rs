@@ -1,0 +1,820 @@
+use super::*;
+
+impl SyslumenApp {
+    pub(super) fn render_detail(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let copy_tip = self.tip("Copy this raw trace line to the clipboard.", cx);
+        let bookmark_tip = self.tip("Bookmark this event, or press b while it is selected.", cx);
+        let close_tip = self.tip("Close the detail panel.", cx);
+        let index = self.selected?;
+        let event = self.trace.events.get(index)?;
+        let bookmarked = self.bookmarks.contains(&index);
+        let text = self.trace.text.as_str();
+
+        let name = event.name.as_str(text).to_owned();
+        let mut args = event.args.as_str(text).to_owned();
+        if let Some(tail) = event.args_tail {
+            args.push_str(" ... ");
+            args.push_str(tail.as_str(text));
+        }
+        let kind = match event.kind {
+            EventKind::Syscall => "syscall",
+            EventKind::Exit => "exit",
+            EventKind::Signal => "signal",
+        };
+        let mut flags = String::new();
+        if event.flags.contains(EventFlags::ERROR) {
+            flags.push_str("ERROR ");
+        }
+        if event.flags.contains(EventFlags::UNFINISHED) {
+            flags.push_str("UNFINISHED ");
+        }
+        if event.flags.contains(EventFlags::PAIRED) {
+            flags.push_str("PAIRED ");
+        }
+        if event.flags.contains(EventFlags::RESUMED) {
+            flags.push_str("RESUMED ");
+        }
+
+        let flags = if flags.trim_end().is_empty() {
+            "none".to_owned()
+        } else {
+            flags.trim_end().to_owned()
+        };
+
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(div().text_base().child(name))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("bookmark")
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(if bookmarked {
+                                            0xffb454
+                                        } else {
+                                            BORDER
+                                        }))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(0x1b2430)))
+                                        .tooltip(Self::tooltip_builder(bookmark_tip))
+                                        .tooltip_show_delay(Self::tooltip_delay())
+                                        .on_click({
+                                            let entity = entity.clone();
+                                            move |_, _, cx| {
+                                                entity.update(cx, |this, cx| {
+                                                    this.toggle_bookmark(index, cx);
+                                                });
+                                            }
+                                        })
+                                        .child(if bookmarked { "starred" } else { "star" }),
+                                )
+                                .child(
+                                    div()
+                                        .id("copy-raw")
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(BORDER))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(0x1b2430)))
+                                        .tooltip(Self::tooltip_builder(copy_tip.clone()))
+                                        .tooltip_show_delay(Self::tooltip_delay())
+                                        .on_click({
+                                            let raw = event.raw.as_str(text).to_owned();
+                                            let entity = entity.clone();
+                                            move |_, _, cx| {
+                                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                                    raw.clone(),
+                                                ));
+                                                entity.update(cx, |this, cx| {
+                                                    this.copied = true;
+                                                    cx.notify();
+                                                });
+                                            }
+                                        })
+                                        .child(if self.copied { "copied" } else { "copy" }),
+                                )
+                                .child(
+                                    div()
+                                        .id("close-detail")
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(BORDER))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(0x1b2430)))
+                                        .tooltip(Self::tooltip_builder(close_tip.clone()))
+                                        .tooltip_show_delay(Self::tooltip_delay())
+                                        .on_click({
+                                            let entity = entity.clone();
+                                            move |_, _, cx| {
+                                                entity.update(cx, |this, cx| {
+                                                    this.selected = None;
+                                                    cx.notify();
+                                                });
+                                            }
+                                        })
+                                        .child("close"),
+                                ),
+                        ),
+                )
+                .child(Self::kv("Line", event.line_no.to_string()))
+                .child(Self::kv("Type", kind.to_owned()))
+                .child(Self::kv("Thread", event.pid.to_string()))
+                .child(Self::kv("Time", Self::format_time(event.t_ns)))
+                .child(Self::kv("Duration", Self::format_dur(event.dur_ns)))
+                .child(Self::kv("Result", Self::ret_text(event, text)))
+                .child(Self::kv("Flags", flags))
+                .child(div().text_xs().text_color(rgb(MUTED)).child("Arguments"))
+                .child(div().text_xs().child(args))
+                .child(div().text_xs().text_color(rgb(MUTED)).child("Raw line"))
+                .child(div().text_xs().child(event.raw.as_str(text).to_owned()))
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn render_welcome(
+        &self,
+        entity: Entity<Self>,
+        demo_tip: Entity<TooltipView>,
+        open_tip: Entity<TooltipView>,
+    ) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .p_8()
+            .child(div().text_3xl().child("Syslumen"))
+            .child(
+                div()
+                    .text_color(rgb(MUTED))
+                    .child("A native explorer for strace output"),
+            )
+            .child(
+                div()
+                    .mt_4()
+                    .w(px(560.))
+                    .p_6()
+                    .rounded_lg()
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(0x33404f))
+                    .bg(rgb(PANEL))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_2()
+                    .child(div().text_lg().child("Drop a trace file here"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(MUTED))
+                            .text_center()
+                            .child("Generate one with: strace -f -tt -T -y -o trace.log <program>"),
+                    ),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(MUTED))
+                    .child("or run: syslumen trace.log"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .mt_2()
+                    .child(
+                        div()
+                            .id("open-file-welcome")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(ACCENT))
+                            .bg(rgb(0x14301f))
+                            .hover(|style| style.bg(rgb(0x1a4029)))
+                            .tooltip(Self::tooltip_builder(open_tip))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.pick_file(cx);
+                                    });
+                                }
+                            })
+                            .child("Open a file..."),
+                    )
+                    .child(
+                        div()
+                            .id("open-demo")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .bg(rgb(PANEL))
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(demo_tip))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.load_demo(cx);
+                                    });
+                                }
+                            })
+                            .child("Open the bundled demo trace"),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn render_help(&self, entity: Entity<Self>) -> AnyElement {
+        let section = |title: &'static str, body: &'static str| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(div().text_sm().child(title))
+                .child(div().text_xs().text_color(rgb(MUTED)).child(body))
+        };
+
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .bg(rgba(0x000000cc))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .w(px(680.))
+                    .max_h(px(780.))
+                    .overflow_hidden()
+                    .rounded_lg()
+                    .bg(rgb(0x11161d))
+                    .border_1()
+                    .border_color(rgb(0x2a3440))
+                    .shadow_lg()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px_4()
+                            .py_3()
+                            .border_b_1()
+                            .border_color(rgb(BORDER))
+                            .child(div().text_base().child("Help"))
+                            .child(
+                                div()
+                                    .id("close-help")
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_md()
+                                    .border_1()
+                                    .border_color(rgb(BORDER))
+                                    .text_xs()
+                                    .hover(|style| style.bg(rgb(0x1b2430)))
+                                    .on_click({
+                                        let entity = entity.clone();
+                                        move |_, _, cx| {
+                                            entity.update(cx, |this, cx| {
+                                                this.show_help = false;
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
+                                    .child("close"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .p_4()
+                            .overflow_hidden()
+                            .child(section(
+                                "What am I looking at?",
+                                "strace records every system call a program makes. A system call is a request from the program to the kernel: open a file, read data, allocate memory, start a thread. Each row is one call with its arguments, result and duration.",
+                            ))
+                            .child(section(
+                                "Open a trace",
+                                "Drag a file anywhere into this window, or start Syslumen from a terminal with a path: syslumen trace.log. No file yet? Use the bundled demo trace on the welcome screen.",
+                            ))
+                            .child(section(
+                                "The three tabs",
+                                "Events is the full table. Timeline draws calls over time, one lane per thread: a wider block means a slower call. Summary ranks syscalls by how often they run and how much time they take.",
+                            ))
+                            .child(section(
+                                "Filtering",
+                                "The text box matches the syscall name, its arguments (including file paths) or the thread id. errors only keeps calls that returned -1. The duration chip hides calls faster than the chosen threshold.",
+                            ))
+                            .child(section(
+                                "Reading a row",
+                                "result is what the kernel returned: a positive number is often a file descriptor, -1 means it failed (the errno follows). duration is how long the call took. Click any row to see the full arguments and the raw trace line.",
+                            ))
+                            .child(section(
+                                "Colors in the timeline",
+                                "Green: file and filesystem. Blue: read and write. Purple: memory. Orange: process and thread. Red: locks and signals. Teal: network. Grey: everything else.",
+                            ))
+                            .child(section(
+                                "Good first steps",
+                                "Turn on errors only, click a red row and read the raw line. Then clear the filter and look at the slowest syscalls: futex, nanosleep and poll are usually waiting, while openat, stat and read are usually working.",
+                            ))
+                            .child(section(
+                                "Coming from a terminal?",
+                                "Generate a trace with: strace -f -tt -T -y -o trace.log your-command. The flags matter: -tt gives timestamps, -T gives durations, -y resolves file descriptors to paths.",
+                            )),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn render_settings(&self, entity: Entity<Self>) -> AnyElement {
+        let section = |title: &'static str, body: Div| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(div().text_sm().child(title))
+                .child(body)
+        };
+        let chip = |id: &'static str,
+                    label: &'static str,
+                    active: bool,
+                    entity: Entity<Self>,
+                    apply: fn(&mut Self)| {
+            div()
+                .id(id)
+                .px_3()
+                .py_1()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(if active { ACCENT } else { BORDER }))
+                .bg(rgb(if active { 0x14301f } else { PANEL }))
+                .text_color(rgb(if active { 0x8ff0c3 } else { TEXT }))
+                .hover(|style| style.bg(rgb(0x1b2430)))
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        apply(this);
+                        this.settings.save();
+                        cx.notify();
+                    });
+                })
+                .child(label)
+        };
+
+        let density = self.settings.density;
+        let delay = self.settings.tooltip_delay_ms;
+        let restore = self.settings.restore_last;
+        let path = Settings::path()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| "~/.config/syslumen/config.json".to_owned());
+
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .bg(rgba(0x000000cc))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .w(px(560.))
+                    .rounded_lg()
+                    .bg(rgb(0x11161d))
+                    .border_1()
+                    .border_color(rgb(0x2a3440))
+                    .shadow_lg()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px_4()
+                            .py_3()
+                            .border_b_1()
+                            .border_color(rgb(BORDER))
+                            .child(div().text_base().child("Settings"))
+                            .child(
+                                div()
+                                    .id("close-settings")
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_md()
+                                    .border_1()
+                                    .border_color(rgb(BORDER))
+                                    .text_xs()
+                                    .hover(|style| style.bg(rgb(0x1b2430)))
+                                    .on_click({
+                                        let entity = entity.clone();
+                                        move |_, _, cx| {
+                                            entity.update(cx, |this, cx| {
+                                                this.show_settings = false;
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
+                                    .child("close"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_4()
+                            .p_4()
+                            .child(section(
+                                "Row density",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "density-compact",
+                                        Density::Compact.label(),
+                                        density == Density::Compact,
+                                        entity.clone(),
+                                        |this| this.settings.density = Density::Compact,
+                                    ))
+                                    .child(chip(
+                                        "density-comfortable",
+                                        Density::Comfortable.label(),
+                                        density == Density::Comfortable,
+                                        entity.clone(),
+                                        |this| this.settings.density = Density::Comfortable,
+                                    )),
+                            ))
+                            .child(section(
+                                "Tooltip delay",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "tip-instant",
+                                        "Instant",
+                                        delay == 0,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.tooltip_delay_ms = 0;
+                                            TOOLTIP_DELAY_MS.store(0, Ordering::Relaxed);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "tip-normal",
+                                        "Normal (600 ms)",
+                                        delay == 600,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.tooltip_delay_ms = 600;
+                                            TOOLTIP_DELAY_MS.store(600, Ordering::Relaxed);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "tip-slow",
+                                        "Slow (1.2 s)",
+                                        delay == 1200,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.tooltip_delay_ms = 1200;
+                                            TOOLTIP_DELAY_MS.store(1200, Ordering::Relaxed);
+                                        },
+                                    )),
+                            ))
+                            .child(section(
+                                "Restore the last trace on launch",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "restore-on",
+                                        "On",
+                                        restore,
+                                        entity.clone(),
+                                        |this| this.settings.restore_last = true,
+                                    ))
+                                    .child(chip(
+                                        "restore-off",
+                                        "Off",
+                                        !restore,
+                                        entity.clone(),
+                                        |this| this.settings.restore_last = false,
+                                    )),
+                            ))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(MUTED))
+                                    .child(format!("Saved to {path}")),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    pub(super) fn render_diff(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tip_compare = self.tip("Choose a second trace to compare against the open one.", cx);
+        let compare_entity = entity.clone();
+        let compare_button = move || {
+            let entity = compare_entity.clone();
+            div()
+                .id("compare-button")
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(BORDER))
+                .bg(rgb(PANEL))
+                .text_xs()
+                .hover(|style| style.bg(rgb(0x1b2430)))
+                .tooltip(Self::tooltip_builder(tip_compare.clone()))
+                .tooltip_show_delay(Self::tooltip_delay())
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        this.pick_compare(cx);
+                    });
+                })
+                .child("Compare with a trace...")
+        };
+
+        let Some(rows) = self.diff_rows() else {
+            return div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .size_full()
+                .text_color(rgb(MUTED))
+                .child(
+                    div()
+                        .text_lg()
+                        .text_color(rgb(TEXT))
+                        .child("Compare two traces"),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .child("Open a second trace to see per-syscall differences."),
+                )
+                .child(compare_button())
+                .into_any_element();
+        };
+
+        let label = self.compare_label.as_deref().unwrap_or("comparison");
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_2()
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(div().text_sm().child(format!("Diff against {label}")))
+            .child(compare_button())
+            .child(
+                div()
+                    .id("clear-compare")
+                    .px_2()
+                    .py_0p5()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .text_xs()
+                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.compare = None;
+                                this.compare_label = None;
+                                this.tab = Tab::Events;
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child("clear"),
+            );
+
+        let table_header = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_1()
+            .text_xs()
+            .text_color(rgb(MUTED))
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(div().w(px(180.)).child("syscall"))
+            .child(div().w(px(72.)).text_right().child("this"))
+            .child(div().w(px(72.)).text_right().child("other"))
+            .child(div().w(px(72.)).text_right().child("delta"))
+            .child(div().w(px(96.)).text_right().child("this time"))
+            .child(div().w(px(96.)).text_right().child("other time"))
+            .child(div().flex_1().text_right().child("errors"));
+
+        let table = div()
+            .id("diff-table")
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .children(rows.iter().map(|row| {
+                let delta = row.base_calls as i64 - row.other_calls as i64;
+                let error_delta = row.base_errors as i64 - row.other_errors as i64;
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .px_3()
+                    .py_1()
+                    .text_xs()
+                    .border_b_1()
+                    .border_color(rgb(0x1a222b))
+                    .child(div().w(px(180.)).truncate().child(row.name.clone()))
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_right()
+                            .child(row.base_calls.to_string()),
+                    )
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_right()
+                            .child(row.other_calls.to_string()),
+                    )
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_right()
+                            .text_color(rgb(if delta > 0 {
+                                ACCENT
+                            } else if delta < 0 {
+                                MUTED
+                            } else {
+                                TEXT
+                            }))
+                            .child(format!("{delta:+}")),
+                    )
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .text_right()
+                            .child(Self::format_dur(Some(row.base_ns))),
+                    )
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .text_right()
+                            .child(Self::format_dur(Some(row.other_ns))),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_right()
+                            .text_color(rgb(if error_delta > 0 { ERROR_TEXT } else { MUTED }))
+                            .child(format!("{error_delta:+}")),
+                    )
+            }));
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(header)
+            .child(table_header)
+            .child(table)
+            .into_any_element()
+    }
+
+    pub(super) fn render_summary(&self) -> AnyElement {
+        let max_count = self
+            .summary
+            .by_name
+            .iter()
+            .map(|a| a.count)
+            .max()
+            .unwrap_or(1)
+            .max(1) as f32;
+
+        let mut rows = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_3()
+            .flex_1()
+            .w_full()
+            .overflow_hidden();
+        rows = rows.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .pb_2()
+                .child(div().text_sm().child("Syscalls ranked by number of calls"))
+                .child(div().text_xs().text_color(rgb(MUTED)).child(
+                    "Time is the sum of the syscall durations. Errors are calls that returned -1.",
+                )),
+        );
+        rows = rows.child(
+            div()
+                .flex()
+                .gap_2()
+                .text_xs()
+                .text_color(rgb(MUTED))
+                .pb_1()
+                .child(div().w(px(140.)).child("syscall"))
+                .child(div().w(px(180.)).child("share"))
+                .child(div().w(px(60.)).text_right().child("calls"))
+                .child(div().w(px(80.)).text_right().child("total time"))
+                .child(div().w(px(50.)).text_right().child("errors")),
+        );
+        for agg in self.summary.by_name.iter().take(40) {
+            let frac = agg.count as f32 / max_count;
+            rows = rows.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_xs()
+                    .child(div().w(px(140.)).truncate().child(agg.name.clone()))
+                    .child(
+                        div()
+                            .w(px(180.))
+                            .h(px(8.))
+                            .bg(rgb(0x1a2129))
+                            .rounded_sm()
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(px(180. * frac))
+                                    .bg(rgb(ACCENT))
+                                    .rounded_sm(),
+                            ),
+                    )
+                    .child(div().w(px(60.)).text_right().child(agg.count.to_string()))
+                    .child(
+                        div()
+                            .w(px(80.))
+                            .text_right()
+                            .child(Self::format_dur(Some(agg.total_ns))),
+                    )
+                    .child(
+                        div()
+                            .w(px(50.))
+                            .text_right()
+                            .text_color(if agg.errors > 0 {
+                                rgb(ERROR_TEXT)
+                            } else {
+                                rgb(MUTED)
+                            })
+                            .child(agg.errors.to_string()),
+                    ),
+            );
+        }
+        rows.into_any_element()
+    }
+}

@@ -1,0 +1,281 @@
+use super::*;
+
+impl SyslumenApp {
+    #[allow(clippy::too_many_arguments)]
+    fn sort_header(
+        entity: Entity<Self>,
+        tip: Entity<TooltipView>,
+        id: &'static str,
+        label: &'static str,
+        column: SortColumn,
+        sort: Option<(SortColumn, bool)>,
+        width: f32,
+        right: bool,
+    ) -> impl IntoElement {
+        let marker = match sort {
+            Some((active, ascending)) if active == column => {
+                if ascending {
+                    " ^"
+                } else {
+                    " v"
+                }
+            }
+            _ => "",
+        };
+        let mut cell = div()
+            .id(id)
+            .w(px(width))
+            .flex_shrink_0()
+            .px_1()
+            .rounded_sm()
+            .hover(|style| style.bg(rgb(0x1a2430)))
+            .tooltip(Self::tooltip_builder(tip))
+            .tooltip_show_delay(Self::tooltip_delay())
+            .on_click({
+                let entity = entity.clone();
+                move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        this.sort = match this.sort {
+                            Some((active, ascending)) if active == column => {
+                                if ascending {
+                                    Some((column, false))
+                                } else {
+                                    None
+                                }
+                            }
+                            _ => Some((column, true)),
+                        };
+                        this.apply_filter();
+                        cx.notify();
+                    });
+                }
+            });
+        if right {
+            cell = cell.text_right();
+        }
+        cell.child(format!("{label}{marker}"))
+    }
+
+    pub(super) fn render_events(
+        &mut self,
+        trace: Arc<Trace>,
+        visible: Arc<Vec<u32>>,
+        entity: Entity<Self>,
+        selected: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
+        let row_height = self.settings.density.row_height();
+        let bookmarks = self.bookmarks.clone();
+        let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
+        let pid_tip = self.tip(
+            "Thread id that made the call (strace -f prints it). Click to sort.",
+            cx,
+        );
+        let syscall_tip = self.tip("Name of the system call. Click to sort.", cx);
+        let args_tip = self.tip(
+            "Arguments exactly as strace printed them: paths, flags, buffers.",
+            cx,
+        );
+        let result_tip = self.tip(
+            "What the kernel returned. -1 means it failed and the errno follows. Click to sort.",
+            cx,
+        );
+        let duration_tip = self.tip("How long the call took (strace -T). Click to sort.", cx);
+        let sort = self.sort;
+        let column_header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_2()
+            .py_1()
+            .text_xs()
+            .text_color(rgb(MUTED))
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(Self::sort_header(
+                entity.clone(),
+                time_tip,
+                "col-time",
+                "time",
+                SortColumn::Time,
+                sort,
+                88.0,
+                false,
+            ))
+            .child(Self::sort_header(
+                entity.clone(),
+                pid_tip,
+                "col-pid",
+                "pid",
+                SortColumn::Pid,
+                sort,
+                52.0,
+                false,
+            ))
+            .child(Self::sort_header(
+                entity.clone(),
+                syscall_tip,
+                "col-syscall",
+                "syscall",
+                SortColumn::Syscall,
+                sort,
+                120.0,
+                false,
+            ))
+            .child(
+                div()
+                    .id("col-args")
+                    .flex_1()
+                    .px_1()
+                    .tooltip(Self::tooltip_builder(args_tip))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .child("args"),
+            )
+            .child(Self::sort_header(
+                entity.clone(),
+                result_tip,
+                "col-result",
+                "result",
+                SortColumn::Result,
+                sort,
+                90.0,
+                false,
+            ))
+            .child(Self::sort_header(
+                entity.clone(),
+                duration_tip,
+                "col-duration",
+                "duration",
+                SortColumn::Duration,
+                sort,
+                72.0,
+                true,
+            ));
+
+        let rows = if visible.is_empty() {
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(rgb(MUTED))
+                .child("no events match the current filter")
+                .into_any_element()
+        } else {
+            let row_tip = row_tip.clone();
+            uniform_list("events", visible.len(), move |range, _window, _cx| {
+                range
+                    .map(|i| {
+                        let event_index = visible[i] as usize;
+                        let event = &trace.events[event_index];
+                        let text = trace.text.as_str();
+                        let is_error = event.flags.contains(EventFlags::ERROR);
+                        let is_bookmarked = bookmarks.contains(&event_index);
+                        let is_selected = selected == Some(event_index);
+                        let background = if is_selected {
+                            SELECTED
+                        } else if is_error {
+                            0x2a1518
+                        } else if event_index.is_multiple_of(2) {
+                            BG
+                        } else {
+                            ROW_ALT
+                        };
+
+                        let mut row = div()
+                            .h(px(row_height))
+                            .px_2()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_xs()
+                            .border_b_1()
+                            .border_color(rgb(0x151c24))
+                            .bg(rgb(background))
+                            .id(("row", event_index))
+                            .hover(|style| style.bg(rgb(0x18222e)))
+                            .tooltip(Self::tooltip_builder(row_tip.clone()))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.selected = Some(event_index);
+                                        this.copied = false;
+                                        cx.notify();
+                                    });
+                                }
+                            })
+                            .child(
+                                div()
+                                    .w(px(88.))
+                                    .flex_shrink_0()
+                                    .child(Self::format_time(event.t_ns)),
+                            )
+                            .child(
+                                div()
+                                    .w(px(52.))
+                                    .flex_shrink_0()
+                                    .child(event.pid.to_string()),
+                            )
+                            .child(div().w(px(120.)).flex_shrink_0().truncate().child(format!(
+                                "{}{}",
+                                if is_bookmarked { "★ " } else { "" },
+                                event.name.as_str(text)
+                            )))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .child(event.args.as_str(text).to_owned()),
+                            )
+                            .child(
+                                div()
+                                    .w(px(90.))
+                                    .flex_shrink_0()
+                                    .truncate()
+                                    .child(Self::ret_text(event, text)),
+                            )
+                            .child(
+                                div()
+                                    .w(px(72.))
+                                    .flex_shrink_0()
+                                    .text_right()
+                                    .child(Self::format_dur(event.dur_ns)),
+                            );
+
+                        if is_error {
+                            row = row.text_color(rgb(ERROR_TEXT));
+                        }
+                        row = row
+                            .role(Role::Row)
+                            .aria_selected(selected == Some(event_index))
+                            .aria_label(format!(
+                                "{} {} {}",
+                                Self::format_time(event.t_ns),
+                                event.name.as_str(text),
+                                Self::ret_text(event, text)
+                            ));
+                        row
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .size_full()
+            .track_scroll(&self.scroll_handle)
+            .into_any_element()
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .h_full()
+            .overflow_hidden()
+            .font_family("monospace")
+            .child(column_header)
+            .child(div().flex_1().overflow_hidden().child(rows))
+            .into_any_element()
+    }
+}

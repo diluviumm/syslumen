@@ -1,0 +1,262 @@
+use super::*;
+
+impl SyslumenApp {
+    pub(super) fn render_timeline(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let zoom_out_tip = self.tip("Zoom out and show a wider time range.", cx);
+        let zoom_in_tip = self.tip("Zoom in to inspect a narrow time range.", cx);
+        let pan_left_tip = self.tip("Move the visible time range to the left.", cx);
+        let pan_right_tip = self.tip("Move the visible time range to the right.", cx);
+        let reset_tip = self.tip("Reset zoom and pan to the whole trace.", cx);
+        let lanes = self.lanes.clone();
+        let trace = self.trace.clone();
+        let zoom = self.zoom;
+        let pan = self.pan;
+        let (start, end) = timeline_window(zoom, pan, self.t_min, self.t_max);
+        let window_span = (end - start).max(1.0);
+        let controls = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_3()
+            .py_1()
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(Self::control_button(
+                entity.clone(),
+                "zoom-out",
+                "-",
+                |this| {
+                    this.zoom = (this.zoom / 2.0).max(1.0);
+                },
+                zoom_out_tip.clone(),
+            ))
+            .child(Self::control_button(
+                entity.clone(),
+                "zoom-in",
+                "+",
+                |this| {
+                    this.zoom = (this.zoom * 2.0).min(512.0);
+                },
+                zoom_in_tip.clone(),
+            ))
+            .child(Self::control_button(
+                entity.clone(),
+                "pan-left",
+                "<",
+                |this| {
+                    this.pan = (this.pan - 0.25 / this.zoom).max(0.0);
+                },
+                pan_left_tip.clone(),
+            ))
+            .child(Self::control_button(
+                entity.clone(),
+                "pan-right",
+                ">",
+                |this| {
+                    this.pan = (this.pan + 0.25 / this.zoom).min(1.0);
+                },
+                pan_right_tip.clone(),
+            ))
+            .child(Self::control_button(
+                entity.clone(),
+                "zoom-reset",
+                "reset",
+                |this| {
+                    this.zoom = 1.0;
+                    this.pan = 0.5;
+                },
+                reset_tip.clone(),
+            ))
+            .child(div().ml_2().text_xs().text_color(rgb(MUTED)).child(format!(
+                "{} - {}  ({})  |  {} lanes",
+                Self::format_time(start as u64),
+                Self::format_time(end as u64),
+                Self::format_dur(Some(window_span as u64)),
+                lanes.len()
+            )));
+
+        let labels = div()
+            .w(px(64.))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .children(lanes.iter().map(|lane| {
+                div()
+                    .h(px(16.))
+                    .flex()
+                    .items_center()
+                    .px_1()
+                    .text_xs()
+                    .text_color(rgb(MUTED))
+                    .child(lane.pid.to_string())
+            }));
+
+        let chart = div().flex().flex_1().overflow_hidden().child(labels).child(
+            div().flex_1().child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        window.paint_quad(fill(bounds, rgb(0x0b0f14)));
+                        if bounds.size.height <= px(0.) || lanes.is_empty() {
+                            return;
+                        }
+                        let lane_height = px(16.);
+                        let max_lanes =
+                            ((bounds.size.height / lane_height) as f32).max(1.0) as usize;
+                        let lane_count = lanes.len().min(max_lanes);
+
+                        for step in 0..=8 {
+                            let x = bounds.origin.x + bounds.size.width * (step as f32 / 8.0);
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    point(x, bounds.origin.y),
+                                    size(px(1.), bounds.size.height),
+                                ),
+                                rgb(0x1e2733),
+                            ));
+                        }
+
+                        for (lane_index, lane) in lanes.iter().take(lane_count).enumerate() {
+                            let y = bounds.origin.y + lane_height * lane_index as f32;
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    point(bounds.origin.x, y),
+                                    size(bounds.size.width, lane_height),
+                                ),
+                                rgb(if lane_index.is_multiple_of(2) {
+                                    0x0f151b
+                                } else {
+                                    0x11181f
+                                }),
+                            ));
+                            let first = lane.events.partition_point(|&e| {
+                                (trace.events[e as usize].t_ns as f64) < start
+                            });
+                            let last = lane.events.partition_point(|&e| {
+                                (trace.events[e as usize].t_ns as f64) <= end
+                            });
+                            let count = last.saturating_sub(first);
+                            if count == 0 {
+                                continue;
+                            }
+                            let columns = bounds.size.width.as_f32().max(1.0) as usize;
+                            if count > columns * 2 {
+                                // Too many calls to draw one by one: aggregate per
+                                // pixel column so density stays visible at any zoom.
+                                let mut buckets = vec![0u32; columns];
+                                let mut colors = vec![0u32; columns];
+                                for &event_index in &lane.events[first..last] {
+                                    let event = &trace.events[event_index as usize];
+                                    let left = ((event.t_ns as f64 - start) / window_span)
+                                        .clamp(0.0, 0.999_999);
+                                    let column = (left * columns as f64) as usize;
+                                    buckets[column] += 1;
+                                    colors[column] = Self::category_color(
+                                        event.name.as_str(trace.text.as_str()),
+                                    );
+                                }
+                                for (column, &hits) in buckets.iter().enumerate() {
+                                    if hits == 0 {
+                                        continue;
+                                    }
+                                    let mut color: Hsla = rgb(colors[column]).into();
+                                    color.a = (0.35 + (hits as f32).ln_1p() * 0.2).min(1.0);
+                                    window.paint_quad(fill(
+                                        Bounds::new(
+                                            point(bounds.origin.x + px(column as f32), y + px(1.)),
+                                            size(px(1.), lane_height - px(2.)),
+                                        ),
+                                        color,
+                                    ));
+                                }
+                            } else {
+                                let share = (MAX_DRAWN_BLOCKS / lane_count.max(1)).max(1);
+                                let stride = (count / share).max(1);
+                                for &event_index in lane.events[first..last].iter().step_by(stride)
+                                {
+                                    let event = &trace.events[event_index as usize];
+                                    let left = ((event.t_ns as f64 - start) / window_span) as f32;
+                                    let width =
+                                        (event.dur_ns.unwrap_or(0) as f64 / window_span) as f32;
+                                    let x = bounds.origin.x + bounds.size.width * left;
+                                    let w = (bounds.size.width * width).max(px(3.));
+                                    let rect = Bounds::new(
+                                        point(x, y + px(1.)),
+                                        size(w, lane_height - px(2.)),
+                                    );
+                                    window.paint_quad(fill(
+                                        rect,
+                                        rgb(Self::category_color(
+                                            event.name.as_str(trace.text.as_str()),
+                                        )),
+                                    ));
+                                }
+                            }
+                        }
+                    },
+                )
+                .size_full(),
+            ),
+        );
+
+        let axis = div()
+            .flex()
+            .px_3()
+            .py_1()
+            .text_xs()
+            .text_color(rgb(MUTED))
+            .child(div().w(px(64.)).flex_shrink_0())
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .justify_between()
+                    .child(Self::format_time(start as u64))
+                    .child(Self::format_time(((start + end) / 2.0) as u64))
+                    .child(Self::format_time(end as u64)),
+            );
+
+        let legend = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_1()
+            .border_t_1()
+            .border_color(rgb(BORDER))
+            .text_xs()
+            .text_color(rgb(MUTED))
+            .child(Self::legend_item(0x36c692, "file"))
+            .child(Self::legend_item(0x4aa8ff, "I/O"))
+            .child(Self::legend_item(0xb18cff, "memory"))
+            .child(Self::legend_item(0xffb454, "process"))
+            .child(Self::legend_item(0xff7b72, "sync"))
+            .child(Self::legend_item(0x5ad1d1, "network"))
+            .child(Self::legend_item(0x6b7686, "other"));
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .w_full()
+            .child(controls)
+            .child(chart)
+            .child(axis)
+            .child(legend)
+            .into_any_element()
+    }
+
+    fn legend_item(color: u32, label: &'static str) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(div().size_2().rounded_sm().bg(rgb(color)))
+            .child(label)
+    }
+}
