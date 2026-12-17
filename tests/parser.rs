@@ -236,3 +236,11 @@ fn appending_pairs_calls_split_across_chunks() {
     assert_eq!(trace.events[0].ret, Ret::Int(3));
     assert_eq!(trace.events[0].dur_ns, Some(100_000));
 }
+
+#[test]
+fn huge_timestamps_do_not_overflow() {
+    let text = "1 184467440737.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000001>\n";
+    let trace = parse(text);
+    assert_eq!(trace.events.len(), 1);
+    assert_eq!(trace.stats.unparsed, 0);
+}

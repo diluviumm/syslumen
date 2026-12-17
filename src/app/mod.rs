@@ -295,6 +295,23 @@ impl SyslumenApp {
         if paths.is_empty() {
             return;
         }
+        let total_size: u64 = paths
+            .iter()
+            .filter_map(|path| std::fs::metadata(path).ok())
+            .map(|meta| meta.len())
+            .sum();
+        if total_size > u32::MAX as u64 {
+            self.error = Some(AppError::File {
+                action: "Cannot open",
+                path: format!("{} files", paths.len()),
+                message: format!(
+                    "the combined trace is {:.1} GB; spans are 32-bit, so at most 4 GB can be merged",
+                    total_size as f64 / 1e9
+                ),
+            });
+            cx.notify();
+            return;
+        }
         let paths = paths.to_vec();
         crate::log::info(format_args!(
             "opening {} file(s): {}",

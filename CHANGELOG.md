@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The parser no longer panics on malformed timestamps or a missing return value.
+- Merging traces whose combined size exceeds 4 GB is rejected with a clear message.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

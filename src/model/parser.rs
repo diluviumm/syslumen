@@ -410,7 +410,10 @@ fn parse_syscall(
         pending.insert(pid, events.len() - 1);
         stats.unfinished += 1;
     } else {
-        let ret_start = ret_start.expect("return value start is known");
+        let Some(ret_start) = ret_start else {
+            stats.unparsed += 1;
+            return;
+        };
         let (ret, dur) = parse_ret_and_duration(&body[ret_start..], body_abs + ret_start);
         event.ret = ret;
         event.dur_ns = dur;
@@ -573,14 +576,19 @@ fn parse_timestamp(s: &str) -> Option<u64> {
     }
     let ns: u64 = frac.parse().ok()?;
 
+    // Saturating math: a malformed timestamp must not overflow.
     if whole.contains(':') {
         let mut parts = whole.split(':');
         let hours: u64 = parts.next()?.parse().ok()?;
         let minutes: u64 = parts.next()?.parse().ok()?;
         let seconds: u64 = parts.next()?.parse().ok()?;
-        Some(((hours * 3600 + minutes * 60 + seconds) * 1_000_000_000) + ns)
+        let seconds = hours
+            .saturating_mul(3600)
+            .saturating_add(minutes.saturating_mul(60))
+            .saturating_add(seconds);
+        Some(seconds.saturating_mul(1_000_000_000).saturating_add(ns))
     } else {
         let seconds: u64 = whole.parse().ok()?;
-        Some(seconds * 1_000_000_000 + ns)
+        Some(seconds.saturating_mul(1_000_000_000).saturating_add(ns))
     }
 }
