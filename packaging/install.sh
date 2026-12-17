@@ -11,6 +11,7 @@ cargo build --release
 install -Dm755 target/release/syslumen "$prefix/bin/syslumen"
 install -Dm644 assets/syslumen.png "$prefix/share/icons/hicolor/256x256/apps/syslumen.png"
 install -Dm644 assets/syslumen.desktop "$prefix/share/applications/syslumen.desktop"
+install -Dm644 docs/syslumen.1 "$prefix/share/man/man1/syslumen.1"
 
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$prefix/share/applications" || true

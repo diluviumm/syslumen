@@ -14,6 +14,7 @@ rm -rf "$out"
 mkdir -p "$out"
 cp target/release/syslumen "$out/"
 cp assets/syslumen.desktop assets/syslumen.png "$out/"
+cp docs/syslumen.1 "$out/"
 cp README.md LICENSE CHANGELOG.md "$out/"
 
 tar -C dist -czf "dist/$name.tar.gz" "$name"

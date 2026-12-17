@@ -9,6 +9,14 @@ All notable changes to Syslumen are documented here. The format follows
 ### Added
 
 - Published on crates.io: `cargo install syslumen`.
+- The man page ships in the tarball and with `install.sh`.
+
+### Fixed
+
+- Settings are written atomically, so a crash or a second instance cannot
+  leave a truncated config behind.
+- A panic now appends to `~/.local/state/syslumen/crash.log` before the usual
+  message.
 
 ### Fixed
 

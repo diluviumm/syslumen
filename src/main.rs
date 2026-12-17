@@ -10,6 +10,7 @@ use syslumen::model::{parse, parse_many};
 
 fn main() {
     log::init_from_env();
+    install_panic_hook();
     let mut args = std::env::args().skip(1);
     let first = args.next();
 
@@ -228,6 +229,41 @@ Examples:
     );
 }
 
+fn install_panic_hook() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let message = format!("Syslumen crashed: {info}");
+        if let Some(path) = crash_log_path() {
+            write_crash_log(&path, &message);
+        }
+        default_hook(info);
+    }));
+}
+
+fn crash_log_path() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".local/state"))
+        })?;
+    Some(base.join("syslumen").join("crash.log"))
+}
+
+fn write_crash_log(path: &std::path::Path, message: &str) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    else {
+        return;
+    };
+    use std::io::Write;
+    let _ = writeln!(file, "{message}");
+}
+
 fn read_stdin() -> String {
     let mut text = String::new();
     std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).unwrap_or_else(|err| {
@@ -263,4 +299,25 @@ fn print_summary(text: &str) -> std::io::Result<()> {
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn crash_log_appends_messages() {
+        let path = std::env::temp_dir().join(format!(
+            "syslumen-crash-{}-{}.log",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        super::write_crash_log(&path, "first failure");
+        super::write_crash_log(&path, "second failure");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("first failure"));
+        assert!(text.contains("second failure"));
+        std::fs::remove_file(&path).unwrap();
+    }
 }

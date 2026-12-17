@@ -130,11 +130,21 @@ impl Settings {
         let Some(path) = Self::path() else {
             return;
         };
+        self.save_to(&path);
+    }
+
+    /// Writes through a sibling temporary file and a rename, so a crash or a
+    /// second instance never leaves a truncated config behind.
+    fn save_to(&self, path: &std::path::Path) {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Ok(text) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path, text);
+        let Ok(text) = serde_json::to_string_pretty(self) else {
+            return;
+        };
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, text).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
         }
     }
 }
@@ -181,6 +191,28 @@ mod tests {
         assert_eq!(back.saved_filters.len(), 1);
         assert_eq!(back.saved_filters[0].query, "openat");
         assert!(back.saved_filters[0].errors_only);
+    }
+
+    #[test]
+    fn saves_atomically_and_reads_back() {
+        let path = std::env::temp_dir().join(format!(
+            "syslumen-settings-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let settings = Settings {
+            density: Density::Comfortable,
+            ..Settings::default()
+        };
+        settings.save_to(&path);
+        let back: Settings =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(back.density, Density::Comfortable);
+        assert!(!path.with_extension("json.tmp").exists());
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
