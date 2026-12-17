@@ -26,9 +26,7 @@ fn synthetic_trace(lines: usize) -> String {
 
 fn benches(c: &mut Criterion) {
     let text = synthetic_trace(100_000);
-    c.bench_function("parse 100k lines", |b| {
-        b.iter(|| parse(black_box(&text)))
-    });
+    c.bench_function("parse 100k lines", |b| b.iter(|| parse(black_box(&text))));
 
     let trace = parse(&text);
     c.bench_function("summary 100k lines", |b| b.iter(|| trace.summary()));
