@@ -75,3 +75,6 @@ Micro-benchmarks (`cargo bench --bench parser`, release build):
 - A single trace file is memory-mapped (`TraceText::Mapped`); merging several
   files copies them into one owned buffer.
 - Only Linux is targeted.
+- Tooltips appear on hover only: GPUI has no focus-triggered tooltip, so keyboard
+  users rely on the always-available help panel (`?`) and the footer shortcuts.
+- The AppImage does not bundle system graphics libraries (Vulkan, Wayland/X11).
