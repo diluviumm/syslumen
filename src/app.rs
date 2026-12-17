@@ -148,6 +148,20 @@ impl SyslumenApp {
     }
 
     fn open_path(&mut self, path: &Path, cx: &mut Context<Self>) {
+        if let Ok(meta) = std::fs::metadata(path)
+            && meta.len() > 512 * 1024 * 1024
+        {
+            self.error = Some(
+                format!(
+                    "{} is {:.0} MB. Streaming huge files is not implemented yet; open a trace under 512 MB.",
+                    path.display(),
+                    meta.len() as f64 / 1e6
+                )
+                .into(),
+            );
+            cx.notify();
+            return;
+        }
         let path = path.to_path_buf();
         self.loading = true;
         self.error = None;
@@ -653,6 +667,7 @@ impl SyslumenApp {
             .flex_1()
             .h_full()
             .overflow_hidden()
+            .font_family("monospace")
             .child(column_header)
             .child(div().flex_1().overflow_hidden().child(rows))
             .into_any_element()
@@ -946,13 +961,6 @@ impl SyslumenApp {
                     })
                     .child("Open the bundled demo trace"),
             )
-            .children(self.error.as_ref().map(|err| {
-                div()
-                    .mt_2()
-                    .text_xs()
-                    .text_color(rgb(ERROR_TEXT))
-                    .child(err.to_string())
-            }))
             .into_any_element()
     }
 
@@ -1486,6 +1494,18 @@ impl Render for SyslumenApp {
             self.render_welcome(entity.clone(), tip_demo)
         };
 
+        let error_banner = self.error.as_ref().map(|err| {
+            div()
+                .px_3()
+                .py_1()
+                .bg(rgb(0x2a1518))
+                .border_b_1()
+                .border_color(rgb(0x4a2026))
+                .text_xs()
+                .text_color(rgb(ERROR_TEXT))
+                .child(err.to_string())
+        });
+
         div()
             .id("root")
             .relative()
@@ -1496,6 +1516,7 @@ impl Render for SyslumenApp {
             .text_color(rgb(TEXT))
             .text_sm()
             .child(header)
+            .children(error_banner)
             .child(body)
             .child(footer)
             .children(if self.show_help {
