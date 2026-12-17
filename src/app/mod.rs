@@ -143,6 +143,10 @@ pub struct SyslumenApp {
     running_command: Option<String>,
     bookmarks: Arc<HashSet<usize>>,
     bookmarked_only: bool,
+    notes: HashMap<usize, String>,
+    notes_only: bool,
+    note_buffer: String,
+    note_focus: FocusHandle,
     compare: Option<Arc<Trace>>,
     compare_label: Option<SharedString>,
 }
@@ -206,6 +210,10 @@ impl SyslumenApp {
             running_command: None,
             bookmarks: Arc::new(HashSet::new()),
             bookmarked_only: false,
+            notes: HashMap::new(),
+            notes_only: false,
+            note_buffer: String::new(),
+            note_focus: cx.focus_handle(),
             compare: None,
             compare_label: None,
         };
@@ -224,6 +232,7 @@ impl SyslumenApp {
         }
         if let Some(display) = source_display {
             this.restore_bookmarks(&display);
+            this.restore_notes(&display);
             this.settings.last_file = Some(display.clone());
             this.settings.remember_recent(&display);
             this.settings.save();
@@ -286,6 +295,7 @@ impl SyslumenApp {
                             .join(" + ");
                         this.load_trace(trace, label.into());
                         this.restore_bookmarks(&paths[0].display().to_string());
+                        this.restore_notes(&paths[0].display().to_string());
                         this.settings.last_file = Some(paths[0].display().to_string());
                         for path in &paths {
                             this.settings.remember_recent(&path.display().to_string());
@@ -486,13 +496,15 @@ impl SyslumenApp {
         cx.notify();
     }
 
-    fn persist_bookmarks(&mut self) {
-        let Some(key) = self
-            .follow_path
+    fn file_key(&self) -> Option<String> {
+        self.follow_path
             .as_ref()
             .map(|path| path.display().to_string())
             .or_else(|| self.settings.last_file.clone())
-        else {
+    }
+
+    fn persist_bookmarks(&mut self) {
+        let Some(key) = self.file_key() else {
             return;
         };
         let mut list: Vec<usize> = self.bookmarks.iter().copied().collect();
@@ -563,6 +575,73 @@ impl SyslumenApp {
             self.settings.save();
             cx.notify();
         }
+    }
+
+    fn restore_notes(&mut self, key: &str) {
+        let mut notes = self.settings.notes.get(key).cloned().unwrap_or_default();
+        notes.retain(|&index, _| index < self.trace.events.len());
+        self.notes = notes;
+    }
+
+    fn persist_notes(&mut self) {
+        let Some(key) = self.file_key() else {
+            return;
+        };
+        if self.notes.is_empty() {
+            self.settings.notes.remove(&key);
+        } else {
+            self.settings.notes.insert(key, self.notes.clone());
+        }
+        self.settings.save();
+    }
+
+    fn save_note(&mut self, cx: &mut Context<Self>) {
+        let Some(index) = self.selected else {
+            return;
+        };
+        let text = self.note_buffer.trim().to_owned();
+        if text.is_empty() {
+            self.notes.remove(&index);
+        } else {
+            self.notes.insert(index, text);
+        }
+        self.persist_notes();
+        cx.notify();
+    }
+
+    fn on_note_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let keystroke = &event.keystroke;
+        match keystroke.key.as_str() {
+            "backspace" => {
+                self.note_buffer.pop();
+            }
+            "escape" => {
+                self.note_buffer = self
+                    .selected
+                    .and_then(|index| self.notes.get(&index).cloned())
+                    .unwrap_or_default();
+                window.focus(&self.root_focus, cx);
+            }
+            "enter" => self.save_note(cx),
+            _ => {
+                if keystroke.modifiers.control && keystroke.key == "v" {
+                    if let Some(pasted) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        self.note_buffer.push_str(&pasted);
+                    }
+                } else if let Some(text) = &keystroke.key_char
+                    && !text.is_empty()
+                    && !text.chars().any(|c| c.is_control())
+                {
+                    self.note_buffer.push_str(text);
+                }
+            }
+        }
+        cx.notify();
     }
 
     fn toggle_follow(&mut self, cx: &mut Context<Self>) {
@@ -789,6 +868,7 @@ impl SyslumenApp {
         let min_duration = MIN_DURATIONS[self.min_duration_index];
         let errors_only = self.errors_only;
         let bookmarked_only = self.bookmarked_only;
+        let notes_only = self.notes_only;
         let time_range = self.time_range;
         let bookmarks = self.bookmarks.clone();
         let text = self.trace.text.as_str();
@@ -800,6 +880,9 @@ impl SyslumenApp {
                 continue;
             }
             if bookmarked_only && !bookmarks.contains(&index) {
+                continue;
+            }
+            if notes_only && !self.notes.contains_key(&index) {
                 continue;
             }
             if let Some((start, end)) = time_range
@@ -881,6 +964,10 @@ impl SyslumenApp {
         let index = index.min(self.visible.len() - 1);
         self.selected = Some(self.visible[index] as usize);
         self.copied = false;
+        self.note_buffer = self
+            .selected
+            .and_then(|selected| self.notes.get(&selected).cloned())
+            .unwrap_or_default();
         self.scroll_handle
             .scroll_to_item(index, ScrollStrategy::Center);
         cx.notify();
@@ -1322,6 +1409,8 @@ impl Render for SyslumenApp {
         let follow = self.follow;
         let bookmarked_only = self.bookmarked_only;
         let bookmark_count = self.bookmarks.len();
+        let notes_only = self.notes_only;
+        let note_count = self.notes.len();
         let time_range = self.time_range;
         let export_label = format!("Export {}", self.settings.export_format.label());
         let min_duration = MIN_DURATIONS[self.min_duration_index];
@@ -1367,6 +1456,10 @@ impl Render for SyslumenApp {
         let tip_save_filter = self.tip("Save the current filter so it can be reused.", cx);
         let tip_saved_filter = self.tip("Apply this saved filter.", cx);
         let tip_delete_filter = self.tip("Remove this saved filter.", cx);
+        let tip_notes = self.tip(
+            "Show only events that have a note. Add notes in the detail pane.",
+            cx,
+        );
         let tip_bookmarks = self.tip(
             "Show only bookmarked events. Press b or use the star button to bookmark one.",
             cx,
@@ -1674,6 +1767,29 @@ impl Render for SyslumenApp {
                         Self::format_time(end)
                     ))
             }))
+            .child(
+                div()
+                    .id("notes-chip")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if notes_only { ACCENT } else { BORDER }))
+                    .bg(rgb(if notes_only { 0x14301f } else { PANEL }))
+                    .tooltip(Self::tooltip_builder(tip_notes))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.notes_only = !this.notes_only;
+                                this.apply_filter();
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(format!("notes ({note_count})")),
+            )
             .child(
                 div()
                     .id("follow-chip")

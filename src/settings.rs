@@ -36,6 +36,7 @@ pub struct Settings {
     pub recent_files: Vec<String>,
     pub saved_filters: Vec<SavedFilter>,
     pub bookmarks: HashMap<String, Vec<usize>>,
+    pub notes: HashMap<String, HashMap<usize, String>>,
     pub font_size: u8,
     pub export_format: ExportFormat,
 }
@@ -50,6 +51,7 @@ impl Default for Settings {
             recent_files: Vec::new(),
             saved_filters: Vec::new(),
             bookmarks: HashMap::new(),
+            notes: HashMap::new(),
             font_size: 1,
             export_format: ExportFormat::Csv,
         }
@@ -152,6 +154,10 @@ mod tests {
             last_file: Some("/tmp/trace.log".to_owned()),
             recent_files: vec!["/tmp/trace.log".to_owned()],
             bookmarks: HashMap::from([("/tmp/trace.log".to_owned(), vec![3, 7])]),
+            notes: HashMap::from([(
+                "/tmp/trace.log".to_owned(),
+                HashMap::from([(7, "slow call".to_owned())]),
+            )]),
             font_size: 2,
             export_format: ExportFormat::Json,
             saved_filters: vec![SavedFilter {
@@ -169,6 +175,7 @@ mod tests {
         assert_eq!(back.last_file.as_deref(), Some("/tmp/trace.log"));
         assert_eq!(back.recent_files, vec!["/tmp/trace.log".to_owned()]);
         assert_eq!(back.bookmarks["/tmp/trace.log"], vec![3, 7]);
+        assert_eq!(back.notes["/tmp/trace.log"][&7], "slow call");
         assert_eq!(back.font_size, 2);
         assert_eq!(back.export_format, ExportFormat::Json);
         assert_eq!(back.saved_filters.len(), 1);

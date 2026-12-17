@@ -15,6 +15,7 @@ All notable changes to Syslumen are documented here. The format follows
 - Export as CSV, JSON or Markdown; the format is a setting.
 - Run a command under strace from the welcome screen or with `--run`.
 - Live tail parses only the appended bytes instead of the whole file.
+- Per-event notes, persisted per trace, with a notes-only filter.
 
 ### Fixed
 

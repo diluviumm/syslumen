@@ -68,6 +68,7 @@ impl SyslumenApp {
         let row_height = self.settings.density.row_height();
         let has_rows = !self.visible.is_empty();
         let bookmarks = self.bookmarks.clone();
+        let notes = self.notes.clone();
         let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
         let pid_tip = self.tip(
             "Thread id that made the call (strace -f prints it). Click to sort.",
@@ -173,6 +174,7 @@ impl SyslumenApp {
                         let text = trace.text.as_str();
                         let is_error = event.flags.contains(EventFlags::ERROR);
                         let is_bookmarked = bookmarks.contains(&event_index);
+                        let is_noted = notes.contains_key(&event_index);
                         let is_selected = selected == Some(event_index);
                         let background = if is_selected {
                             SELECTED
@@ -204,6 +206,11 @@ impl SyslumenApp {
                                     entity.update(cx, |this, cx| {
                                         this.selected = Some(event_index);
                                         this.copied = false;
+                                        this.note_buffer = this
+                                            .notes
+                                            .get(&event_index)
+                                            .cloned()
+                                            .unwrap_or_default();
                                         cx.notify();
                                     });
                                 }
@@ -221,8 +228,9 @@ impl SyslumenApp {
                                     .child(event.pid.to_string()),
                             )
                             .child(div().w(px(120.)).flex_shrink_0().truncate().child(format!(
-                                "{}{}",
+                                "{}{}{}",
                                 if is_bookmarked { "★ " } else { "" },
+                                if is_noted { "✎ " } else { "" },
                                 event.name.as_str(text)
                             )))
                             .child(

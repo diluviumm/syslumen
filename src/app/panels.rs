@@ -152,6 +152,36 @@ impl SyslumenApp {
                 .child(div().text_xs().child(args))
                 .child(div().text_xs().text_color(rgb(MUTED)).child("Raw line"))
                 .child(div().text_xs().child(event.raw.as_str(text).to_owned()))
+                .child(div().mt_2().text_xs().text_color(rgb(MUTED)).child("Note"))
+                .child(
+                    div()
+                        .id("note-input")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .bg(rgb(BG))
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .track_focus(&self.note_focus)
+                        .on_key_down(cx.listener(Self::on_note_key_down))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            window.focus(&this.note_focus, cx);
+                        }))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(if self.note_buffer.is_empty() {
+                                    MUTED
+                                } else {
+                                    TEXT
+                                }))
+                                .child(if self.note_buffer.is_empty() {
+                                    "add a note, Enter to save...".to_owned()
+                                } else {
+                                    format!("{}|", self.note_buffer)
+                                }),
+                        ),
+                )
                 .into_any_element(),
         )
     }
