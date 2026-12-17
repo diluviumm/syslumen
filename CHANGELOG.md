@@ -19,6 +19,8 @@ All notable changes to Syslumen are documented here. The format follows
 - Opt-in logging with `SYSLUMEN_LOG=1` (or `debug`).
 - Headless GPUI smoke test that renders every tab.
 - `render()` split into header, filter bar, tab bar and footer.
+- Typed `AppError` for the banner instead of plain strings.
+- The GPUI smoke test now asserts filtering, sorting and CSV export too.
 
 ### Fixed
 

@@ -73,6 +73,38 @@ impl Tab {
     }
 }
 
+/// A problem shown in the banner above the trace.
+#[derive(Clone, Debug)]
+pub enum AppError {
+    /// A file could not be opened, read or written.
+    File {
+        action: &'static str,
+        path: String,
+        message: String,
+    },
+    /// A desktop service (the file dialog portal) failed.
+    Portal(String),
+    /// strace or the traced command failed.
+    Command(String),
+    /// Following the trace stopped.
+    Follow(String),
+}
+
+impl std::fmt::Display for AppError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::File {
+                action,
+                path,
+                message,
+            } => write!(f, "{action} {path}: {message}"),
+            Self::Portal(message) => write!(f, "File dialog: {message}"),
+            Self::Command(message) => write!(f, "Command: {message}"),
+            Self::Follow(message) => write!(f, "Follow: {message}"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortColumn {
     Time,
@@ -110,7 +142,7 @@ pub struct SyslumenApp {
     summary: Summary,
     loaded: bool,
     loading: bool,
-    error: Option<SharedString>,
+    error: Option<AppError>,
     show_help: bool,
     show_settings: bool,
     settings: Settings,
@@ -333,8 +365,11 @@ impl SyslumenApp {
                         }
                     }
                     Err(err) => {
-                        this.error =
-                            Some(format!("Could not open {}: {err}", paths[0].display()).into());
+                        this.error = Some(AppError::File {
+                            action: "Could not open",
+                            path: paths[0].display().to_string(),
+                            message: err.to_string(),
+                        });
                     }
                 }
                 cx.notify();
@@ -403,7 +438,7 @@ impl SyslumenApp {
                 if !chosen.is_empty() {
                     this.open_paths(&chosen, cx);
                 } else if let Some(message) = error {
-                    this.error = Some(message.into());
+                    this.error = Some(AppError::Portal(message));
                     cx.notify();
                 }
             });
@@ -449,7 +484,7 @@ impl SyslumenApp {
             }
             let _ = this.update(cx, |this, cx| {
                 if let Some(message) = error {
-                    this.error = Some(message.into());
+                    this.error = Some(AppError::Portal(message));
                     cx.notify();
                 }
             });
@@ -665,7 +700,9 @@ impl SyslumenApp {
                 Some(path) => self.start_follow(path, cx),
                 None => {
                     self.follow = false;
-                    self.error = Some("Open a trace file first to follow it.".into());
+                    self.error = Some(AppError::Follow(
+                        "Open a trace file first to follow it.".to_owned(),
+                    ));
                 }
             }
         }
@@ -1170,14 +1207,14 @@ impl SyslumenApp {
                     Ok((trace, status)) => {
                         this.load_trace(trace, format!("run: {command}").into());
                         if !status.success() {
-                            this.error = Some(
-                                format!("Command exited with {status}; the trace is still loaded.")
-                                    .into(),
-                            );
+                            this.error = Some(AppError::Command(format!(
+                                "exited with {status}; the trace is still loaded"
+                            )));
                         }
                     }
                     Err(err) => {
-                        this.error = Some(format!("Could not run strace: {err}").into());
+                        this.error =
+                            Some(AppError::Command(format!("Could not run strace: {err}")));
                     }
                 }
                 cx.notify();
@@ -1348,7 +1385,7 @@ impl SyslumenApp {
             let Some(path) = chosen else {
                 if let Some(message) = error {
                     let _ = this.update(cx, |this, cx| {
-                        this.error = Some(message.into());
+                        this.error = Some(AppError::Portal(message));
                         cx.notify();
                     });
                 }
@@ -1372,8 +1409,11 @@ impl SyslumenApp {
                         this.tab = Tab::Diff;
                     }
                     Err(err) => {
-                        this.error =
-                            Some(format!("Could not open {}: {err}", path.display()).into());
+                        this.error = Some(AppError::File {
+                            action: "Could not open",
+                            path: path.display().to_string(),
+                            message: err.to_string(),
+                        });
                     }
                 }
                 cx.notify();
@@ -2213,8 +2253,8 @@ impl SyslumenApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCENT, BG, ERROR_TEXT, MUTED, PANEL, SELECTED, SyslumenApp, TEXT, Tab, contains_ci,
-        csv_escape, json_escape, markdown_escape, timeline_window,
+        ACCENT, BG, ERROR_TEXT, MUTED, PANEL, SELECTED, SortColumn, SyslumenApp, TEXT, Tab,
+        contains_ci, csv_escape, json_escape, markdown_escape, timeline_window,
     };
 
     #[test]
@@ -2288,6 +2328,37 @@ mod tests {
             })
             .unwrap();
         }
+
+        window
+            .update(cx, |app, _, _| {
+                app.query = "openat".to_owned();
+                app.apply_filter();
+                assert!(!app.visible.is_empty());
+                for &index in app.visible.iter() {
+                    let event = &app.trace.events[index as usize];
+                    assert!(
+                        event
+                            .name
+                            .as_str(app.trace.text.as_str())
+                            .contains("openat")
+                    );
+                }
+
+                app.query.clear();
+                app.sort = Some((SortColumn::Duration, false));
+                app.apply_filter();
+                let durations: Vec<u64> = app
+                    .visible
+                    .iter()
+                    .map(|&index| app.trace.events[index as usize].dur_ns.unwrap_or(0))
+                    .collect();
+                assert!(durations.windows(2).all(|pair| pair[0] >= pair[1]));
+
+                let csv = app.visible_csv();
+                assert!(csv.starts_with("time,pid,syscall,args,result,duration_ns,raw\n"));
+                assert_eq!(csv.lines().count(), app.visible.len() + 1);
+            })
+            .unwrap();
     }
 
     #[test]
