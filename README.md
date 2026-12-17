@@ -1,0 +1,88 @@
+# Syslumen
+
+A native syscall trace explorer for Linux, built with Rust and GPUI. Open an
+`strace` log and read it as a filterable table, a per-thread timeline and a
+summary instead of a wall of text.
+
+```
+┌ Syslumen ─ trace.log ─────────────────────────────────────────────────────┐
+│ 1.2M events | 1.1M syscalls | 48k errors | 0 unparsed | 3.4k paired       │
+├───────────────────────────────────────────────────────────────────────────┤
+│ [filter: openat          ] [errors only] [>= 100 us]   312 / 1.2M events  │
+├───────────────────────────────────────────────────────────────────────────┤
+│ [Events] [Timeline] [Summary]                                              │
+│ time       pid    syscall     args                    result    duration    │
+│ 16:50:27   209723 openat      AT_FDCWD, "/etc/ld.so…  3         4 us        │
+│ 16:50:27   209726 rt_sigproc  SIG_SETMASK, [INT…      0         4 us        │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+## Why
+
+`strace` is one of the most useful diagnostics on Linux, but its output is raw
+text. Answering questions like "why does this program take 3 seconds to start",
+"which file is opened over and over" or "which syscall is failing" means
+grepping and losing context. Existing viewers are terminal UIs or web tools;
+Syslumen is a native desktop explorer.
+
+## Features
+
+- Parses `strace -f -tt -T -y` output, including `<unfinished ...>` /
+  `<... resumed>` pairs and `-y` fd annotations.
+- Virtualized event table with time, pid, syscall, args, result and duration.
+- Filters: free text (syscall, args/path, pid), errors only, minimum duration.
+- Detail pane: raw line, parsed args, return value, flags.
+- Per-thread timeline with zoom and pan, colored by syscall category.
+- Summary of syscalls by count, total time and error count.
+- Tolerant parser: unknown lines are counted, never fatal.
+
+## Build
+
+Requires Rust 1.100 or newer and a Linux desktop with Wayland or X11 plus
+Vulkan support.
+
+```sh
+cargo build --release
+```
+
+## Usage
+
+Capture a trace:
+
+```sh
+strace -f -tt -T -y -o trace.log ./your-program
+```
+
+Open it:
+
+```sh
+syslumen trace.log
+```
+
+Print a terminal summary (headless, useful for scripts):
+
+```sh
+syslumen --summary trace.log
+```
+
+Supported strace flags: `-f`, `-tt` or `-ttt`, `-T`, `-y`. The timestamp is
+required; without `-tt`/`-ttt` lines cannot be placed in time.
+
+## How it works
+
+The parser stores byte spans into the original trace text instead of copying
+argument strings, and pairs unfinished/resumed lines per thread. The UI keeps a
+precomputed visible index and only renders visible rows. See
+`src/model/parser.rs` for the line grammar and `src/app.rs` for the views.
+
+## Roadmap
+
+- File picker and drag and drop.
+- Live tail of a growing trace.
+- Run a command under strace from the UI.
+- Diff two traces.
+- Export an incident report.
+
+## License
+
+MIT.

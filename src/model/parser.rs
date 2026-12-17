@@ -314,7 +314,10 @@ fn parse_ret(s: &str, abs: usize) -> Ret {
         .chars()
         .take_while(|c| c.is_ascii_digit() || *c == '-')
         .collect();
-    if !num.is_empty() && num != "-" && let Ok(value) = num.parse::<i64>() {
+    if !num.is_empty()
+        && num != "-"
+        && let Ok(value) = num.parse::<i64>()
+    {
         return Ret::Int(value);
     }
     Ret::Unknown
