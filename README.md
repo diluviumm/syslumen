@@ -31,10 +31,17 @@ Syslumen is a native desktop explorer.
   `<... resumed>` pairs and `-y` fd annotations.
 - Drag and drop a trace onto the window, or explore the bundled demo trace.
 - Virtualized event table with time, pid, syscall, args, result and duration.
+- Click a column header to sort; click again to reverse, a third time to clear.
+- Keyboard navigation: `j`/`k` or arrows to move, `1`/`2`/`3` for tabs, `/` to
+  filter, `?` for help, `Esc` to close.
 - Filters: free text (syscall, args/path, pid), errors only, minimum duration.
 - Detail pane with parsed args, return value, flags, copy and close.
 - Per-thread timeline with zoom and pan, colored by syscall category.
 - Summary of syscalls by count, total time and error count.
+- Open and export dialogs through the desktop portal, CSV export of the
+  filtered events.
+- Settings (row density, tooltip delay, restore last trace) persisted in
+  `~/.config/syslumen/config.json`.
 - Tooltip on every control and an in-app help panel for beginners.
 - Tolerant parser: unknown lines are counted, never fatal.
 
@@ -65,6 +72,7 @@ Open a specific view:
 
 ```sh
 syslumen --tab timeline trace.log   # events | timeline | summary
+syslumen --sort duration:desc trace.log
 ```
 
 Print a terminal summary (headless, useful for scripts):
@@ -101,6 +109,10 @@ Summary:
 Help panel:
 
 ![Help](docs/help.png)
+
+Settings:
+
+![Settings](docs/settings.png)
 
 ## How it works
 

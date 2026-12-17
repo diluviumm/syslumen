@@ -4702,8 +4702,12 @@ dependencies = [
 name = "syslumen"
 version = "0.1.0"
 dependencies = [
+ "ashpd 0.13.13",
  "gpui",
  "gpui_platform",
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

@@ -1,4 +1,5 @@
 mod app;
+mod settings;
 
 use std::io::Write;
 
@@ -31,19 +32,47 @@ fn main() {
     }
 
     let mut tab = app::Tab::Events;
-    let path = if first.as_deref() == Some("--tab") {
-        let Some(name) = args.next() else {
-            eprintln!("usage: syslumen --tab <events|timeline|summary> <trace-file>");
-            std::process::exit(2);
-        };
-        tab = app::Tab::from_name(&name).unwrap_or_else(|| {
-            eprintln!("unknown tab: {name} (expected events, timeline or summary)");
-            std::process::exit(2);
-        });
-        args.next()
-    } else {
-        first
-    };
+    let mut sort = None;
+    let mut path = None;
+    let mut rest = first.into_iter().chain(args);
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--tab" => {
+                let Some(name) = rest.next() else {
+                    eprintln!("usage: syslumen --tab <events|timeline|summary> <trace-file>");
+                    std::process::exit(2);
+                };
+                tab = app::Tab::from_name(&name).unwrap_or_else(|| {
+                    eprintln!("unknown tab: {name} (expected events, timeline or summary)");
+                    std::process::exit(2);
+                });
+            }
+            "--sort" => {
+                let Some(value) = rest.next() else {
+                    eprintln!(
+                        "usage: syslumen --sort <time|pid|syscall|result|duration>[:asc|desc]"
+                    );
+                    std::process::exit(2);
+                };
+                let (name, direction) = value.split_once(':').unwrap_or((value.as_str(), ""));
+                let Some(column) = app::SortColumn::from_name(name) else {
+                    eprintln!("unknown sort column: {name}");
+                    std::process::exit(2);
+                };
+                let ascending = match direction {
+                    "asc" => true,
+                    "desc" => false,
+                    "" => column.default_ascending(),
+                    _ => {
+                        eprintln!("unknown sort direction: {direction} (expected asc or desc)");
+                        std::process::exit(2);
+                    }
+                };
+                sort = Some((column, ascending));
+            }
+            _ => path = Some(arg),
+        }
+    }
 
     let opened = path.map(|path| {
         let text = std::fs::read_to_string(&path).unwrap_or_else(|err| {
@@ -78,7 +107,11 @@ fn main() {
                 ))),
                 ..Default::default()
             },
-            move |_, cx| cx.new(|cx| app::SyslumenApp::new(trace, label, tab, cx)),
+            move |window, cx| {
+                let view = cx.new(|cx| app::SyslumenApp::new(trace, label, tab, sort, cx));
+                window.focus(&view.read(cx).root_focus(), cx);
+                view
+            },
         )
         .detach_and_log_err(cx);
         cx.activate(true);

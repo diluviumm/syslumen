@@ -1,12 +1,16 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::settings::{Density, Settings};
+use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
-    AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle,
-    IntoElement, KeyDownEvent, Render, SharedString, Window, canvas, div, fill, point, prelude::*,
-    px, rgb, rgba, size, uniform_list,
+    AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Div, Entity, ExternalPaths,
+    FocusHandle, IntoElement, KeyDownEvent, Render, ScrollStrategy, SharedString,
+    UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size,
+    uniform_list,
 };
 use syslumen::model::{Event, EventFlags, EventKind, Ret, Summary, Trace};
 
@@ -22,7 +26,7 @@ const ACCENT: u32 = 0x36c692;
 
 const MIN_DURATIONS: [u64; 5] = [0, 10_000, 100_000, 1_000_000, 10_000_000];
 const MAX_DRAWN_BLOCKS: usize = 4000;
-const TOOLTIP_DELAY: Duration = Duration::from_millis(600);
+static TOOLTIP_DELAY_MS: AtomicU64 = AtomicU64::new(600);
 
 struct TooltipView {
     text: SharedString,
@@ -62,6 +66,32 @@ impl Tab {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SortColumn {
+    Time,
+    Pid,
+    Syscall,
+    Result,
+    Duration,
+}
+
+impl SortColumn {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "time" => Some(Self::Time),
+            "pid" => Some(Self::Pid),
+            "syscall" => Some(Self::Syscall),
+            "result" => Some(Self::Result),
+            "duration" => Some(Self::Duration),
+            _ => None,
+        }
+    }
+
+    pub fn default_ascending(self) -> bool {
+        !matches!(self, Self::Duration)
+    }
+}
+
 struct Lane {
     pid: u32,
     events: Vec<u32>,
@@ -75,6 +105,8 @@ pub struct SyslumenApp {
     loading: bool,
     error: Option<SharedString>,
     show_help: bool,
+    show_settings: bool,
+    settings: Settings,
     tooltips: HashMap<&'static str, Entity<TooltipView>>,
     selected: Option<usize>,
     query: String,
@@ -88,6 +120,10 @@ pub struct SyslumenApp {
     pan: f64,
     tab: Tab,
     focus: FocusHandle,
+    root_focus: FocusHandle,
+    sort: Option<(SortColumn, bool)>,
+    copied: bool,
+    scroll_handle: UniformListScrollHandle,
 }
 
 impl SyslumenApp {
@@ -95,6 +131,7 @@ impl SyslumenApp {
         trace: Option<Trace>,
         label: impl Into<SharedString>,
         tab: Tab,
+        sort: Option<(SortColumn, bool)>,
         cx: &mut Context<Self>,
     ) -> Self {
         let loaded = trace.is_some();
@@ -114,6 +151,8 @@ impl SyslumenApp {
             loading: false,
             error: None,
             show_help: false,
+            show_settings: false,
+            settings: Settings::load(),
             tooltips: HashMap::new(),
             selected: None,
             query: String::new(),
@@ -127,8 +166,19 @@ impl SyslumenApp {
             pan: 0.5,
             tab,
             focus: cx.focus_handle(),
+            root_focus: cx.focus_handle(),
+            sort,
+            copied: false,
+            scroll_handle: UniformListScrollHandle::new(),
         };
         this.apply_filter();
+        TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
+        if !this.loaded
+            && this.settings.restore_last
+            && let Some(path) = this.settings.last_file.clone()
+        {
+            this.open_path(Path::new(&path), cx);
+        }
         this
     }
 
@@ -139,6 +189,10 @@ impl SyslumenApp {
         let tip = cx.new(|_| TooltipView { text: text.into() });
         self.tooltips.insert(text, tip.clone());
         tip
+    }
+
+    fn tooltip_delay() -> Duration {
+        Duration::from_millis(TOOLTIP_DELAY_MS.load(Ordering::Relaxed))
     }
 
     fn tooltip_builder(
@@ -184,6 +238,8 @@ impl SyslumenApp {
                             .unwrap_or("trace")
                             .to_owned();
                         this.load_trace(trace, label.into());
+                        this.settings.last_file = Some(path.display().to_string());
+                        this.settings.save();
                     }
                     Err(err) => {
                         this.error =
@@ -217,6 +273,110 @@ impl SyslumenApp {
         self.zoom = 1.0;
         self.pan = 0.5;
         self.apply_filter();
+    }
+
+    fn portal_error(err: &ashpd::Error) -> Option<String> {
+        match err {
+            ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled) => None,
+            other => Some(other.to_string()),
+        }
+    }
+
+    fn pick_file(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut chosen = None;
+            let mut error = None;
+            match SelectedFiles::open_file()
+                .title("Open a trace file")
+                .accept_label("Open")
+                .modal(true)
+                .multiple(false)
+                .filter(FileFilter::new("Trace files").glob("*.log").glob("*.txt"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        chosen = files
+                            .uris()
+                            .first()
+                            .and_then(|uri| url::Url::parse(uri.as_str()).ok())
+                            .and_then(|url| url.to_file_path().ok());
+                    }
+                    Err(err) => error = Self::portal_error(&err),
+                },
+                Err(err) => error = Self::portal_error(&err),
+            }
+            let _ = this.update(cx, |this, cx| {
+                if let Some(path) = chosen {
+                    this.open_path(&path, cx);
+                } else if let Some(message) = error {
+                    this.error = Some(message.into());
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn export_visible(&mut self, cx: &mut Context<Self>) {
+        let csv = self.visible_csv();
+        cx.spawn(async move |this, cx| {
+            let mut chosen = None;
+            let mut error = None;
+            match SelectedFiles::save_file()
+                .title("Export visible events")
+                .accept_label("Save")
+                .current_name("syslumen-export.csv")
+                .modal(true)
+                .filter(FileFilter::new("CSV").glob("*.csv"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        chosen = files
+                            .uris()
+                            .first()
+                            .and_then(|uri| url::Url::parse(uri.as_str()).ok())
+                            .and_then(|url| url.to_file_path().ok());
+                    }
+                    Err(err) => error = Self::portal_error(&err),
+                },
+                Err(err) => error = Self::portal_error(&err),
+            }
+            if let Some(path) = &chosen
+                && let Err(err) = std::fs::write(path, csv.as_bytes())
+            {
+                error = Some(format!("Could not write {}: {err}", path.display()));
+            }
+            let _ = this.update(cx, |this, cx| {
+                if let Some(message) = error {
+                    this.error = Some(message.into());
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn visible_csv(&self) -> String {
+        let text = self.trace.text.as_str();
+        let mut out = String::from("time,pid,syscall,args,result,duration_ns,raw\n");
+        for &index in self.visible.iter() {
+            let event = &self.trace.events[index as usize];
+            out.push_str(&format!(
+                "{},{},{},{},{},{},{}\n",
+                Self::format_time(event.t_ns),
+                event.pid,
+                event.name.as_str(text),
+                csv_escape(event.args.as_str(text)),
+                csv_escape(&Self::ret_text(event, text)),
+                event.dur_ns.unwrap_or(0),
+                csv_escape(event.raw.as_str(text)),
+            ));
+        }
+        out
     }
 
     fn apply_filter(&mut self) {
@@ -255,14 +415,123 @@ impl SyslumenApp {
             .collect();
         lanes.sort_by(|a, b| b.events.len().cmp(&a.events.len()).then(a.pid.cmp(&b.pid)));
 
+        if let Some((column, ascending)) = self.sort {
+            let events = &self.trace.events;
+            let text = self.trace.text.as_str();
+            visible.sort_by(|&a, &b| {
+                let ea = &events[a as usize];
+                let eb = &events[b as usize];
+                let ordering = match column {
+                    SortColumn::Time => ea.t_ns.cmp(&eb.t_ns),
+                    SortColumn::Pid => ea.pid.cmp(&eb.pid),
+                    SortColumn::Syscall => ea.name.as_str(text).cmp(eb.name.as_str(text)),
+                    SortColumn::Result => ret_key(&ea.ret).cmp(&ret_key(&eb.ret)),
+                    SortColumn::Duration => ea.dur_ns.unwrap_or(0).cmp(&eb.dur_ns.unwrap_or(0)),
+                };
+                if ascending {
+                    ordering
+                } else {
+                    ordering.reverse()
+                }
+            });
+        }
+
         self.visible = Arc::new(visible);
         self.lanes = Arc::new(lanes);
+    }
+
+    fn select_visible(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.visible.is_empty() {
+            return;
+        }
+        let index = index.min(self.visible.len() - 1);
+        self.selected = Some(self.visible[index] as usize);
+        self.copied = false;
+        self.scroll_handle
+            .scroll_to_item(index, ScrollStrategy::Center);
+        cx.notify();
+    }
+
+    fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.visible.is_empty() {
+            return;
+        }
+        let len = self.visible.len() as isize;
+        let current = self
+            .selected
+            .and_then(|selected| self.visible.iter().position(|&i| i as usize == selected))
+            .map(|position| position as isize);
+        let index = match current {
+            Some(position) => (position + delta).clamp(0, len - 1),
+            None => {
+                if delta >= 0 {
+                    0
+                } else {
+                    len - 1
+                }
+            }
+        } as usize;
+        self.select_visible(index, cx);
+    }
+
+    fn on_root_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.focus.is_focused(window) {
+            return;
+        }
+        let keystroke = &event.keystroke;
+        let typed = keystroke
+            .key_char
+            .as_deref()
+            .unwrap_or(keystroke.key.as_str());
+        match typed {
+            "j" | "down" => self.move_selection(1, cx),
+            "k" | "up" => self.move_selection(-1, cx),
+            "home" => self.select_visible(0, cx),
+            "end" => self.select_visible(usize::MAX, cx),
+            "1" => {
+                self.tab = Tab::Events;
+                cx.notify();
+            }
+            "2" => {
+                self.tab = Tab::Timeline;
+                cx.notify();
+            }
+            "3" => {
+                self.tab = Tab::Summary;
+                cx.notify();
+            }
+            "/" => window.focus(&self.focus, cx),
+            "?" => {
+                self.show_help = !self.show_help;
+                cx.notify();
+            }
+            "escape" => {
+                if self.show_help {
+                    self.show_help = false;
+                } else if self.show_settings {
+                    self.show_settings = false;
+                } else if self.selected.is_some() {
+                    self.selected = None;
+                    self.copied = false;
+                } else if !self.query.is_empty() {
+                    self.query.clear();
+                    self.apply_filter();
+                }
+                cx.notify();
+            }
+            _ => {}
+        }
     }
 
     fn on_search_key_down(
         &mut self,
         event: &KeyDownEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let keystroke = &event.keystroke;
@@ -274,6 +543,7 @@ impl SyslumenApp {
                     self.query.clear();
                     changed = true;
                 }
+                window.focus(&self.root_focus, cx);
             }
             _ => {
                 if keystroke.modifiers.control && keystroke.key == "v" {
@@ -425,16 +695,21 @@ impl SyslumenApp {
                                         .text_xs()
                                         .hover(|style| style.bg(rgb(0x1b2430)))
                                         .tooltip(Self::tooltip_builder(copy_tip.clone()))
-                                        .tooltip_show_delay(TOOLTIP_DELAY)
+                                        .tooltip_show_delay(Self::tooltip_delay())
                                         .on_click({
                                             let raw = event.raw.as_str(text).to_owned();
+                                            let entity = entity.clone();
                                             move |_, _, cx| {
                                                 cx.write_to_clipboard(ClipboardItem::new_string(
                                                     raw.clone(),
                                                 ));
+                                                entity.update(cx, |this, cx| {
+                                                    this.copied = true;
+                                                    cx.notify();
+                                                });
                                             }
                                         })
-                                        .child("copy"),
+                                        .child(if self.copied { "copied" } else { "copy" }),
                                 )
                                 .child(
                                     div()
@@ -447,7 +722,7 @@ impl SyslumenApp {
                                         .text_xs()
                                         .hover(|style| style.bg(rgb(0x1b2430)))
                                         .tooltip(Self::tooltip_builder(close_tip.clone()))
-                                        .tooltip_show_delay(TOOLTIP_DELAY)
+                                        .tooltip_show_delay(Self::tooltip_delay())
                                         .on_click({
                                             let entity = entity.clone();
                                             move |_, _, cx| {
@@ -493,7 +768,7 @@ impl SyslumenApp {
             .text_color(rgb(if tab == active { TEXT } else { MUTED }))
             .hover(|style| style.bg(rgb(0x161d26)))
             .tooltip(Self::tooltip_builder(tip))
-            .tooltip_show_delay(TOOLTIP_DELAY)
+            .tooltip_show_delay(Self::tooltip_delay())
             .on_click(move |_, _, cx| {
                 entity.update(cx, |this, cx| {
                     this.tab = tab;
@@ -521,7 +796,7 @@ impl SyslumenApp {
             .text_xs()
             .hover(|style| style.bg(rgb(0x1b2430)))
             .tooltip(Self::tooltip_builder(tip))
-            .tooltip_show_delay(TOOLTIP_DELAY)
+            .tooltip_show_delay(Self::tooltip_delay())
             .on_click(move |_, _, cx| {
                 entity.update(cx, |this, cx| {
                     action(this);
@@ -529,6 +804,65 @@ impl SyslumenApp {
                 });
             })
             .child(label)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sort_header(
+        entity: Entity<Self>,
+        tip: Entity<TooltipView>,
+        id: &'static str,
+        label: &'static str,
+        column: SortColumn,
+        sort: Option<(SortColumn, bool)>,
+        width: f32,
+        right: bool,
+    ) -> impl IntoElement {
+        let marker = match sort {
+            Some((active, ascending)) if active == column => {
+                if ascending {
+                    " ^"
+                } else {
+                    " v"
+                }
+            }
+            _ => "",
+        };
+        let mut cell = div()
+            .id(id)
+            .w(px(width))
+            .flex_shrink_0()
+            .px_1()
+            .rounded_sm()
+            .hover(|style| style.bg(rgb(0x1a2430)))
+            .tooltip(Self::tooltip_builder(tip))
+            .tooltip_show_delay(Self::tooltip_delay())
+            .on_click({
+                let entity = entity.clone();
+                move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        this.sort = match this.sort {
+                            Some((active, ascending)) if active == column => {
+                                if ascending {
+                                    Some((column, false))
+                                } else {
+                                    None
+                                }
+                            }
+                            _ => Some((column, true)),
+                        };
+                        this.apply_filter();
+                        cx.notify();
+                    });
+                }
+            });
+        if right {
+            cell = cell.text_right();
+        }
+        cell.child(format!("{label}{marker}"))
+    }
+
+    pub fn root_focus(&self) -> FocusHandle {
+        self.root_focus.clone()
     }
 
     fn render_events(
@@ -540,6 +874,23 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
+        let row_height = self.settings.density.row_height();
+        let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
+        let pid_tip = self.tip(
+            "Thread id that made the call (strace -f prints it). Click to sort.",
+            cx,
+        );
+        let syscall_tip = self.tip("Name of the system call. Click to sort.", cx);
+        let args_tip = self.tip(
+            "Arguments exactly as strace printed them: paths, flags, buffers.",
+            cx,
+        );
+        let result_tip = self.tip(
+            "What the kernel returned. -1 means it failed and the errno follows. Click to sort.",
+            cx,
+        );
+        let duration_tip = self.tip("How long the call took (strace -T). Click to sort.", cx);
+        let sort = self.sort;
         let column_header = div()
             .flex()
             .items_center()
@@ -550,12 +901,65 @@ impl SyslumenApp {
             .text_color(rgb(MUTED))
             .border_b_1()
             .border_color(rgb(BORDER))
-            .child(div().w(px(88.)).child("time"))
-            .child(div().w(px(52.)).child("pid"))
-            .child(div().w(px(120.)).child("syscall"))
-            .child(div().flex_1().child("args"))
-            .child(div().w(px(90.)).child("result"))
-            .child(div().w(px(72.)).text_right().child("duration"));
+            .child(Self::sort_header(
+                entity.clone(),
+                time_tip,
+                "col-time",
+                "time",
+                SortColumn::Time,
+                sort,
+                88.0,
+                false,
+            ))
+            .child(Self::sort_header(
+                entity.clone(),
+                pid_tip,
+                "col-pid",
+                "pid",
+                SortColumn::Pid,
+                sort,
+                52.0,
+                false,
+            ))
+            .child(Self::sort_header(
+                entity.clone(),
+                syscall_tip,
+                "col-syscall",
+                "syscall",
+                SortColumn::Syscall,
+                sort,
+                120.0,
+                false,
+            ))
+            .child(
+                div()
+                    .id("col-args")
+                    .flex_1()
+                    .px_1()
+                    .tooltip(Self::tooltip_builder(args_tip))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .child("args"),
+            )
+            .child(Self::sort_header(
+                entity.clone(),
+                result_tip,
+                "col-result",
+                "result",
+                SortColumn::Result,
+                sort,
+                90.0,
+                false,
+            ))
+            .child(Self::sort_header(
+                entity.clone(),
+                duration_tip,
+                "col-duration",
+                "duration",
+                SortColumn::Duration,
+                sort,
+                72.0,
+                true,
+            ));
 
         let rows = if visible.is_empty() {
             div()
@@ -587,7 +991,7 @@ impl SyslumenApp {
                         };
 
                         let mut row = div()
-                            .h(px(22.))
+                            .h(px(row_height))
                             .px_2()
                             .flex()
                             .items_center()
@@ -599,12 +1003,13 @@ impl SyslumenApp {
                             .id(("row", event_index))
                             .hover(|style| style.bg(rgb(0x18222e)))
                             .tooltip(Self::tooltip_builder(row_tip.clone()))
-                            .tooltip_show_delay(TOOLTIP_DELAY)
+                            .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
                                 let entity = entity.clone();
                                 move |_, _, cx| {
                                     entity.update(cx, |this, cx| {
                                         this.selected = Some(event_index);
+                                        this.copied = false;
                                         cx.notify();
                                     });
                                 }
@@ -658,6 +1063,7 @@ impl SyslumenApp {
                     .collect::<Vec<_>>()
             })
             .size_full()
+            .track_scroll(&self.scroll_handle)
             .into_any_element()
         };
 
@@ -894,7 +1300,12 @@ impl SyslumenApp {
             .child(label)
     }
 
-    fn render_welcome(&self, entity: Entity<Self>, demo_tip: Entity<TooltipView>) -> AnyElement {
+    fn render_welcome(
+        &self,
+        entity: Entity<Self>,
+        demo_tip: Entity<TooltipView>,
+        open_tip: Entity<TooltipView>,
+    ) -> AnyElement {
         div()
             .flex()
             .flex_col()
@@ -940,26 +1351,53 @@ impl SyslumenApp {
             )
             .child(
                 div()
-                    .id("open-demo")
+                    .flex()
+                    .gap_2()
                     .mt_2()
-                    .px_3()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(BORDER))
-                    .bg(rgb(PANEL))
-                    .hover(|style| style.bg(rgb(0x1b2430)))
-                    .tooltip(Self::tooltip_builder(demo_tip))
-                    .tooltip_show_delay(TOOLTIP_DELAY)
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
-                                this.load_demo(cx);
-                            });
-                        }
-                    })
-                    .child("Open the bundled demo trace"),
+                    .child(
+                        div()
+                            .id("open-file-welcome")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(ACCENT))
+                            .bg(rgb(0x14301f))
+                            .hover(|style| style.bg(rgb(0x1a4029)))
+                            .tooltip(Self::tooltip_builder(open_tip))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.pick_file(cx);
+                                    });
+                                }
+                            })
+                            .child("Open a file..."),
+                    )
+                    .child(
+                        div()
+                            .id("open-demo")
+                            .px_3()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .bg(rgb(PANEL))
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(demo_tip))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.load_demo(cx);
+                                    });
+                                }
+                            })
+                            .child("Open the bundled demo trace"),
+                    ),
             )
             .into_any_element()
     }
@@ -1072,6 +1510,191 @@ impl SyslumenApp {
                                 "Coming from a terminal?",
                                 "Generate a trace with: strace -f -tt -T -y -o trace.log your-command. The flags matter: -tt gives timestamps, -T gives durations, -y resolves file descriptors to paths.",
                             )),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn render_settings(&self, entity: Entity<Self>) -> AnyElement {
+        let section = |title: &'static str, body: Div| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(div().text_sm().child(title))
+                .child(body)
+        };
+        let chip = |id: &'static str,
+                    label: &'static str,
+                    active: bool,
+                    entity: Entity<Self>,
+                    apply: fn(&mut Self)| {
+            div()
+                .id(id)
+                .px_3()
+                .py_1()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(if active { ACCENT } else { BORDER }))
+                .bg(rgb(if active { 0x14301f } else { PANEL }))
+                .text_color(rgb(if active { 0x8ff0c3 } else { TEXT }))
+                .hover(|style| style.bg(rgb(0x1b2430)))
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        apply(this);
+                        this.settings.save();
+                        cx.notify();
+                    });
+                })
+                .child(label)
+        };
+
+        let density = self.settings.density;
+        let delay = self.settings.tooltip_delay_ms;
+        let restore = self.settings.restore_last;
+        let path = Settings::path()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| "~/.config/syslumen/config.json".to_owned());
+
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .bg(rgba(0x000000cc))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .w(px(560.))
+                    .rounded_lg()
+                    .bg(rgb(0x11161d))
+                    .border_1()
+                    .border_color(rgb(0x2a3440))
+                    .shadow_lg()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px_4()
+                            .py_3()
+                            .border_b_1()
+                            .border_color(rgb(BORDER))
+                            .child(div().text_base().child("Settings"))
+                            .child(
+                                div()
+                                    .id("close-settings")
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_md()
+                                    .border_1()
+                                    .border_color(rgb(BORDER))
+                                    .text_xs()
+                                    .hover(|style| style.bg(rgb(0x1b2430)))
+                                    .on_click({
+                                        let entity = entity.clone();
+                                        move |_, _, cx| {
+                                            entity.update(cx, |this, cx| {
+                                                this.show_settings = false;
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
+                                    .child("close"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_4()
+                            .p_4()
+                            .child(section(
+                                "Row density",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "density-compact",
+                                        Density::Compact.label(),
+                                        density == Density::Compact,
+                                        entity.clone(),
+                                        |this| this.settings.density = Density::Compact,
+                                    ))
+                                    .child(chip(
+                                        "density-comfortable",
+                                        Density::Comfortable.label(),
+                                        density == Density::Comfortable,
+                                        entity.clone(),
+                                        |this| this.settings.density = Density::Comfortable,
+                                    )),
+                            ))
+                            .child(section(
+                                "Tooltip delay",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "tip-instant",
+                                        "Instant",
+                                        delay == 0,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.tooltip_delay_ms = 0;
+                                            TOOLTIP_DELAY_MS.store(0, Ordering::Relaxed);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "tip-normal",
+                                        "Normal (600 ms)",
+                                        delay == 600,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.tooltip_delay_ms = 600;
+                                            TOOLTIP_DELAY_MS.store(600, Ordering::Relaxed);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "tip-slow",
+                                        "Slow (1.2 s)",
+                                        delay == 1200,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.tooltip_delay_ms = 1200;
+                                            TOOLTIP_DELAY_MS.store(1200, Ordering::Relaxed);
+                                        },
+                                    )),
+                            ))
+                            .child(section(
+                                "Restore the last trace on launch",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "restore-on",
+                                        "On",
+                                        restore,
+                                        entity.clone(),
+                                        |this| this.settings.restore_last = true,
+                                    ))
+                                    .child(chip(
+                                        "restore-off",
+                                        "Off",
+                                        !restore,
+                                        entity.clone(),
+                                        |this| this.settings.restore_last = false,
+                                    )),
+                            ))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(MUTED))
+                                    .child(format!("Saved to {path}")),
+                            ),
                     ),
             )
             .into_any_element()
@@ -1209,6 +1832,12 @@ impl Render for SyslumenApp {
             cx,
         );
         let tip_clear = self.tip("Clear the filter text.", cx);
+        let tip_open = self.tip("Open a trace file from disk.", cx);
+        let tip_export = self.tip("Save the filtered events as a CSV file.", cx);
+        let tip_settings = self.tip(
+            "Settings: row density, tooltip delay and restoring the last trace.",
+            cx,
+        );
         let detail = self.render_detail(entity.clone(), cx);
 
         let header = div()
@@ -1247,6 +1876,52 @@ impl Render for SyslumenApp {
                     }))
                     .child(
                         div()
+                            .id("open-file")
+                            .px_2()
+                            .py_0p5()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(tip_open.clone()))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.pick_file(cx);
+                                    });
+                                }
+                            })
+                            .child("Open..."),
+                    )
+                    .child(
+                        div()
+                            .id("settings-button")
+                            .px_2()
+                            .py_0p5()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(tip_settings))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.show_settings = !this.show_settings;
+                                        this.show_help = false;
+                                        cx.notify();
+                                    });
+                                }
+                            })
+                            .child("settings"),
+                    )
+                    .child(
+                        div()
                             .id("help-button")
                             .px_2()
                             .py_0p5()
@@ -1256,12 +1931,13 @@ impl Render for SyslumenApp {
                             .text_xs()
                             .hover(|style| style.bg(rgb(0x1b2430)))
                             .tooltip(Self::tooltip_builder(tip_help))
-                            .tooltip_show_delay(TOOLTIP_DELAY)
+                            .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
                                 let entity = entity.clone();
                                 move |_, _, cx| {
                                     entity.update(cx, |this, cx| {
                                         this.show_help = !this.show_help;
+                                        this.show_settings = false;
                                         cx.notify();
                                     });
                                 }
@@ -1282,7 +1958,7 @@ impl Render for SyslumenApp {
                 div()
                     .id("search")
                     .tooltip(Self::tooltip_builder(tip_search))
-                    .tooltip_show_delay(TOOLTIP_DELAY)
+                    .tooltip_show_delay(Self::tooltip_delay())
                     .flex()
                     .items_center()
                     .w(px(380.))
@@ -1315,7 +1991,7 @@ impl Render for SyslumenApp {
                             .text_color(rgb(MUTED))
                             .hover(|style| style.bg(rgb(0x1b2430)))
                             .tooltip(Self::tooltip_builder(tip_clear))
-                            .tooltip_show_delay(TOOLTIP_DELAY)
+                            .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
                                 let entity = entity.clone();
                                 move |_, _, cx| {
@@ -1333,7 +2009,7 @@ impl Render for SyslumenApp {
                 div()
                     .id("errors-chip")
                     .tooltip(Self::tooltip_builder(tip_errors))
-                    .tooltip_show_delay(TOOLTIP_DELAY)
+                    .tooltip_show_delay(Self::tooltip_delay())
                     .px_2()
                     .py_1()
                     .rounded_md()
@@ -1356,7 +2032,7 @@ impl Render for SyslumenApp {
                 div()
                     .id("duration-chip")
                     .tooltip(Self::tooltip_builder(tip_duration))
-                    .tooltip_show_delay(TOOLTIP_DELAY)
+                    .tooltip_show_delay(Self::tooltip_delay())
                     .px_2()
                     .py_1()
                     .rounded_md()
@@ -1379,6 +2055,28 @@ impl Render for SyslumenApp {
                     } else {
                         format!(">= {}", Self::format_dur(Some(min_duration)))
                     }),
+            )
+            .child(
+                div()
+                    .id("export")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .bg(rgb(PANEL))
+                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .tooltip(Self::tooltip_builder(tip_export))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.export_visible(cx);
+                            });
+                        }
+                    })
+                    .child("Export CSV"),
             )
             .child(
                 div()
@@ -1491,7 +2189,7 @@ impl Render for SyslumenApp {
                 .child(content)
                 .into_any_element()
         } else {
-            self.render_welcome(entity.clone(), tip_demo)
+            self.render_welcome(entity.clone(), tip_demo, tip_open)
         };
 
         let error_banner = self.error.as_ref().map(|err| {
@@ -1506,8 +2204,11 @@ impl Render for SyslumenApp {
                 .child(err.to_string())
         });
 
+        let root_focus = self.root_focus.clone();
+
         div()
             .id("root")
+            .track_focus(&root_focus)
             .relative()
             .flex()
             .flex_col()
@@ -1524,11 +2225,33 @@ impl Render for SyslumenApp {
             } else {
                 None
             })
+            .children(if self.show_settings {
+                Some(self.render_settings(entity.clone()))
+            } else {
+                None
+            })
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 if let Some(path) = paths.paths().first() {
                     this.open_path(path, cx);
                 }
             }))
+            .on_key_down(cx.listener(Self::on_root_key_down))
+    }
+}
+
+fn ret_key(ret: &Ret) -> (u8, i64) {
+    match ret {
+        Ret::Int(value) => (0, *value),
+        Ret::Errno(_) => (1, 0),
+        Ret::Unknown => (2, 0),
+    }
+}
+
+fn csv_escape(value: &str) -> String {
+    if value.contains([',', '"', '\n']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_owned()
     }
 }
 
