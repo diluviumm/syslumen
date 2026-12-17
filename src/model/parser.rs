@@ -1,0 +1,356 @@
+//! Line parser for `strace -f -tt -T -y` output.
+
+use std::collections::HashMap;
+
+use super::event::{Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace};
+
+/// Parses an `strace` trace. Unknown lines are counted, never fatal.
+pub fn parse(text: &str) -> Trace {
+    let mut events = Vec::new();
+    let mut stats = ParseStats::default();
+    let mut pending: HashMap<u32, usize> = HashMap::new();
+    let mut offset = 0usize;
+
+    for chunk in text.split_inclusive('\n') {
+        let line = chunk.trim_end_matches(|c| c == '\n' || c == '\r');
+        let base = offset;
+        offset += chunk.len();
+        if line.trim().is_empty() {
+            continue;
+        }
+        stats.lines += 1;
+        parse_line(line, base, &mut events, &mut pending, &mut stats);
+    }
+
+    stats.open_at_end = pending.len();
+    Trace {
+        text: text.to_owned(),
+        events,
+        stats,
+    }
+}
+
+fn parse_line(
+    line: &str,
+    base: usize,
+    events: &mut Vec<Event>,
+    pending: &mut HashMap<u32, usize>,
+    stats: &mut ParseStats,
+) {
+    let bytes = line.as_bytes();
+    let mut pos = 0usize;
+    let mut pid: Option<u32> = None;
+
+    if line.starts_with("[pid ") {
+        if let Some(end) = line.find(']') {
+            pid = line[5..end].trim().parse().ok();
+            pos = end + 1;
+        }
+    } else {
+        let mut digits = 0usize;
+        while digits < bytes.len() && bytes[digits].is_ascii_digit() {
+            digits += 1;
+        }
+        if digits > 0 && bytes.get(digits) == Some(&b' ') {
+            let token = line[digits + 1..].split(' ').next().unwrap_or("");
+            if looks_like_timestamp(token) {
+                pid = line[..digits].parse().ok();
+                pos = digits + 1;
+            }
+        }
+    }
+
+    while bytes.get(pos) == Some(&b' ') {
+        pos += 1;
+    }
+
+    let token = line[pos..].split(' ').next().unwrap_or("");
+    let Some(t_ns) = parse_timestamp(token) else {
+        stats.unparsed += 1;
+        return;
+    };
+    pos += token.len();
+    while bytes.get(pos) == Some(&b' ') {
+        pos += 1;
+    }
+
+    let pid = pid.unwrap_or(0);
+    let body = &line[pos..];
+    let body_abs = base + pos;
+    let line_no = stats.lines as u32;
+
+    if body.starts_with("+++") || body.starts_with("---") {
+        let kind = if body.starts_with("+++") {
+            EventKind::Exit
+        } else {
+            EventKind::Signal
+        };
+        events.push(Event {
+            line_no,
+            pid,
+            t_ns,
+            kind,
+            name: Span::new(body_abs, body.len()),
+            args: Span::empty(body_abs),
+            args_tail: None,
+            ret: Ret::Unknown,
+            dur_ns: None,
+            flags: EventFlags::NOTICE,
+            raw: Span::new(base, line.len()),
+        });
+        stats.parsed += 1;
+        return;
+    }
+
+    if body.starts_with("<... ") {
+        parse_resumed(
+            line, body, body_abs, base, pid, t_ns, line_no, events, pending, stats,
+        );
+        return;
+    }
+
+    if body.contains('(') {
+        parse_syscall(
+            line, body, body_abs, base, pid, t_ns, line_no, events, pending, stats,
+        );
+        return;
+    }
+
+    stats.unparsed += 1;
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_syscall(
+    line: &str,
+    body: &str,
+    body_abs: usize,
+    base: usize,
+    pid: u32,
+    t_ns: u64,
+    line_no: u32,
+    events: &mut Vec<Event>,
+    pending: &mut HashMap<u32, usize>,
+    stats: &mut ParseStats,
+) {
+    let trimmed = body.trim_end();
+    let unfinished = trimmed.ends_with("<unfinished ...>");
+    let Some(open) = body.find('(') else {
+        stats.unparsed += 1;
+        return;
+    };
+    let name_end = body[..open].trim_end().len();
+    if name_end == 0 {
+        stats.unparsed += 1;
+        return;
+    }
+    let name = Span::new(body_abs, name_end);
+
+    let (args_end, ret_start) = if unfinished {
+        (
+            trimmed.rfind("<unfinished ...>").unwrap_or(trimmed.len()),
+            None,
+        )
+    } else {
+        match split_return(body) {
+            Some((close, ret)) => (close, Some(ret)),
+            None => {
+                stats.unparsed += 1;
+                return;
+            }
+        }
+    };
+
+    let args = trimmed_span(body, body_abs, open + 1, args_end);
+    let mut event = Event {
+        line_no,
+        pid,
+        t_ns,
+        kind: EventKind::Syscall,
+        name,
+        args,
+        args_tail: None,
+        ret: Ret::Unknown,
+        dur_ns: None,
+        flags: EventFlags::default(),
+        raw: Span::new(base, line.len()),
+    };
+
+    if unfinished {
+        event.flags |= EventFlags::UNFINISHED;
+        events.push(event);
+        pending.insert(pid, events.len() - 1);
+        stats.unfinished += 1;
+    } else {
+        let ret_start = ret_start.expect("return value start is known");
+        let (ret, dur) = parse_ret_and_duration(&body[ret_start..], body_abs + ret_start);
+        event.ret = ret;
+        event.dur_ns = dur;
+        if matches!(&event.ret, Ret::Errno(_)) {
+            event.flags |= EventFlags::ERROR;
+            stats.errors += 1;
+        }
+        events.push(event);
+    }
+    stats.parsed += 1;
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_resumed(
+    line: &str,
+    body: &str,
+    body_abs: usize,
+    base: usize,
+    pid: u32,
+    t_ns: u64,
+    line_no: u32,
+    events: &mut Vec<Event>,
+    pending: &mut HashMap<u32, usize>,
+    stats: &mut ParseStats,
+) {
+    const HEAD: usize = "<... ".len();
+    let after = &body[HEAD..];
+    let Some(resumed_at) = after.find(" resumed>") else {
+        stats.unparsed += 1;
+        return;
+    };
+    let name = Span::new(body_abs + HEAD, resumed_at);
+    let tail_start = HEAD + resumed_at + " resumed>".len();
+    let tail_raw = &body[tail_start..];
+    let Some((close, ret_at)) = split_return(tail_raw) else {
+        stats.unparsed += 1;
+        return;
+    };
+    let tail = trimmed_span(body, body_abs, tail_start, tail_start + close);
+    let ret_start = tail_start + ret_at;
+    let (ret, dur) = parse_ret_and_duration(&body[ret_start..], body_abs + ret_start);
+    stats.resumed += 1;
+    stats.parsed += 1;
+
+    if let Some(idx) = pending.remove(&pid) {
+        let event = &mut events[idx];
+        event.args_tail = Some(tail);
+        event.ret = ret;
+        event.dur_ns = dur;
+        event.flags |= EventFlags::PAIRED;
+        if matches!(&event.ret, Ret::Errno(_)) {
+            event.flags |= EventFlags::ERROR;
+            stats.errors += 1;
+        }
+        stats.paired += 1;
+    } else {
+        events.push(Event {
+            line_no,
+            pid,
+            t_ns,
+            kind: EventKind::Syscall,
+            name,
+            args: tail,
+            args_tail: None,
+            ret,
+            dur_ns: dur,
+            flags: EventFlags::RESUMED,
+            raw: Span::new(base, line.len()),
+        });
+        stats.unmatched_resumed += 1;
+    }
+}
+
+fn trimmed_span(body: &str, body_abs: usize, start: usize, end: usize) -> Span {
+    if end < start {
+        return Span::empty(body_abs + start);
+    }
+    let slice = &body[start..end];
+    let trimmed = slice.trim();
+    let lead = slice.len() - slice.trim_start().len();
+    Span::new(body_abs + start + lead, trimmed.len())
+}
+
+/// Splits `...args) = result` into (index of `)`, index just after `=`).
+///
+/// strace pads the separator with an arbitrary number of spaces.
+fn split_return(s: &str) -> Option<(usize, usize)> {
+    let bytes = s.as_bytes();
+    let mut limit = s.len();
+    while let Some(eq) = s[..limit].rfind('=') {
+        let mut j = eq;
+        while j > 0 && bytes[j - 1] == b' ' {
+            j -= 1;
+        }
+        if j > 0 && bytes[j - 1] == b')' {
+            return Some((j - 1, eq + 1));
+        }
+        limit = eq;
+    }
+    None
+}
+
+fn parse_ret_and_duration(s: &str, abs: usize) -> (Ret, Option<u64>) {
+    let s = s.trim_end();
+    let (ret_text, duration) = match s.rfind('<') {
+        Some(i) if s.ends_with('>') => {
+            let inner = &s[i + 1..s.len() - 1];
+            match inner.parse::<f64>() {
+                Ok(secs) => (&s[..i], Some((secs * 1e9).round() as u64)),
+                Err(_) => (s, None),
+            }
+        }
+        _ => (s, None),
+    };
+    (parse_ret(ret_text, abs), duration)
+}
+
+fn parse_ret(s: &str, abs: usize) -> Ret {
+    let lead = s.len() - s.trim_start().len();
+    let t = s.trim_start();
+    if t == "?" {
+        return Ret::Unknown;
+    }
+    if let Some(rest) = t.strip_prefix("-1 ") {
+        let name = rest.trim_start();
+        let len = name.find(|c: char| c == ' ' || c == '(').unwrap_or(name.len());
+        return Ret::Errno(Span::new(abs + lead + 3, len));
+    }
+    let num: String = t
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '-')
+        .collect();
+    if !num.is_empty() && num != "-" {
+        if let Ok(value) = num.parse::<i64>() {
+            return Ret::Int(value);
+        }
+    }
+    Ret::Unknown
+}
+
+fn looks_like_timestamp(s: &str) -> bool {
+    match s.split_once('.') {
+        Some((whole, frac)) => {
+            !frac.is_empty()
+                && frac.chars().all(|c| c.is_ascii_digit())
+                && (whole.contains(':')
+                    || (!whole.is_empty() && whole.chars().all(|c| c.is_ascii_digit())))
+        }
+        None => false,
+    }
+}
+
+fn parse_timestamp(s: &str) -> Option<u64> {
+    let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
+    let mut frac = frac.to_owned();
+    frac.truncate(9);
+    while frac.len() < 9 {
+        frac.push('0');
+    }
+    let ns: u64 = frac.parse().ok()?;
+
+    if whole.contains(':') {
+        let mut parts = whole.split(':');
+        let hours: u64 = parts.next()?.parse().ok()?;
+        let minutes: u64 = parts.next()?.parse().ok()?;
+        let seconds: u64 = parts.next()?.parse().ok()?;
+        Some(((hours * 3600 + minutes * 60 + seconds) * 1_000_000_000) + ns)
+    } else {
+        let seconds: u64 = whole.parse().ok()?;
+        Some(seconds * 1_000_000_000 + ns)
+    }
+}

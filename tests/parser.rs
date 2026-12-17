@@ -1,0 +1,95 @@
+use std::fs;
+
+use syscillator::model::{EventKind, Ret, parse};
+
+fn fixture(name: &str) -> String {
+    fs::read_to_string(format!(
+        "{}/tests/fixtures/{}",
+        env!("CARGO_MANIFEST_DIR"),
+        name
+    ))
+    .expect("fixture should exist")
+}
+
+#[test]
+fn parses_ls_fixture() {
+    let trace = parse(&fixture("ts-ls.txt"));
+    assert_eq!(trace.stats.lines, 13);
+    assert_eq!(trace.stats.unparsed, 0, "stats: {:?}", trace.stats);
+    assert_eq!(trace.events.len(), 13);
+    assert!(trace.events.iter().any(|e| e.kind == EventKind::Exit));
+
+    let openat = trace
+        .events
+        .iter()
+        .find(|e| e.name.as_str(&trace.text) == "openat")
+        .expect("ls should open a file");
+    assert!(openat.dur_ns.unwrap_or(0) > 0);
+    assert!(matches!(openat.ret, Ret::Int(3)));
+    assert!(!openat.flags.contains(syscillator::model::EventFlags::ERROR));
+}
+
+#[test]
+fn pairs_unfinished_and_resumed_lines() {
+    let trace = parse(&fixture("ts-sh.txt"));
+    assert_eq!(trace.stats.lines, 325);
+    assert!(trace.stats.unfinished > 0, "stats: {:?}", trace.stats);
+    assert_eq!(trace.stats.open_at_end, 0, "stats: {:?}", trace.stats);
+    assert_eq!(trace.stats.unmatched_resumed, 0, "stats: {:?}", trace.stats);
+    assert_eq!(trace.stats.paired, trace.stats.unfinished);
+    assert_eq!(trace.stats.unparsed, 0, "stats: {:?}", trace.stats);
+
+    let syscalls = trace
+        .events
+        .iter()
+        .filter(|e| e.kind == EventKind::Syscall)
+        .count();
+    assert!(syscalls > 100);
+}
+
+#[test]
+fn merges_unfinished_with_resumed() {
+    let text = "\
+[pid 10] 10:00:00.000000 futex(0x1, FUTEX_WAIT, 0 <unfinished ...>
+[pid 10] 10:00:00.000100 <... futex resumed>) = 0 <0.000100>
+";
+    let trace = parse(text);
+    assert_eq!(trace.stats.unfinished, 1);
+    assert_eq!(trace.stats.paired, 1);
+    assert_eq!(trace.events.len(), 1);
+    let event = &trace.events[0];
+    assert_eq!(event.dur_ns, Some(100_000));
+    assert!(event.args_tail.is_some());
+    assert!(event.flags.contains(syscillator::model::EventFlags::PAIRED));
+}
+
+#[test]
+fn summarizes_counts_durations_and_errors() {
+    let text = "\
+1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000010>
+1 10:00:00.000010 read(3, \"x\", 1) = 1 <0.000005>
+1 10:00:00.000020 openat(AT_FDCWD, \"/missing\", O_RDONLY) = -1 ENOENT (No such file or directory) <0.000002>
+";
+    let trace = parse(text);
+    let summary = trace.summary();
+    assert_eq!(summary.syscalls, 3);
+    assert_eq!(summary.errors, 1);
+
+    let openat = summary
+        .by_name
+        .iter()
+        .find(|a| a.name == "openat")
+        .expect("openat should be summarized");
+    assert_eq!(openat.count, 2);
+    assert_eq!(openat.total_ns, 12_000);
+    assert_eq!(openat.errors, 1);
+}
+
+#[test]
+fn tolerates_garbage_lines() {
+    let text = "ini bukan strace\n\n1 10:00:00.000000 close(3) = 0 <0.000001>\n";
+    let trace = parse(text);
+    assert_eq!(trace.stats.lines, 2);
+    assert_eq!(trace.stats.unparsed, 1);
+    assert_eq!(trace.events.len(), 1);
+}

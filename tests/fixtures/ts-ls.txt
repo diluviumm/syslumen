@@ -1,0 +1,13 @@
+209723 16:50:27.847835 execve("/usr/bin/ls", ["ls", "/etc/hostname"], 0x7ffdc5e1c7c8 /* 93 vars */) = 0 <0.000120>
+209723 16:50:27.848022 newfstatat(AT_FDCWD</tmp>, "/etc/ld.so.cache", {st_mode=S_IFREG|0644, st_size=218135, ...}, 0) = 0 <0.000004>
+209723 16:50:27.848080 openat(AT_FDCWD</tmp>, "/etc/ld.so.cache", O_RDONLY|O_CLOEXEC) = 3</etc/ld.so.cache> <0.000004>
+209723 16:50:27.848159 access("/etc/ld.so.preload", R_OK) = -1 ENOENT (No such file or directory) <0.000003>
+209723 16:50:27.848195 newfstatat(AT_FDCWD</tmp>, "/etc/ld.so.cache", {st_mode=S_IFREG|0644, st_size=218135, ...}, 0) = 0 <0.000003>
+209723 16:50:27.848212 openat(AT_FDCWD</tmp>, "/usr/lib/libcap.so.2", O_RDONLY|O_CLOEXEC) = 3</usr/lib/libcap.so.2.78> <0.000005>
+209723 16:50:27.848290 newfstatat(AT_FDCWD</tmp>, "/etc/ld.so.cache", {st_mode=S_IFREG|0644, st_size=218135, ...}, 0) = 0 <0.000003>
+209723 16:50:27.848302 openat(AT_FDCWD</tmp>, "/usr/lib/libc.so.6", O_RDONLY|O_CLOEXEC) = 3</usr/lib/libc.so.6> <0.000003>
+209723 16:50:27.848659 openat(AT_FDCWD</tmp>, "/usr/lib/locale/locale-archive", O_RDONLY|O_CLOEXEC) = 3</usr/lib/locale/locale-archive> <0.000005>
+209723 16:50:27.848744 statx(AT_FDCWD</tmp>, "/etc/hostname", AT_STATX_SYNC_AS_STAT|AT_NO_AUTOMOUNT, STATX_MODE, {stx_mask=STATX_TYPE|STATX_MODE|STATX_NLINK|STATX_UID|STATX_GID|STATX_ATIME|STATX_INO|STATX_SIZE|STATX_BLOCKS|STATX_BTIME|STATX_MNT_ID|STATX_SUBVOL, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=4, ...}) = 0 <0.000005>
+209723 16:50:27.848768 statx(AT_FDCWD</tmp>, "/etc/hostname", AT_STATX_SYNC_AS_STAT|AT_SYMLINK_NOFOLLOW|AT_NO_AUTOMOUNT, STATX_MODE, {stx_mask=STATX_TYPE|STATX_MODE|STATX_NLINK|STATX_UID|STATX_GID|STATX_ATIME|STATX_INO|STATX_SIZE|STATX_BLOCKS|STATX_BTIME|STATX_MNT_ID|STATX_SUBVOL, stx_attributes=0, stx_mode=S_IFREG|0644, stx_size=4, ...}) = 0 <0.000004>
+209723 16:50:27.848838 exit_group(0)    = ?
+209723 16:50:27.848903 +++ exited with 0 +++
