@@ -205,7 +205,7 @@ fn appending_chunks_matches_a_full_parse() {
     let split = text[..1000].rfind('\n').unwrap() + 1;
     let mut trace = parse(&text[..split]);
     let mut state = AppendState::from_trace(&trace, split);
-    for chunk in text[split..].as_bytes().chunks(700) {
+    for chunk in text.as_bytes()[split..].chunks(700) {
         trace.append(std::str::from_utf8(chunk).unwrap(), &mut state);
     }
     assert_eq!(trace.text.as_str(), full.text.as_str());
