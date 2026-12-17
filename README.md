@@ -59,6 +59,12 @@ Open it:
 syslumen trace.log
 ```
 
+Open a specific view:
+
+```sh
+syslumen --tab timeline trace.log   # events | timeline | summary
+```
+
 Print a terminal summary (headless, useful for scripts):
 
 ```sh
@@ -67,6 +73,20 @@ syslumen --summary trace.log
 
 Supported strace flags: `-f`, `-tt` or `-ttt`, `-T`, `-y`. The timestamp is
 required; without `-tt`/`-ttt` lines cannot be placed in time.
+
+## Screenshots
+
+Events table with the detail pane:
+
+![Events and detail](docs/detail.png)
+
+Per-thread timeline:
+
+![Timeline](docs/timeline.png)
+
+Summary:
+
+![Summary](docs/summary.png)
 
 ## How it works
 

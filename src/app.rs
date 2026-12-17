@@ -21,10 +21,21 @@ const MIN_DURATIONS: [u64; 5] = [0, 10_000, 100_000, 1_000_000, 10_000_000];
 const MAX_DRAWN_BLOCKS: usize = 4000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab {
+pub enum Tab {
     Events,
     Timeline,
     Summary,
+}
+
+impl Tab {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "events" => Some(Self::Events),
+            "timeline" => Some(Self::Timeline),
+            "summary" => Some(Self::Summary),
+            _ => None,
+        }
+    }
 }
 
 struct Lane {
@@ -51,7 +62,12 @@ pub struct SyslumenApp {
 }
 
 impl SyslumenApp {
-    pub fn new(trace: Trace, label: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        trace: Trace,
+        label: impl Into<SharedString>,
+        tab: Tab,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let summary = trace.summary();
         let t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
         let t_max = trace.events.iter().map(|e| e.t_ns).max().unwrap_or(1);
@@ -69,7 +85,7 @@ impl SyslumenApp {
             t_max: t_max.max(t_min + 1),
             zoom: 1.0,
             pan: 0.5,
-            tab: Tab::Events,
+            tab,
             focus: cx.focus_handle(),
         };
         this.apply_filter();
@@ -321,12 +337,12 @@ impl SyslumenApp {
             .text_color(rgb(MUTED))
             .border_b_1()
             .border_color(rgb(BORDER))
-            .child(div().w(px(96.)).child("time"))
-            .child(div().w(px(60.)).child("pid"))
-            .child(div().w(px(150.)).child("syscall"))
+            .child(div().w(px(88.)).child("time"))
+            .child(div().w(px(52.)).child("pid"))
+            .child(div().w(px(120.)).child("syscall"))
             .child(div().flex_1().child("args"))
-            .child(div().w(px(100.)).child("result"))
-            .child(div().w(px(80.)).text_right().child("duration"));
+            .child(div().w(px(90.)).child("result"))
+            .child(div().w(px(72.)).text_right().child("duration"));
 
         let rows = if visible.is_empty() {
             div()
@@ -378,19 +394,19 @@ impl SyslumenApp {
                             })
                             .child(
                                 div()
-                                    .w(px(96.))
+                                    .w(px(88.))
                                     .flex_shrink_0()
                                     .child(Self::format_time(event.t_ns)),
                             )
                             .child(
                                 div()
-                                    .w(px(60.))
+                                    .w(px(52.))
                                     .flex_shrink_0()
                                     .child(event.pid.to_string()),
                             )
                             .child(
                                 div()
-                                    .w(px(150.))
+                                    .w(px(120.))
                                     .flex_shrink_0()
                                     .truncate()
                                     .child(event.name.as_str(text).to_owned()),
@@ -404,14 +420,14 @@ impl SyslumenApp {
                             )
                             .child(
                                 div()
-                                    .w(px(100.))
+                                    .w(px(90.))
                                     .flex_shrink_0()
                                     .truncate()
                                     .child(Self::ret_text(event, text)),
                             )
                             .child(
                                 div()
-                                    .w(px(80.))
+                                    .w(px(72.))
                                     .flex_shrink_0()
                                     .text_right()
                                     .child(Self::format_dur(event.dur_ns)),
@@ -424,6 +440,7 @@ impl SyslumenApp {
                     })
                     .collect::<Vec<_>>()
             })
+            .size_full()
             .into_any_element()
         };
 
@@ -502,59 +519,78 @@ impl SyslumenApp {
                 lanes.len()
             )));
 
-        let chart = div().flex_1().h_full().child(canvas(
-            |_, _, _| (),
-            move |bounds, _, window, _| {
-                window.paint_quad(fill(bounds, rgb(0x0b0f14)));
-                if bounds.size.height <= px(0.) || lanes.is_empty() {
-                    return;
-                }
-                let lane_height = px(16.);
-                let max_lanes = ((bounds.size.height / lane_height) as f32).max(1.0) as usize;
-                let lane_count = lanes.len().min(max_lanes);
-
-                for step in 0..=8 {
-                    let x = bounds.origin.x + bounds.size.width * (step as f32 / 8.0);
-                    window.paint_quad(fill(
-                        Bounds::new(point(x, bounds.origin.y), size(px(1.), bounds.size.height)),
-                        rgb(0x161d25),
-                    ));
-                }
-
-                for (lane_index, lane) in lanes.iter().take(lane_count).enumerate() {
-                    let y = bounds.origin.y + lane_height * lane_index as f32;
-                    let first = lane
-                        .events
-                        .partition_point(|&e| (trace.events[e as usize].t_ns as f64) < start);
-                    let last = lane
-                        .events
-                        .partition_point(|&e| (trace.events[e as usize].t_ns as f64) <= end);
-                    let count = last.saturating_sub(first);
-                    if count == 0 {
-                        continue;
+        let chart = div().flex_1().child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    window.paint_quad(fill(bounds, rgb(0x0b0f14)));
+                    if bounds.size.height <= px(0.) || lanes.is_empty() {
+                        return;
                     }
-                    let share = (MAX_DRAWN_BLOCKS / lane_count.max(1)).max(1);
-                    let stride = (count / share).max(1);
-                    for &event_index in lane.events[first..last].iter().step_by(stride) {
-                        let event = &trace.events[event_index as usize];
-                        let left = ((event.t_ns as f64 - start) / window_span) as f32;
-                        let width = (event.dur_ns.unwrap_or(0) as f64 / window_span) as f32;
-                        let x = bounds.origin.x + bounds.size.width * left;
-                        let w = (bounds.size.width * width).max(px(1.));
-                        let rect = Bounds::new(point(x, y + px(1.)), size(w, lane_height - px(2.)));
+                    let lane_height = px(16.);
+                    let max_lanes = ((bounds.size.height / lane_height) as f32).max(1.0) as usize;
+                    let lane_count = lanes.len().min(max_lanes);
+
+                    for step in 0..=8 {
+                        let x = bounds.origin.x + bounds.size.width * (step as f32 / 8.0);
                         window.paint_quad(fill(
-                            rect,
-                            rgb(Self::category_color(event.name.as_str(trace.text.as_str()))),
+                            Bounds::new(
+                                point(x, bounds.origin.y),
+                                size(px(1.), bounds.size.height),
+                            ),
+                            rgb(0x1e2733),
                         ));
                     }
-                }
-            },
-        ));
+
+                    for (lane_index, lane) in lanes.iter().take(lane_count).enumerate() {
+                        let y = bounds.origin.y + lane_height * lane_index as f32;
+                        window.paint_quad(fill(
+                            Bounds::new(
+                                point(bounds.origin.x, y),
+                                size(bounds.size.width, lane_height),
+                            ),
+                            rgb(if lane_index.is_multiple_of(2) {
+                                0x0f151b
+                            } else {
+                                0x11181f
+                            }),
+                        ));
+                        let first = lane
+                            .events
+                            .partition_point(|&e| (trace.events[e as usize].t_ns as f64) < start);
+                        let last = lane
+                            .events
+                            .partition_point(|&e| (trace.events[e as usize].t_ns as f64) <= end);
+                        let count = last.saturating_sub(first);
+                        if count == 0 {
+                            continue;
+                        }
+                        let share = (MAX_DRAWN_BLOCKS / lane_count.max(1)).max(1);
+                        let stride = (count / share).max(1);
+                        for &event_index in lane.events[first..last].iter().step_by(stride) {
+                            let event = &trace.events[event_index as usize];
+                            let left = ((event.t_ns as f64 - start) / window_span) as f32;
+                            let width = (event.dur_ns.unwrap_or(0) as f64 / window_span) as f32;
+                            let x = bounds.origin.x + bounds.size.width * left;
+                            let w = (bounds.size.width * width).max(px(3.));
+                            let rect =
+                                Bounds::new(point(x, y + px(1.)), size(w, lane_height - px(2.)));
+                            window.paint_quad(fill(
+                                rect,
+                                rgb(Self::category_color(event.name.as_str(trace.text.as_str()))),
+                            ));
+                        }
+                    }
+                },
+            )
+            .size_full(),
+        );
 
         div()
             .flex()
             .flex_col()
-            .size_full()
+            .flex_1()
+            .w_full()
             .child(controls)
             .child(chart)
             .into_any_element()
@@ -575,7 +611,8 @@ impl SyslumenApp {
             .flex_col()
             .gap_1()
             .p_3()
-            .size_full()
+            .flex_1()
+            .w_full()
             .overflow_hidden();
         rows = rows.child(
             div()
@@ -833,22 +870,21 @@ impl Render for SyslumenApp {
             Tab::Events => {
                 let table =
                     self.render_events(trace.clone(), visible.clone(), entity.clone(), selected);
-                let detail_pane = div()
-                    .w(px(440.))
-                    .h_full()
-                    .flex_shrink_0()
-                    .border_l_1()
-                    .border_color(rgb(BORDER))
-                    .bg(rgb(PANEL))
-                    .overflow_hidden()
-                    .children(detail);
-                div()
-                    .flex()
-                    .flex_1()
-                    .overflow_hidden()
-                    .child(table)
-                    .child(detail_pane)
-                    .into_any_element()
+                let mut panes = div().flex().flex_1().overflow_hidden().child(table);
+                if let Some(detail) = detail {
+                    panes = panes.child(
+                        div()
+                            .w(px(320.))
+                            .h_full()
+                            .flex_shrink_0()
+                            .border_l_1()
+                            .border_color(rgb(BORDER))
+                            .bg(rgb(PANEL))
+                            .overflow_hidden()
+                            .child(detail),
+                    );
+                }
+                panes.into_any_element()
             }
             Tab::Timeline => self.render_timeline(entity.clone()),
             Tab::Summary => self.render_summary(),

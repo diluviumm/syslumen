@@ -30,8 +30,23 @@ fn main() {
         return;
     }
 
-    let Some(path) = first else {
-        eprintln!("usage: syslumen <trace-file>");
+    let mut tab = app::Tab::Events;
+    let path = if first.as_deref() == Some("--tab") {
+        let Some(name) = args.next() else {
+            eprintln!("usage: syslumen --tab <events|timeline|summary> <trace-file>");
+            std::process::exit(2);
+        };
+        tab = app::Tab::from_name(&name).unwrap_or_else(|| {
+            eprintln!("unknown tab: {name} (expected events, timeline or summary)");
+            std::process::exit(2);
+        });
+        args.next()
+    } else {
+        first
+    };
+
+    let Some(path) = path else {
+        eprintln!("usage: syslumen [--tab <events|timeline|summary>] <trace-file>");
         eprintln!("       syslumen --summary <trace-file>");
         std::process::exit(2);
     };
@@ -62,7 +77,7 @@ fn main() {
                 ))),
                 ..Default::default()
             },
-            move |_, cx| cx.new(|cx| app::SyslumenApp::new(trace, label, cx)),
+            move |_, cx| cx.new(|cx| app::SyslumenApp::new(trace, label, tab, cx)),
         )
         .detach_and_log_err(cx);
         cx.activate(true);
