@@ -12,6 +12,7 @@ All notable changes to Syslumen are documented here. The format follows
 - Empty state when a filter matches no events.
 - Man page (`docs/syslumen.1`); the desktop entry now accepts several files.
 - Filter keystrokes are debounced so very large traces filter once.
+- Export as CSV, JSON or Markdown; the format is a setting.
 
 ### Fixed
 

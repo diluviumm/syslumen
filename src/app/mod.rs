@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::settings::{Density, SavedFilter, Settings};
+use crate::settings::{Density, ExportFormat, SavedFilter, Settings};
 use accesskit::Role;
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
@@ -383,16 +383,21 @@ impl SyslumenApp {
     }
 
     fn export_visible(&mut self, cx: &mut Context<Self>) {
-        let csv = self.visible_csv();
+        let format = self.settings.export_format;
+        let content = match format {
+            ExportFormat::Csv => self.visible_csv(),
+            ExportFormat::Json => self.visible_json(),
+            ExportFormat::Markdown => self.visible_markdown(),
+        };
         cx.spawn(async move |this, cx| {
             let mut chosen = None;
             let mut error = None;
             match SelectedFiles::save_file()
                 .title("Export visible events")
                 .accept_label("Save")
-                .current_name("syslumen-export.csv")
+                .current_name(format.file_name())
                 .modal(true)
-                .filter(FileFilter::new("CSV").glob("*.csv"))
+                .filter(FileFilter::new(format.label()).glob(format.glob()))
                 .send()
                 .await
             {
@@ -409,7 +414,7 @@ impl SyslumenApp {
                 Err(err) => error = Self::portal_error(&err),
             }
             if let Some(path) = &chosen
-                && let Err(err) = std::fs::write(path, csv.as_bytes())
+                && let Err(err) = std::fs::write(path, content.as_bytes())
             {
                 error = Some(format!("Could not write {}: {err}", path.display()));
             }
@@ -630,6 +635,52 @@ impl SyslumenApp {
             }
         })
         .detach();
+    }
+
+    fn visible_json(&self) -> String {
+        let text = self.trace.text.as_str();
+        let mut out = String::from("[");
+        for (position, &index) in self.visible.iter().enumerate() {
+            let event = &self.trace.events[index as usize];
+            if position > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!(
+                "\n  {{\"time\":\"{}\",\"pid\":{},\"syscall\":\"{}\",\"args\":\"{}\",\"result\":\"{}\",\"duration_ns\":{},\"raw\":\"{}\"}}",
+                Self::format_time(event.t_ns),
+                event.pid,
+                json_escape(event.name.as_str(text)),
+                json_escape(event.args.as_str(text)),
+                json_escape(&Self::ret_text(event, text)),
+                event.dur_ns.unwrap_or(0),
+                json_escape(event.raw.as_str(text)),
+            ));
+        }
+        out.push_str("\n]\n");
+        out
+    }
+
+    fn visible_markdown(&self) -> String {
+        let text = self.trace.text.as_str();
+        let mut out = format!(
+            "# {}\n\n{} of {} events visible\n\n| time | pid | syscall | args | result | duration |\n|---|---|---|---|---|---|\n",
+            self.label,
+            self.visible.len(),
+            self.trace.events.len()
+        );
+        for &index in self.visible.iter() {
+            let event = &self.trace.events[index as usize];
+            out.push_str(&format!(
+                "| {} | {} | {} | {} | {} | {} |\n",
+                Self::format_time(event.t_ns),
+                event.pid,
+                markdown_escape(event.name.as_str(text)),
+                markdown_escape(event.args.as_str(text)),
+                markdown_escape(&Self::ret_text(event, text)),
+                Self::format_dur(event.dur_ns),
+            ));
+        }
+        out
     }
 
     fn apply_filter(&mut self) {
@@ -1100,6 +1151,7 @@ impl Render for SyslumenApp {
         let bookmarked_only = self.bookmarked_only;
         let bookmark_count = self.bookmarks.len();
         let time_range = self.time_range;
+        let export_label = format!("Export {}", self.settings.export_format.label());
         let min_duration = MIN_DURATIONS[self.min_duration_index];
         let has_filter = !query.is_empty() || errors_only || min_duration > 0;
         let saved_filters = self.settings.saved_filters.clone();
@@ -1491,7 +1543,7 @@ impl Render for SyslumenApp {
                             });
                         }
                     })
-                    .child("Export CSV"),
+                    .child(export_label),
             )
             .child(
                 div()
@@ -1755,6 +1807,26 @@ fn ret_key(ret: &Ret) -> (u8, i64) {
 /// A cell that starts with `=`, `+`, `-`, `@`, tab or carriage return can be
 /// executed as a formula when the file is opened in Excel or LibreOffice, so it
 /// gets a leading apostrophe (the usual spreadsheet text marker).
+fn json_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn markdown_escape(value: &str) -> String {
+    value.replace('|', "\\|").replace(['\n', '\r'], " ")
+}
+
 fn csv_escape(value: &str) -> String {
     let value = match value.chars().next() {
         Some('=' | '+' | '-' | '@' | '\t' | '\r') => format!("'{value}"),
@@ -1794,8 +1866,8 @@ fn timeline_window(zoom: f64, pan: f64, t_min: u64, t_max: u64) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCENT, BG, ERROR_TEXT, MUTED, PANEL, SELECTED, TEXT, contains_ci, csv_escape,
-        timeline_window,
+        ACCENT, BG, ERROR_TEXT, MUTED, PANEL, SELECTED, TEXT, contains_ci, csv_escape, json_escape,
+        markdown_escape, timeline_window,
     };
 
     #[test]
@@ -1842,6 +1914,12 @@ mod tests {
                 "{foreground:06x} on {background:06x} is {ratio:.2}:1, below WCAG AA"
             );
         }
+    }
+
+    #[test]
+    fn export_cells_escape_per_format() {
+        assert_eq!(json_escape("a\"b\\c\nd"), "a\\\"b\\\\c\\nd");
+        assert_eq!(markdown_escape("a|b\nc"), "a\\|b c");
     }
 
     #[test]
