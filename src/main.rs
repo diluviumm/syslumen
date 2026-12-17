@@ -1,4 +1,5 @@
 mod app;
+mod log;
 mod settings;
 
 use std::io::Write;
@@ -8,6 +9,7 @@ use gpui_platform::application;
 use syslumen::model::{parse, parse_many};
 
 fn main() {
+    log::init_from_env();
     let mut args = std::env::args().skip(1);
     let first = args.next();
 

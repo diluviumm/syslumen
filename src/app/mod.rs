@@ -264,6 +264,15 @@ impl SyslumenApp {
             return;
         }
         let paths = paths.to_vec();
+        crate::log::info(format_args!(
+            "opening {} file(s): {}",
+            paths.len(),
+            paths
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
         self.loading = true;
         self.error = None;
         cx.notify();
@@ -293,6 +302,10 @@ impl SyslumenApp {
                             .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
                             .collect::<Vec<_>>()
                             .join(" + ");
+                        crate::log::info(format_args!(
+                            "loaded {} events from {label}",
+                            trace.events.len()
+                        ));
                         this.load_trace(trace, label.into());
                         this.restore_bookmarks(&paths[0].display().to_string());
                         this.restore_notes(&paths[0].display().to_string());
@@ -753,6 +766,10 @@ impl SyslumenApp {
                                 }
                             }
                             if appended {
+                                crate::log::debug(format_args!(
+                                    "follow: parsed {} new bytes",
+                                    consumed
+                                ));
                                 this.last_len += consumed;
                                 if let Some(max) = this.trace.events[events_before..]
                                     .iter()
@@ -783,6 +800,7 @@ impl SyslumenApp {
                 }
 
                 // Fallback: the file shrank or the trace cannot grow in place.
+                crate::log::debug(format_args!("follow: full reload of {} bytes", len));
                 let read_path = path.clone();
                 let parsed = cx
                     .background_executor()
@@ -1136,6 +1154,7 @@ impl SyslumenApp {
         if command.is_empty() {
             return;
         }
+        crate::log::info(format_args!("running under strace: {command}"));
         self.running_command = Some(command.clone());
         self.error = None;
         cx.notify();

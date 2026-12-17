@@ -99,6 +99,8 @@ syslumen --run "ls /etc"
 
 ### From a pipe or a remote source
 
+Set `SYSLUMEN_LOG=1` (or `debug`) to print diagnostics to stderr.
+
 `-` reads the trace from stdin, so any command can feed Syslumen:
 
 ```sh
