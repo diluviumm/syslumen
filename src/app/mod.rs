@@ -1647,11 +1647,20 @@ fn ret_key(ret: &Ret) -> (u8, i64) {
     }
 }
 
+/// Escapes one CSV cell and neutralizes spreadsheet formulas.
+///
+/// A cell that starts with `=`, `+`, `-`, `@`, tab or carriage return can be
+/// executed as a formula when the file is opened in Excel or LibreOffice, so it
+/// gets a leading apostrophe (the usual spreadsheet text marker).
 fn csv_escape(value: &str) -> String {
-    if value.contains([',', '"', '\n']) {
+    let value = match value.chars().next() {
+        Some('=' | '+' | '-' | '@' | '\t' | '\r') => format!("'{value}"),
+        _ => value.to_owned(),
+    };
+    if value.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", value.replace('"', "\"\""))
     } else {
-        value.to_owned()
+        value
     }
 }
 
@@ -1681,7 +1690,20 @@ fn timeline_window(zoom: f64, pan: f64, t_min: u64, t_max: u64) -> (f64, f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{contains_ci, timeline_window};
+    use super::{contains_ci, csv_escape, timeline_window};
+
+    #[test]
+    fn csv_cells_are_escaped_and_sanitized() {
+        assert_eq!(csv_escape("plain"), "plain");
+        assert_eq!(csv_escape("a,b"), "\"a,b\"");
+        assert_eq!(csv_escape("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(csv_escape("line\nbreak"), "\"line\nbreak\"");
+        assert_eq!(csv_escape("=cmd|' /C calc'!A0"), "'=cmd|' /C calc'!A0");
+        assert_eq!(csv_escape("+SUM(A1)"), "'+SUM(A1)");
+        assert_eq!(csv_escape("-2+3"), "'-2+3");
+        assert_eq!(csv_escape("@import"), "'@import");
+        assert_eq!(csv_escape("\tleading tab"), "'\tleading tab");
+    }
 
     #[test]
     fn case_insensitive_contains() {

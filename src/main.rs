@@ -76,7 +76,22 @@ fn main() {
                 };
                 sort = Some((column, ascending));
             }
-            _ => paths.push(arg),
+            "--help" | "-h" => {
+                print_help();
+                return;
+            }
+            "--version" | "-V" => {
+                println!("syslumen {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
+            _ => {
+                if arg.starts_with('-') && arg != "-" {
+                    eprintln!("unknown option: {arg}");
+                    eprintln!("try: syslumen --help");
+                    std::process::exit(2);
+                }
+                paths.push(arg);
+            }
         }
     }
 
@@ -156,6 +171,36 @@ fn main() {
         .detach_and_log_err(cx);
         cx.activate(true);
     });
+}
+
+fn print_help() {
+    println!(
+        "Syslumen - native syscall trace explorer
+
+Usage:
+  syslumen [OPTIONS] [FILE...]
+  syslumen --summary <FILE>
+  command | syslumen -
+
+Arguments:
+  FILE                  trace to open; \"-\" reads stdin; several files are
+                        merged in time order
+
+Options:
+  --tab <NAME>          events | timeline | summary | diff
+  --sort <COLUMN>       time | pid | syscall | result | duration
+                        add :asc or :desc to pick the direction
+  --follow              reload the trace when the file grows
+  --summary <FILE>      print a terminal summary and exit
+  -h, --help            show this help
+  -V, --version         show the version
+
+Examples:
+  syslumen trace.log
+  syslumen --tab timeline --sort duration:desc trace.log
+  ssh host cat /var/log/app.log | syslumen -
+  syslumen a.log b.log"
+    );
 }
 
 fn read_stdin() -> String {
