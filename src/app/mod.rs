@@ -1420,79 +1420,209 @@ impl Render for SyslumenApp {
         let visible = self.visible.clone();
         let entity = cx.entity();
         let selected = self.selected;
-        let label = self.label.clone();
-        let summary = self.summary.clone();
-        let stats = trace.stats;
-        let query = self.query.clone();
-        let errors_only = self.errors_only;
-        let follow = self.follow;
-        let bookmarked_only = self.bookmarked_only;
-        let bookmark_count = self.bookmarks.len();
-        let notes_only = self.notes_only;
-        let note_count = self.notes.len();
-        let time_range = self.time_range;
-        let export_label = format!("Export {}", self.settings.export_format.label());
-        let min_duration = MIN_DURATIONS[self.min_duration_index];
-        let has_filter = !query.is_empty() || errors_only || min_duration > 0;
-        let saved_filters = self.settings.saved_filters.clone();
-        let visible_count = visible.len();
-        let focused = self.focus.is_focused(window);
-        let focus = self.focus.clone();
         let active_tab = self.tab;
-        let tip_search = self.tip(
-            "Filter events by syscall name, file path, or thread id. Type to narrow the table.",
-            cx,
-        );
-        let tip_errors = self.tip("Show only syscalls that returned an error.", cx);
-        let tip_duration = self.tip(
-            "Hide fast syscalls. Click to cycle: any, 10 us, 100 us, 1 ms, 10 ms.",
-            cx,
-        );
-        let tip_help = self.tip("Open help: concepts, colors, filters and shortcuts.", cx);
-        let tip_events = self.tip(
-            "Table of every syscall: time, thread, syscall, arguments, result, duration.",
-            cx,
-        );
-        let tip_timeline = self.tip(
-            "Syscalls over time, one lane per thread. Use the zoom controls.",
-            cx,
-        );
-        let tip_summary = self.tip(
-            "Syscalls ranked by how often they run and how much time they take.",
-            cx,
-        );
-        let tip_diff = self.tip(
-            "Compare the open trace against a second one, syscall by syscall.",
-            cx,
-        );
         let tip_demo = self.tip(
             "Open the bundled sample trace to explore Syslumen without a file.",
             cx,
         );
-        let tip_clear = self.tip("Clear the filter text.", cx);
         let tip_open = self.tip("Open a trace file from disk.", cx);
-        let tip_export = self.tip("Save the filtered events as a CSV file.", cx);
-        let tip_save_filter = self.tip("Save the current filter so it can be reused.", cx);
-        let tip_saved_filter = self.tip("Apply this saved filter.", cx);
-        let tip_delete_filter = self.tip("Remove this saved filter.", cx);
-        let tip_notes = self.tip(
-            "Show only events that have a note. Add notes in the detail pane.",
-            cx,
-        );
-        let tip_bookmarks = self.tip(
-            "Show only bookmarked events. Press b or use the star button to bookmark one.",
-            cx,
-        );
-        let tip_follow = self.tip(
-            "Reload the trace automatically as the file grows (like tail -f).",
-            cx,
-        );
+        let detail = self.render_detail(entity.clone(), cx);
+
+        let header = self.render_header(entity.clone(), cx);
+
+        let filter_bar = self.render_filter_bar(entity.clone(), window, cx);
+
+        let tab_bar = self.render_tabs(entity.clone(), cx);
+        let footer = self.render_footer();
+
+        let content: AnyElement = match active_tab {
+            Tab::Events => {
+                let table = self.render_events(
+                    trace.clone(),
+                    visible.clone(),
+                    entity.clone(),
+                    selected,
+                    cx,
+                );
+                let mut panes = div().flex().flex_1().overflow_hidden().child(table);
+                if let Some(detail) = detail {
+                    panes = panes.child(
+                        div()
+                            .w(px(320.))
+                            .h_full()
+                            .flex_shrink_0()
+                            .border_l_1()
+                            .border_color(rgb(BORDER))
+                            .id("detail-pane")
+                            .bg(rgb(PANEL))
+                            .overflow_y_scroll()
+                            .child(detail),
+                    );
+                }
+                panes.into_any_element()
+            }
+            Tab::Timeline => self.render_timeline(entity.clone(), cx),
+            Tab::Summary => self.render_summary(),
+            Tab::Diff => self.render_diff(entity.clone(), cx),
+        };
+
+        let body: AnyElement = if self.loaded {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .overflow_hidden()
+                .child(filter_bar)
+                .child(tab_bar)
+                .child(content)
+                .into_any_element()
+        } else {
+            self.render_welcome(entity.clone(), tip_demo, tip_open, cx)
+        };
+
+        let error_banner = self.error.as_ref().map(|err| {
+            div()
+                .px_3()
+                .py_1()
+                .bg(rgb(0x2a1518))
+                .border_b_1()
+                .border_color(rgb(0x4a2026))
+                .text_xs()
+                .text_color(rgb(ERROR_TEXT))
+                .child(err.to_string())
+        });
+
+        let root_focus = self.root_focus.clone();
+
+        div()
+            .id("root")
+            .track_focus(&root_focus)
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(rgb(BG))
+            .text_color(rgb(TEXT))
+            .text_size(px(match self.settings.font_size {
+                0 => 12.,
+                2 => 15.,
+                _ => 13.,
+            }))
+            .child(header)
+            .children(error_banner)
+            .child(body)
+            .child(footer)
+            .children(if self.show_help {
+                Some(self.render_help(entity.clone()))
+            } else {
+                None
+            })
+            .children(if self.show_settings {
+                Some(self.render_settings(entity.clone()))
+            } else {
+                None
+            })
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                if !paths.paths().is_empty() {
+                    this.open_paths(paths.paths(), cx);
+                }
+            }))
+            .on_key_down(cx.listener(Self::on_root_key_down))
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct DiffRow {
+    name: String,
+    base_calls: usize,
+    other_calls: usize,
+    base_ns: u64,
+    other_ns: u64,
+    base_errors: usize,
+    other_errors: usize,
+}
+
+fn ret_key(ret: &Ret) -> (u8, i64) {
+    match ret {
+        Ret::Int(value) => (0, *value),
+        Ret::Errno(_) => (1, 0),
+        Ret::Unknown => (2, 0),
+    }
+}
+
+/// Escapes one CSV cell and neutralizes spreadsheet formulas.
+///
+/// A cell that starts with `=`, `+`, `-`, `@`, tab or carriage return can be
+/// executed as a formula when the file is opened in Excel or LibreOffice, so it
+/// gets a leading apostrophe (the usual spreadsheet text marker).
+fn json_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn markdown_escape(value: &str) -> String {
+    value.replace('|', "\\|").replace(['\n', '\r'], " ")
+}
+
+fn csv_escape(value: &str) -> String {
+    let value = match value.chars().next() {
+        Some('=' | '+' | '-' | '@' | '\t' | '\r') => format!("'{value}"),
+        _ => value.to_owned(),
+    };
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value
+    }
+}
+
+fn contains_ci(haystack: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    let needle = needle_lower.as_bytes();
+    let hay = haystack.as_bytes();
+    hay.windows(needle.len()).any(|window| {
+        window
+            .iter()
+            .zip(needle)
+            .all(|(a, b)| a.eq_ignore_ascii_case(b))
+    })
+}
+
+/// Maps the zoom/pan state to an absolute time window.
+fn timeline_window(zoom: f64, pan: f64, t_min: u64, t_max: u64) -> (f64, f64) {
+    let full_span = t_max.saturating_sub(t_min) as f64;
+    let span = (full_span / zoom.max(1.0)).max(1.0);
+    let center = t_min as f64 + pan.clamp(0.0, 1.0) * full_span;
+    let last_start = (t_max as f64 - span).max(t_min as f64);
+    let start = (center - span / 2.0).clamp(t_min as f64, last_start);
+    (start, start + span)
+}
+
+impl SyslumenApp {
+    fn render_header(&mut self, entity: Entity<Self>, cx: &mut Context<Self>) -> AnyElement {
+        let label = self.label.clone();
+        let trace = self.trace.clone();
+        let summary = self.summary.clone();
+        let stats = trace.stats;
+        let tip_open = self.tip("Open a trace file from disk.", cx);
         let tip_settings = self.tip(
             "Settings: row density, tooltip delay and restoring the last trace.",
             cx,
         );
-        let detail = self.render_detail(entity.clone(), cx);
-
+        let tip_help = self.tip("Open help: concepts, colors, filters and shortcuts.", cx);
         let header = div()
             .flex()
             .items_center()
@@ -1605,7 +1735,159 @@ impl Render for SyslumenApp {
                             .aria_keyshortcuts("?"),
                     ),
             );
+        header.into_any_element()
+    }
+}
 
+impl SyslumenApp {
+    fn render_tabs(&mut self, entity: Entity<Self>, cx: &mut Context<Self>) -> AnyElement {
+        let active_tab = self.tab;
+        let tip_events = self.tip(
+            "Table of every syscall: time, thread, syscall, arguments, result, duration.",
+            cx,
+        );
+        let tip_timeline = self.tip(
+            "Syscalls over time, one lane per thread. Use the zoom controls.",
+            cx,
+        );
+        let tip_summary = self.tip(
+            "Syscalls ranked by how often they run and how much time they take.",
+            cx,
+        );
+        let tip_diff = self.tip(
+            "Compare the open trace against a second one, syscall by syscall.",
+            cx,
+        );
+        let tab_bar = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_3()
+            .py_1()
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-events",
+                "Events",
+                Tab::Events,
+                active_tab,
+                tip_events,
+            ))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-timeline",
+                "Timeline",
+                Tab::Timeline,
+                active_tab,
+                tip_timeline,
+            ))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-summary",
+                "Summary",
+                Tab::Summary,
+                active_tab,
+                tip_summary,
+            ))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-diff",
+                "Diff",
+                Tab::Diff,
+                active_tab,
+                tip_diff,
+            ));
+        tab_bar.into_any_element()
+    }
+}
+
+impl SyslumenApp {
+    fn render_footer(&self) -> AnyElement {
+        let guide = |key: &'static str, text: &'static str| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .text_xs()
+                .text_color(rgb(MUTED))
+                .child(
+                    div()
+                        .px_1()
+                        .rounded_sm()
+                        .bg(rgb(PANEL))
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .child(key),
+                )
+                .child(text)
+        };
+        let footer = div()
+            .flex()
+            .items_center()
+            .gap_4()
+            .px_3()
+            .py_1()
+            .border_t_1()
+            .border_color(rgb(BORDER))
+            .child(guide("drop", "open a trace"))
+            .child(guide("click", "select event"))
+            .child(guide("type", "filter"))
+            .child(guide("esc", "clear"))
+            .child(guide("?", "help"));
+        footer.into_any_element()
+    }
+}
+
+impl SyslumenApp {
+    fn render_filter_bar(
+        &mut self,
+        entity: Entity<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let trace = self.trace.clone();
+        let query = self.query.clone();
+        let errors_only = self.errors_only;
+        let follow = self.follow;
+        let bookmarked_only = self.bookmarked_only;
+        let bookmark_count = self.bookmarks.len();
+        let notes_only = self.notes_only;
+        let note_count = self.notes.len();
+        let time_range = self.time_range;
+        let export_label = format!("Export {}", self.settings.export_format.label());
+        let min_duration = MIN_DURATIONS[self.min_duration_index];
+        let has_filter = !query.is_empty() || errors_only || min_duration > 0;
+        let saved_filters = self.settings.saved_filters.clone();
+        let visible_count = self.visible.len();
+        let focused = self.focus.is_focused(window);
+        let focus = self.focus.clone();
+        let tip_search = self.tip(
+            "Filter events by syscall name, file path, or thread id. Type to narrow the table.",
+            cx,
+        );
+        let tip_errors = self.tip("Show only syscalls that returned an error.", cx);
+        let tip_duration = self.tip(
+            "Hide fast syscalls. Click to cycle: any, 10 us, 100 us, 1 ms, 10 ms.",
+            cx,
+        );
+        let tip_clear = self.tip("Clear the filter text.", cx);
+        let tip_export = self.tip("Save the filtered events as a CSV file.", cx);
+        let tip_save_filter = self.tip("Save the current filter so it can be reused.", cx);
+        let tip_saved_filter = self.tip("Apply this saved filter.", cx);
+        let tip_delete_filter = self.tip("Remove this saved filter.", cx);
+        let tip_notes = self.tip(
+            "Show only events that have a note. Add notes in the detail pane.",
+            cx,
+        );
+        let tip_bookmarks = self.tip(
+            "Show only bookmarked events. Press b or use the star button to bookmark one.",
+            cx,
+        );
+        let tip_follow = self.tip(
+            "Reload the trace automatically as the file grows (like tail -f).",
+            cx,
+        );
         let filter_bar = div()
             .flex()
             .items_center()
@@ -1919,255 +2201,13 @@ impl Render for SyslumenApp {
                         )
                 }))
         });
-
-        let tab_bar = div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .px_3()
-            .py_1()
-            .border_b_1()
-            .border_color(rgb(BORDER))
-            .child(Self::tab_button(
-                entity.clone(),
-                "tab-events",
-                "Events",
-                Tab::Events,
-                active_tab,
-                tip_events,
-            ))
-            .child(Self::tab_button(
-                entity.clone(),
-                "tab-timeline",
-                "Timeline",
-                Tab::Timeline,
-                active_tab,
-                tip_timeline,
-            ))
-            .child(Self::tab_button(
-                entity.clone(),
-                "tab-summary",
-                "Summary",
-                Tab::Summary,
-                active_tab,
-                tip_summary,
-            ))
-            .child(Self::tab_button(
-                entity.clone(),
-                "tab-diff",
-                "Diff",
-                Tab::Diff,
-                active_tab,
-                tip_diff,
-            ));
-
-        let guide = |key: &'static str, text: &'static str| {
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .text_xs()
-                .text_color(rgb(MUTED))
-                .child(
-                    div()
-                        .px_1()
-                        .rounded_sm()
-                        .bg(rgb(PANEL))
-                        .border_1()
-                        .border_color(rgb(BORDER))
-                        .child(key),
-                )
-                .child(text)
-        };
-        let footer = div()
-            .flex()
-            .items_center()
-            .gap_4()
-            .px_3()
-            .py_1()
-            .border_t_1()
-            .border_color(rgb(BORDER))
-            .child(guide("drop", "open a trace"))
-            .child(guide("click", "select event"))
-            .child(guide("type", "filter"))
-            .child(guide("esc", "clear"))
-            .child(guide("?", "help"));
-
-        let content: AnyElement = match active_tab {
-            Tab::Events => {
-                let table = self.render_events(
-                    trace.clone(),
-                    visible.clone(),
-                    entity.clone(),
-                    selected,
-                    cx,
-                );
-                let mut panes = div().flex().flex_1().overflow_hidden().child(table);
-                if let Some(detail) = detail {
-                    panes = panes.child(
-                        div()
-                            .w(px(320.))
-                            .h_full()
-                            .flex_shrink_0()
-                            .border_l_1()
-                            .border_color(rgb(BORDER))
-                            .id("detail-pane")
-                            .bg(rgb(PANEL))
-                            .overflow_y_scroll()
-                            .child(detail),
-                    );
-                }
-                panes.into_any_element()
-            }
-            Tab::Timeline => self.render_timeline(entity.clone(), cx),
-            Tab::Summary => self.render_summary(),
-            Tab::Diff => self.render_diff(entity.clone(), cx),
-        };
-
-        let body: AnyElement = if self.loaded {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .overflow_hidden()
-                .child(filter_bar)
-                .children(saved_row)
-                .child(tab_bar)
-                .child(content)
-                .into_any_element()
-        } else {
-            self.render_welcome(entity.clone(), tip_demo, tip_open, cx)
-        };
-
-        let error_banner = self.error.as_ref().map(|err| {
-            div()
-                .px_3()
-                .py_1()
-                .bg(rgb(0x2a1518))
-                .border_b_1()
-                .border_color(rgb(0x4a2026))
-                .text_xs()
-                .text_color(rgb(ERROR_TEXT))
-                .child(err.to_string())
-        });
-
-        let root_focus = self.root_focus.clone();
-
         div()
-            .id("root")
-            .track_focus(&root_focus)
-            .relative()
             .flex()
             .flex_col()
-            .size_full()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
-            .text_size(px(match self.settings.font_size {
-                0 => 12.,
-                2 => 15.,
-                _ => 13.,
-            }))
-            .child(header)
-            .children(error_banner)
-            .child(body)
-            .child(footer)
-            .children(if self.show_help {
-                Some(self.render_help(entity.clone()))
-            } else {
-                None
-            })
-            .children(if self.show_settings {
-                Some(self.render_settings(entity.clone()))
-            } else {
-                None
-            })
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                if !paths.paths().is_empty() {
-                    this.open_paths(paths.paths(), cx);
-                }
-            }))
-            .on_key_down(cx.listener(Self::on_root_key_down))
+            .child(filter_bar)
+            .children(saved_row)
+            .into_any_element()
     }
-}
-
-#[derive(Clone, Debug, Default)]
-struct DiffRow {
-    name: String,
-    base_calls: usize,
-    other_calls: usize,
-    base_ns: u64,
-    other_ns: u64,
-    base_errors: usize,
-    other_errors: usize,
-}
-
-fn ret_key(ret: &Ret) -> (u8, i64) {
-    match ret {
-        Ret::Int(value) => (0, *value),
-        Ret::Errno(_) => (1, 0),
-        Ret::Unknown => (2, 0),
-    }
-}
-
-/// Escapes one CSV cell and neutralizes spreadsheet formulas.
-///
-/// A cell that starts with `=`, `+`, `-`, `@`, tab or carriage return can be
-/// executed as a formula when the file is opened in Excel or LibreOffice, so it
-/// gets a leading apostrophe (the usual spreadsheet text marker).
-fn json_escape(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for c in value.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn markdown_escape(value: &str) -> String {
-    value.replace('|', "\\|").replace(['\n', '\r'], " ")
-}
-
-fn csv_escape(value: &str) -> String {
-    let value = match value.chars().next() {
-        Some('=' | '+' | '-' | '@' | '\t' | '\r') => format!("'{value}"),
-        _ => value.to_owned(),
-    };
-    if value.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value
-    }
-}
-
-fn contains_ci(haystack: &str, needle_lower: &str) -> bool {
-    if needle_lower.is_empty() {
-        return true;
-    }
-    let needle = needle_lower.as_bytes();
-    let hay = haystack.as_bytes();
-    hay.windows(needle.len()).any(|window| {
-        window
-            .iter()
-            .zip(needle)
-            .all(|(a, b)| a.eq_ignore_ascii_case(b))
-    })
-}
-
-/// Maps the zoom/pan state to an absolute time window.
-fn timeline_window(zoom: f64, pan: f64, t_min: u64, t_max: u64) -> (f64, f64) {
-    let full_span = t_max.saturating_sub(t_min) as f64;
-    let span = (full_span / zoom.max(1.0)).max(1.0);
-    let center = t_min as f64 + pan.clamp(0.0, 1.0) * full_span;
-    let last_start = (t_max as f64 - span).max(t_min as f64);
-    let start = (center - span / 2.0).clamp(t_min as f64, last_start);
-    (start, start + span)
 }
 
 #[cfg(test)]

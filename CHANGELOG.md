@@ -18,6 +18,7 @@ All notable changes to Syslumen are documented here. The format follows
 - Per-event notes, persisted per trace, with a notes-only filter.
 - Opt-in logging with `SYSLUMEN_LOG=1` (or `debug`).
 - Headless GPUI smoke test that renders every tab.
+- `render()` split into header, filter bar, tab bar and footer.
 
 ### Fixed
 
