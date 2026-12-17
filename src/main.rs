@@ -16,10 +16,14 @@ fn main() {
             eprintln!("usage: syslumen --summary <trace-file>");
             std::process::exit(2);
         };
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|err| {
-            eprintln!("failed to read {path}: {err}");
-            std::process::exit(1);
-        });
+        let text = if path == "-" {
+            read_stdin()
+        } else {
+            std::fs::read_to_string(&path).unwrap_or_else(|err| {
+                eprintln!("failed to read {path}: {err}");
+                std::process::exit(1);
+            })
+        };
         match print_summary(&text) {
             Ok(()) => {}
             Err(err) if err.kind() == std::io::ErrorKind::BrokenPipe => {}
@@ -76,7 +80,8 @@ fn main() {
         }
     }
 
-    let single = paths.len() == 1;
+    let stdin_source = paths.len() == 1 && paths[0] == "-";
+    let single = paths.len() == 1 && !stdin_source;
     let follow = follow && single;
     let source_path = if single {
         Some(std::path::PathBuf::from(&paths[0]))
@@ -86,7 +91,9 @@ fn main() {
     let opened = if paths.is_empty() {
         None
     } else {
-        let trace = if paths.len() == 1 {
+        let trace = if stdin_source {
+            syslumen::model::parse(&read_stdin())
+        } else if paths.len() == 1 {
             syslumen::model::parse_file(std::path::Path::new(&paths[0])).unwrap_or_else(|err| {
                 eprintln!("failed to read {}: {err}", paths[0]);
                 std::process::exit(1);
@@ -102,15 +109,19 @@ fn main() {
             let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
             parse_many(&refs)
         };
-        let label = paths
-            .iter()
-            .filter_map(|path| {
-                std::path::Path::new(path)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-            })
-            .collect::<Vec<_>>()
-            .join(" + ");
+        let label = if stdin_source {
+            "stdin".to_owned()
+        } else {
+            paths
+                .iter()
+                .filter_map(|path| {
+                    std::path::Path::new(path)
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                })
+                .collect::<Vec<_>>()
+                .join(" + ")
+        };
         Some((trace, label))
     };
     let (trace, label) = match opened {
@@ -145,6 +156,15 @@ fn main() {
         .detach_and_log_err(cx);
         cx.activate(true);
     });
+}
+
+fn read_stdin() -> String {
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).unwrap_or_else(|err| {
+        eprintln!("failed to read stdin: {err}");
+        std::process::exit(1);
+    });
+    text
 }
 
 fn print_summary(text: &str) -> std::io::Result<()> {

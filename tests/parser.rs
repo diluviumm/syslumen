@@ -131,3 +131,36 @@ fn parses_a_file_through_mmap() {
     assert_eq!(trace.events[0].name.as_str(trace.text.as_str()), "openat");
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn parses_perf_script_syscalls() {
+    let text = "  bash  1234 [001] 12345.678901: syscalls:sys_enter_openat: dfd: 0xffffff9c, filename: /etc/ld.so.cache, flags: 0x80000\n  bash  1234 [001] 12345.678950: syscalls:sys_exit_openat: 0x3\n";
+    let trace = parse(text);
+    assert_eq!(trace.events.len(), 1);
+    let event = &trace.events[0];
+    assert_eq!(event.name.as_str(trace.text.as_str()), "openat");
+    assert_eq!(event.pid, 1234);
+    assert_eq!(event.ret, Ret::Int(3));
+    assert_eq!(event.dur_ns, Some(49_000));
+    assert_eq!(
+        event.args.as_str(trace.text.as_str()),
+        "dfd: 0xffffff9c, filename: /etc/ld.so.cache, flags: 0x80000"
+    );
+    assert_eq!(trace.stats.paired, 1);
+}
+
+#[test]
+fn parses_ftrace_syscalls() {
+    let text = "  bash-4321  [001] .... 12345.678901: sys_enter_read(fd: 3, buf: 0x7f00, count: 0x10)\n  bash-4321  [001] .... 12345.679001: sys_exit_read(16)\n";
+    let trace = parse(text);
+    assert_eq!(trace.events.len(), 1);
+    let event = &trace.events[0];
+    assert_eq!(event.name.as_str(trace.text.as_str()), "read");
+    assert_eq!(event.pid, 4321);
+    assert_eq!(event.ret, Ret::Int(16));
+    assert_eq!(event.dur_ns, Some(100_000));
+    assert_eq!(
+        event.args.as_str(trace.text.as_str()),
+        "fd: 3, buf: 0x7f00, count: 0x10"
+    );
+}

@@ -19,6 +19,8 @@ All notable changes to Syslumen are documented here. The format follows
 - Scrollable detail pane.
 - Parser benchmarks with Criterion.
 - Memory-mapped parsing for single-file opens; the 512 MB limit is gone.
+- `perf script` and `ftrace` syscall formats, detected automatically.
+- Trace input from stdin (`-`), so journald, SSH, Docker or HTTP output can be piped in.
 - Accessibility roles and labels for tabs, buttons and event rows.
 - Desktop icon, `.desktop` entry, install script and release tarball script.
 

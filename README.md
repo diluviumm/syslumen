@@ -29,6 +29,9 @@ Syslumen is a native desktop explorer.
 
 - Parses `strace -f -tt -T -y` output, including `<unfinished ...>` /
   `<... resumed>` pairs and `-y` fd annotations.
+- Also reads `perf script` and `ftrace` syscall output (enter/exit pairs are
+  detected automatically).
+- Reads from stdin with `-`, so journald, SSH, Docker or HTTP sources can be piped in.
 - Drag and drop a trace onto the window, or explore the bundled demo trace.
 - Virtualized event table with time, pid, syscall, args, result and duration.
 - Click a column header to sort; click again to reverse, a third time to clear.
@@ -89,6 +92,17 @@ syslumen --tab timeline trace.log   # events | timeline | summary
 syslumen --sort duration:desc trace.log
 ```
 
+### From a pipe or a remote source
+
+`-` reads the trace from stdin, so any command can feed Syslumen:
+
+```sh
+ssh host cat /var/log/app.log | syslumen -
+docker exec app cat /tmp/trace.log | syslumen -
+journalctl -o cat ... | syslumen -
+curl -s https://example.com/trace.log | syslumen -
+```
+
 Print a terminal summary (headless, useful for scripts):
 
 ```sh
@@ -97,6 +111,9 @@ syslumen --summary trace.log
 
 Supported strace flags: `-f`, `-tt` or `-ttt`, `-T`, `-y`. The timestamp is
 required; without `-tt`/`-ttt` lines cannot be placed in time.
+
+`perf script` and `ftrace` syscall traces are detected automatically and paired
+by pid. Paths, pids and timestamps are read as printed in the trace.
 
 ## Screenshots
 

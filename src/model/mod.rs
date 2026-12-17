@@ -1,5 +1,6 @@
 pub mod event;
 pub mod parser;
+mod perf;
 pub mod summary;
 
 pub use event::{Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace};

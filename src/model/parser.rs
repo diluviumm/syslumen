@@ -4,9 +4,13 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::event::{Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText};
+use super::perf;
 
 /// Parses an `strace` trace. Unknown lines are counted, never fatal.
 pub fn parse(text: &str) -> Trace {
+    if perf::looks_like_perf(text) {
+        return perf::parse_perf(text);
+    }
     let (events, stats) = parse_inner(text);
     Trace {
         text: TraceText::Owned(text.to_owned()),
@@ -24,7 +28,11 @@ pub fn parse_file(path: &Path) -> std::io::Result<Trace> {
         .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
     // SAFETY: validated as UTF-8 just above.
     let text = unsafe { std::str::from_utf8_unchecked(&map) };
-    let (events, stats) = parse_inner(text);
+    let (events, stats) = if perf::looks_like_perf(text) {
+        perf::parse_inner(text)
+    } else {
+        parse_inner(text)
+    };
     Ok(Trace {
         text: TraceText::Mapped(map),
         events,

@@ -5,12 +5,17 @@ front end.
 
 ```
 src/
-├── main.rs            CLI entry: --summary, --tab, --sort, or launch the GUI
-├── app.rs             GPUI view: state, filters, table, timeline, summary, help
+├── main.rs            CLI entry: --summary, --tab, --sort, --follow, stdin
+├── app/
+│   ├── mod.rs         state, filters, follow, settings, main render
+│   ├── table.rs       virtualized event table
+│   ├── timeline.rs    per-thread timeline canvas
+│   └── panels.rs      detail, welcome, help, settings, diff, summary
 ├── lib.rs
 └── model/
-    ├── event.rs       Span, Event, Ret, EventFlags, ParseStats, Trace
+    ├── event.rs       Span, Event, Ret, EventFlags, ParseStats, Trace, TraceText
     ├── parser.rs      strace line grammar and unfinished/resumed pairing
+    ├── perf.rs        perf script / ftrace enter-exit pairing
     └── summary.rs     per-syscall aggregation
 ```
 
@@ -26,6 +31,10 @@ padding (`)    = ?`). An `<unfinished ...>` line creates an event and registers
 it per thread; the matching `<... name resumed>` line fills in the tail
 arguments, return value and duration on that same event instead of adding a
 duplicate.
+
+perf/ftrace input is routed to a second parser: `sys_enter_X` lines become events
+and the matching `sys_exit_X` line fills in the return value and duration per
+pid.
 
 Unknown lines increment `ParseStats::unparsed`; they never abort parsing. The
 invariant `lines == parsed + unparsed` is checked by property tests.
