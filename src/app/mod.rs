@@ -136,6 +136,7 @@ pub struct SyslumenApp {
     follow_generation: u64,
     last_len: u64,
     filter_generation: u64,
+    time_range: Option<(u64, u64)>,
     bookmarks: Arc<HashSet<usize>>,
     bookmarked_only: bool,
     compare: Option<Arc<Trace>>,
@@ -194,6 +195,7 @@ impl SyslumenApp {
             follow_generation: 0,
             last_len: 0,
             filter_generation: 0,
+            time_range: None,
             bookmarks: Arc::new(HashSet::new()),
             bookmarked_only: false,
             compare: None,
@@ -635,6 +637,7 @@ impl SyslumenApp {
         let min_duration = MIN_DURATIONS[self.min_duration_index];
         let errors_only = self.errors_only;
         let bookmarked_only = self.bookmarked_only;
+        let time_range = self.time_range;
         let bookmarks = self.bookmarks.clone();
         let text = self.trace.text.as_str();
 
@@ -645,6 +648,11 @@ impl SyslumenApp {
                 continue;
             }
             if bookmarked_only && !bookmarks.contains(&index) {
+                continue;
+            }
+            if let Some((start, end)) = time_range
+                && (event.t_ns < start || event.t_ns > end)
+            {
                 continue;
             }
             if min_duration > 0 && event.dur_ns.unwrap_or(0) < min_duration {
@@ -1091,6 +1099,7 @@ impl Render for SyslumenApp {
         let follow = self.follow;
         let bookmarked_only = self.bookmarked_only;
         let bookmark_count = self.bookmarks.len();
+        let time_range = self.time_range;
         let min_duration = MIN_DURATIONS[self.min_duration_index];
         let has_filter = !query.is_empty() || errors_only || min_duration > 0;
         let saved_filters = self.settings.saved_filters.clone();
@@ -1416,6 +1425,31 @@ impl Render for SyslumenApp {
                     })
                     .child(format!("bookmarks ({bookmark_count})")),
             )
+            .children(time_range.map(|(start, end)| {
+                div()
+                    .id("time-range-chip")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(ACCENT))
+                    .bg(rgb(0x14301f))
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.time_range = None;
+                                this.apply_filter();
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(format!(
+                        "{} - {}  x",
+                        Self::format_time(start),
+                        Self::format_time(end)
+                    ))
+            }))
             .child(
                 div()
                     .id("follow-chip")

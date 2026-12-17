@@ -11,6 +11,8 @@ impl SyslumenApp {
         let pan_left_tip = self.tip("Move the visible time range to the left.", cx);
         let pan_right_tip = self.tip("Move the visible time range to the right.", cx);
         let reset_tip = self.tip("Reset zoom and pan to the whole trace.", cx);
+        let range_tip = self.tip("Show only the events inside the visible time range.", cx);
+        let selected = self.selected;
         let lanes = self.lanes.clone();
         let trace = self.trace.clone();
         let zoom = self.zoom;
@@ -70,6 +72,17 @@ impl SyslumenApp {
                     this.pan = 0.5;
                 },
                 reset_tip.clone(),
+            ))
+            .child(Self::control_button(
+                entity.clone(),
+                "filter-range",
+                "filter to view",
+                |this| {
+                    let (start, end) = timeline_window(this.zoom, this.pan, this.t_min, this.t_max);
+                    this.time_range = Some((start.max(0.0) as u64, end as u64));
+                    this.apply_filter();
+                },
+                range_tip,
             ))
             .child(div().ml_2().text_xs().text_color(rgb(MUTED)).child(format!(
                 "{} - {}  ({})  |  {} lanes",
@@ -197,6 +210,21 @@ impl SyslumenApp {
                                     ));
                                 }
                             }
+                        }
+                        if let Some(index) = selected
+                            && let Some(event) = trace.events.get(index)
+                            && (event.t_ns as f64) >= start
+                            && (event.t_ns as f64) <= end
+                        {
+                            let left = ((event.t_ns as f64 - start) / window_span) as f32;
+                            let x = bounds.origin.x + bounds.size.width * left;
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    point(x, bounds.origin.y),
+                                    size(px(1.), bounds.size.height),
+                                ),
+                                rgb(0xffb454),
+                            ));
                         }
                     },
                 )
