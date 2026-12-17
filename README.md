@@ -75,6 +75,15 @@ argument strings, and pairs unfinished/resumed lines per thread. The UI keeps a
 precomputed visible index and only renders visible rows. See
 `src/model/parser.rs` for the line grammar and `src/app.rs` for the views.
 
+## Performance
+
+Measured on a 16-core Linux machine with the release build (`--summary`, which
+runs the full parser and aggregation):
+
+| Trace | Lines | Parse time | Peak RSS |
+|---|---|---|---|
+| 115 MB | 975,000 | 398 ms | 300 MB |
+
 ## Roadmap
 
 - File picker and drag and drop.

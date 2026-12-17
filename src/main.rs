@@ -1,5 +1,7 @@
 mod app;
 
+use std::io::Write;
+
 use gpui::{App, Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
 use gpui_platform::application;
 use syslumen::model::parse;
@@ -17,25 +19,13 @@ fn main() {
             eprintln!("failed to read {path}: {err}");
             std::process::exit(1);
         });
-        let trace = parse(&text);
-        let summary = trace.summary();
-        println!(
-            "lines={} parsed={} unparsed={} events={} syscalls={} errors={}",
-            trace.stats.lines,
-            trace.stats.parsed,
-            trace.stats.unparsed,
-            trace.events.len(),
-            summary.syscalls,
-            summary.errors
-        );
-        for agg in summary.by_name.iter().take(15) {
-            println!(
-                "{:>8}  {:>10.3} ms  {:>5} err  {}",
-                agg.count,
-                agg.total_ns as f64 / 1e6,
-                agg.errors,
-                agg.name
-            );
+        match print_summary(&text) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::BrokenPipe => {}
+            Err(err) => {
+                eprintln!("error: {err}");
+                std::process::exit(1);
+            }
         }
         return;
     }
@@ -72,4 +62,32 @@ fn main() {
         .detach_and_log_err(cx);
         cx.activate(true);
     });
+}
+
+fn print_summary(text: &str) -> std::io::Result<()> {
+    let trace = parse(text);
+    let summary = trace.summary();
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    writeln!(
+        out,
+        "lines={} parsed={} unparsed={} events={} syscalls={} errors={}",
+        trace.stats.lines,
+        trace.stats.parsed,
+        trace.stats.unparsed,
+        trace.events.len(),
+        summary.syscalls,
+        summary.errors
+    )?;
+    for agg in summary.by_name.iter().take(15) {
+        writeln!(
+            out,
+            "{:>8}  {:>10.3} ms  {:>5} err  {}",
+            agg.count,
+            agg.total_ns as f64 / 1e6,
+            agg.errors,
+            agg.name
+        )?;
+    }
+    Ok(())
 }
