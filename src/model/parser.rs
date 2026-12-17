@@ -12,7 +12,7 @@ pub fn parse(text: &str) -> Trace {
     let mut offset = 0usize;
 
     for chunk in text.split_inclusive('\n') {
-        let line = chunk.trim_end_matches(|c| c == '\n' || c == '\r');
+        let line = chunk.trim_end_matches(['\n', '\r']);
         let base = offset;
         offset += chunk.len();
         if line.trim().is_empty() {
@@ -307,17 +307,15 @@ fn parse_ret(s: &str, abs: usize) -> Ret {
     }
     if let Some(rest) = t.strip_prefix("-1 ") {
         let name = rest.trim_start();
-        let len = name.find(|c: char| c == ' ' || c == '(').unwrap_or(name.len());
+        let len = name.find([' ', '(']).unwrap_or(name.len());
         return Ret::Errno(Span::new(abs + lead + 3, len));
     }
     let num: String = t
         .chars()
         .take_while(|c| c.is_ascii_digit() || *c == '-')
         .collect();
-    if !num.is_empty() && num != "-" {
-        if let Ok(value) = num.parse::<i64>() {
-            return Ret::Int(value);
-        }
+    if !num.is_empty() && num != "-" && let Ok(value) = num.parse::<i64>() {
+        return Ret::Int(value);
     }
     Ret::Unknown
 }
