@@ -2,7 +2,7 @@ mod app;
 
 use std::io::Write;
 
-use gpui::{App, Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
+use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size};
 use gpui_platform::application;
 use syslumen::model::parse;
 
@@ -50,6 +50,11 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 focus: true,
+                app_id: Some("syslumen".to_owned()),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Syslumen".into()),
+                    ..Default::default()
+                }),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
                     size(px(1400.), px(900.)),
