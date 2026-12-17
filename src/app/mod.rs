@@ -1690,7 +1690,10 @@ fn timeline_window(zoom: f64, pan: f64, t_min: u64, t_max: u64) -> (f64, f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{contains_ci, csv_escape, timeline_window};
+    use super::{
+        ACCENT, BG, ERROR_TEXT, MUTED, PANEL, SELECTED, TEXT, contains_ci, csv_escape,
+        timeline_window,
+    };
 
     #[test]
     fn csv_cells_are_escaped_and_sanitized() {
@@ -1703,6 +1706,39 @@ mod tests {
         assert_eq!(csv_escape("-2+3"), "'-2+3");
         assert_eq!(csv_escape("@import"), "'@import");
         assert_eq!(csv_escape("\tleading tab"), "'\tleading tab");
+    }
+
+    #[test]
+    fn text_palette_meets_wcag_aa() {
+        fn luminance(color: u32) -> f64 {
+            let channel = |shift: u32| {
+                let value = ((color >> shift) & 0xff) as f64 / 255.0;
+                if value <= 0.039_28 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        }
+        fn ratio(a: u32, b: u32) -> f64 {
+            let (a, b) = (luminance(a), luminance(b));
+            (a.max(b) + 0.05) / (a.min(b) + 0.05)
+        }
+        for (foreground, background) in [
+            (TEXT, BG),
+            (MUTED, BG),
+            (MUTED, PANEL),
+            (MUTED, SELECTED),
+            (ERROR_TEXT, BG),
+            (ACCENT, BG),
+        ] {
+            let ratio = ratio(foreground, background);
+            assert!(
+                ratio >= 4.5,
+                "{foreground:06x} on {background:06x} is {ratio:.2}:1, below WCAG AA"
+            );
+        }
     }
 
     #[test]

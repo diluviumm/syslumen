@@ -175,3 +175,14 @@ fn accumulates_relative_timestamps() {
     assert_eq!(trace.events[1].t_ns, 106_000);
     assert_eq!(trace.stats.unparsed, 0);
 }
+
+#[test]
+fn rejects_files_above_the_span_limit() {
+    let path = std::env::temp_dir().join(format!("syslumen-toobig-{}.log", std::process::id()));
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(u32::MAX as u64 + 1).unwrap();
+    drop(file);
+    let result = parse_file(&path);
+    assert!(result.is_err());
+    std::fs::remove_file(&path).unwrap();
+}

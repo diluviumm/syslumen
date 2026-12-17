@@ -22,6 +22,12 @@ pub fn parse(text: &str) -> Trace {
 /// Parses a trace file through a read-only memory map, without copying it.
 pub fn parse_file(path: &Path) -> std::io::Result<Trace> {
     let file = std::fs::File::open(path)?;
+    if file.metadata()?.len() > u32::MAX as u64 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "trace is larger than 4 GB; its spans are 32-bit",
+        ));
+    }
     // SAFETY: the mapping is read-only and kept alive inside the returned trace.
     let map = unsafe { memmap2::Mmap::map(&file)? };
     std::str::from_utf8(&map)
