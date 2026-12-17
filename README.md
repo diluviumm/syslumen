@@ -66,7 +66,8 @@ Install for the current user (binary, icon and desktop entry):
 ./packaging/install.sh
 ```
 
-Prebuilt AppImages and tarballs are attached to the releases on GitHub.
+Prebuilt AppImages and tarballs are attached to the releases on GitHub; each
+release also ships a `SHA256SUMS` file.
 Or build a portable tarball / AppImage yourself:
 
 ```sh
