@@ -115,6 +115,12 @@ required; without `-tt`/`-ttt` lines cannot be placed in time.
 `perf script` and `ftrace` syscall traces are detected automatically and paired
 by pid. Paths, pids and timestamps are read as printed in the trace.
 
+## Demo
+
+A 21-second captioned tour of the main screens: [docs/tour.mp4](docs/tour.mp4)
+
+It is a slideshow of real screenshots, not a live recording.
+
 ## Screenshots
 
 Welcome screen (drop a file or open the demo):

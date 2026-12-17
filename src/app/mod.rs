@@ -870,6 +870,12 @@ impl SyslumenApp {
             .role(Role::Tab)
             .aria_selected(tab == active)
             .aria_label(format!("{label} tab"))
+            .aria_keyshortcuts(match tab {
+                Tab::Events => "1",
+                Tab::Timeline => "2",
+                Tab::Summary => "3",
+                Tab::Diff => "4",
+            })
     }
 
     fn control_button(
@@ -882,7 +888,7 @@ impl SyslumenApp {
         div()
             .id(id)
             .px_2()
-            .py_0p5()
+            .py_1()
             .rounded_md()
             .bg(rgb(PANEL))
             .border_1()
@@ -1115,7 +1121,7 @@ impl Render for SyslumenApp {
                         div()
                             .id("open-file")
                             .px_2()
-                            .py_0p5()
+                            .py_1()
                             .rounded_md()
                             .border_1()
                             .border_color(rgb(BORDER))
@@ -1139,7 +1145,7 @@ impl Render for SyslumenApp {
                         div()
                             .id("settings-button")
                             .px_2()
-                            .py_0p5()
+                            .py_1()
                             .rounded_md()
                             .border_1()
                             .border_color(rgb(BORDER))
@@ -1165,7 +1171,7 @@ impl Render for SyslumenApp {
                         div()
                             .id("help-button")
                             .px_2()
-                            .py_0p5()
+                            .py_1()
                             .rounded_md()
                             .border_1()
                             .border_color(rgb(BORDER))
@@ -1185,7 +1191,8 @@ impl Render for SyslumenApp {
                             })
                             .child("? help")
                             .role(Role::Button)
-                            .aria_label("Open help"),
+                            .aria_label("Open help")
+                            .aria_keyshortcuts("?"),
                     ),
             );
 
@@ -1410,7 +1417,7 @@ impl Render for SyslumenApp {
                         .items_center()
                         .gap_1()
                         .px_2()
-                        .py_0p5()
+                        .py_1()
                         .rounded_md()
                         .border_1()
                         .border_color(rgb(BORDER))
