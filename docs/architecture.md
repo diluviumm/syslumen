@@ -50,6 +50,14 @@ aggregation):
 |---|---|---|---|
 | 115 MB | 975,000 | 398 ms | 300 MB |
 
+Micro-benchmarks (`cargo bench --bench parser`, release build):
+
+| Workload | Time |
+|---|---|
+| parse 100k lines | 25.2 ms |
+| summary over 100k events | 2.4 ms |
+| lane grouping over 100k events | 1.4 ms |
+
 ## Known limits
 
 - Timestamps are required (`-tt` or `-ttt`); `-r` relative timestamps are not

@@ -1,14 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::settings::{Density, Settings};
+use crate::settings::{Density, SavedFilter, Settings};
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Div, Entity, ExternalPaths,
-    FocusHandle, IntoElement, KeyDownEvent, Render, ScrollStrategy, SharedString,
+    FocusHandle, Hsla, IntoElement, KeyDownEvent, Render, ScrollStrategy, SharedString,
     UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size,
     uniform_list,
 };
@@ -128,6 +128,8 @@ pub struct SyslumenApp {
     follow_path: Option<PathBuf>,
     follow_generation: u64,
     last_len: u64,
+    bookmarks: Arc<HashSet<usize>>,
+    bookmarked_only: bool,
 }
 
 impl SyslumenApp {
@@ -180,6 +182,8 @@ impl SyslumenApp {
             follow_path: source,
             follow_generation: 0,
             last_len: 0,
+            bookmarks: Arc::new(HashSet::new()),
+            bookmarked_only: false,
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
@@ -445,6 +449,64 @@ impl SyslumenApp {
         self.apply_filter();
     }
 
+    fn toggle_bookmark(&mut self, index: usize, cx: &mut Context<Self>) {
+        let mut bookmarks = (*self.bookmarks).clone();
+        if !bookmarks.remove(&index) {
+            bookmarks.insert(index);
+        }
+        self.bookmarks = Arc::new(bookmarks);
+        if self.bookmarked_only {
+            self.apply_filter();
+        }
+        cx.notify();
+    }
+
+    fn save_current_filter(&mut self, cx: &mut Context<Self>) {
+        let mut label = if self.query.is_empty() {
+            "all events".to_owned()
+        } else {
+            self.query.clone()
+        };
+        if self.errors_only {
+            label.push_str(" + errors");
+        }
+        if self.min_duration_index > 0 {
+            label.push_str(&format!(
+                " + >= {}",
+                Self::format_dur(Some(MIN_DURATIONS[self.min_duration_index]))
+            ));
+        }
+        let saved = SavedFilter {
+            label,
+            query: self.query.clone(),
+            errors_only: self.errors_only,
+            min_duration_index: self.min_duration_index,
+        };
+        if !self.settings.saved_filters.contains(&saved) {
+            self.settings.saved_filters.push(saved);
+            self.settings.save();
+        }
+        cx.notify();
+    }
+
+    fn apply_saved_filter(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(saved) = self.settings.saved_filters.get(index).cloned() {
+            self.query = saved.query;
+            self.errors_only = saved.errors_only;
+            self.min_duration_index = saved.min_duration_index;
+            self.apply_filter();
+            cx.notify();
+        }
+    }
+
+    fn delete_saved_filter(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.settings.saved_filters.len() {
+            self.settings.saved_filters.remove(index);
+            self.settings.save();
+            cx.notify();
+        }
+    }
+
     fn toggle_follow(&mut self, cx: &mut Context<Self>) {
         self.follow = !self.follow;
         self.follow_generation += 1;
@@ -530,12 +592,17 @@ impl SyslumenApp {
         let query = self.query.to_ascii_lowercase();
         let min_duration = MIN_DURATIONS[self.min_duration_index];
         let errors_only = self.errors_only;
+        let bookmarked_only = self.bookmarked_only;
+        let bookmarks = self.bookmarks.clone();
         let text = self.trace.text.as_str();
 
         let mut visible = Vec::with_capacity(self.trace.events.len());
         let mut lanes: HashMap<u32, Vec<u32>> = HashMap::new();
         for (index, event) in self.trace.events.iter().enumerate() {
             if errors_only && !event.flags.contains(EventFlags::ERROR) {
+                continue;
+            }
+            if bookmarked_only && !bookmarks.contains(&index) {
                 continue;
             }
             if min_duration > 0 && event.dur_ns.unwrap_or(0) < min_duration {
@@ -657,6 +724,11 @@ impl SyslumenApp {
                 self.show_help = !self.show_help;
                 cx.notify();
             }
+            "b" => {
+                if let Some(index) = self.selected {
+                    self.toggle_bookmark(index, cx);
+                }
+            }
             "escape" => {
                 if self.show_help {
                     self.show_help = false;
@@ -777,9 +849,11 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let copy_tip = self.tip("Copy this raw trace line to the clipboard.", cx);
+        let bookmark_tip = self.tip("Bookmark this event, or press b while it is selected.", cx);
         let close_tip = self.tip("Close the detail panel.", cx);
         let index = self.selected?;
         let event = self.trace.events.get(index)?;
+        let bookmarked = self.bookmarks.contains(&index);
         let text = self.trace.text.as_str();
 
         let name = event.name.as_str(text).to_owned();
@@ -831,6 +905,32 @@ impl SyslumenApp {
                                 .flex()
                                 .items_center()
                                 .gap_1()
+                                .child(
+                                    div()
+                                        .id("bookmark")
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(if bookmarked {
+                                            0xffb454
+                                        } else {
+                                            BORDER
+                                        }))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(0x1b2430)))
+                                        .tooltip(Self::tooltip_builder(bookmark_tip))
+                                        .tooltip_show_delay(Self::tooltip_delay())
+                                        .on_click({
+                                            let entity = entity.clone();
+                                            move |_, _, cx| {
+                                                entity.update(cx, |this, cx| {
+                                                    this.toggle_bookmark(index, cx);
+                                                });
+                                            }
+                                        })
+                                        .child(if bookmarked { "starred" } else { "star" }),
+                                )
                                 .child(
                                     div()
                                         .id("copy-raw")
@@ -1022,6 +1122,7 @@ impl SyslumenApp {
     ) -> AnyElement {
         let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
         let row_height = self.settings.density.row_height();
+        let bookmarks = self.bookmarks.clone();
         let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
         let pid_tip = self.tip(
             "Thread id that made the call (strace -f prints it). Click to sort.",
@@ -1126,6 +1227,7 @@ impl SyslumenApp {
                         let event = &trace.events[event_index];
                         let text = trace.text.as_str();
                         let is_error = event.flags.contains(EventFlags::ERROR);
+                        let is_bookmarked = bookmarks.contains(&event_index);
                         let is_selected = selected == Some(event_index);
                         let background = if is_selected {
                             SELECTED
@@ -1173,13 +1275,11 @@ impl SyslumenApp {
                                     .flex_shrink_0()
                                     .child(event.pid.to_string()),
                             )
-                            .child(
-                                div()
-                                    .w(px(120.))
-                                    .flex_shrink_0()
-                                    .truncate()
-                                    .child(event.name.as_str(text).to_owned()),
-                            )
+                            .child(div().w(px(120.)).flex_shrink_0().truncate().child(format!(
+                                "{}{}",
+                                if is_bookmarked { "★ " } else { "" },
+                                event.name.as_str(text)
+                            )))
                             .child(
                                 div()
                                     .flex_1()
@@ -1365,24 +1465,58 @@ impl SyslumenApp {
                             if count == 0 {
                                 continue;
                             }
-                            let share = (MAX_DRAWN_BLOCKS / lane_count.max(1)).max(1);
-                            let stride = (count / share).max(1);
-                            for &event_index in lane.events[first..last].iter().step_by(stride) {
-                                let event = &trace.events[event_index as usize];
-                                let left = ((event.t_ns as f64 - start) / window_span) as f32;
-                                let width = (event.dur_ns.unwrap_or(0) as f64 / window_span) as f32;
-                                let x = bounds.origin.x + bounds.size.width * left;
-                                let w = (bounds.size.width * width).max(px(3.));
-                                let rect = Bounds::new(
-                                    point(x, y + px(1.)),
-                                    size(w, lane_height - px(2.)),
-                                );
-                                window.paint_quad(fill(
-                                    rect,
-                                    rgb(Self::category_color(
+                            let columns = bounds.size.width.as_f32().max(1.0) as usize;
+                            if count > columns * 2 {
+                                // Too many calls to draw one by one: aggregate per
+                                // pixel column so density stays visible at any zoom.
+                                let mut buckets = vec![0u32; columns];
+                                let mut colors = vec![0u32; columns];
+                                for &event_index in &lane.events[first..last] {
+                                    let event = &trace.events[event_index as usize];
+                                    let left = ((event.t_ns as f64 - start) / window_span)
+                                        .clamp(0.0, 0.999_999);
+                                    let column = (left * columns as f64) as usize;
+                                    buckets[column] += 1;
+                                    colors[column] = Self::category_color(
                                         event.name.as_str(trace.text.as_str()),
-                                    )),
-                                ));
+                                    );
+                                }
+                                for (column, &hits) in buckets.iter().enumerate() {
+                                    if hits == 0 {
+                                        continue;
+                                    }
+                                    let mut color: Hsla = rgb(colors[column]).into();
+                                    color.a = (0.35 + (hits as f32).ln_1p() * 0.2).min(1.0);
+                                    window.paint_quad(fill(
+                                        Bounds::new(
+                                            point(bounds.origin.x + px(column as f32), y + px(1.)),
+                                            size(px(1.), lane_height - px(2.)),
+                                        ),
+                                        color,
+                                    ));
+                                }
+                            } else {
+                                let share = (MAX_DRAWN_BLOCKS / lane_count.max(1)).max(1);
+                                let stride = (count / share).max(1);
+                                for &event_index in lane.events[first..last].iter().step_by(stride)
+                                {
+                                    let event = &trace.events[event_index as usize];
+                                    let left = ((event.t_ns as f64 - start) / window_span) as f32;
+                                    let width =
+                                        (event.dur_ns.unwrap_or(0) as f64 / window_span) as f32;
+                                    let x = bounds.origin.x + bounds.size.width * left;
+                                    let w = (bounds.size.width * width).max(px(3.));
+                                    let rect = Bounds::new(
+                                        point(x, y + px(1.)),
+                                        size(w, lane_height - px(2.)),
+                                    );
+                                    window.paint_quad(fill(
+                                        rect,
+                                        rgb(Self::category_color(
+                                            event.name.as_str(trace.text.as_str()),
+                                        )),
+                                    ));
+                                }
                             }
                         }
                     },
@@ -1948,7 +2082,11 @@ impl Render for SyslumenApp {
         let query = self.query.clone();
         let errors_only = self.errors_only;
         let follow = self.follow;
+        let bookmarked_only = self.bookmarked_only;
+        let bookmark_count = self.bookmarks.len();
         let min_duration = MIN_DURATIONS[self.min_duration_index];
+        let has_filter = !query.is_empty() || errors_only || min_duration > 0;
+        let saved_filters = self.settings.saved_filters.clone();
         let visible_count = visible.len();
         let focused = self.focus.is_focused(window);
         let focus = self.focus.clone();
@@ -1982,6 +2120,13 @@ impl Render for SyslumenApp {
         let tip_clear = self.tip("Clear the filter text.", cx);
         let tip_open = self.tip("Open a trace file from disk.", cx);
         let tip_export = self.tip("Save the filtered events as a CSV file.", cx);
+        let tip_save_filter = self.tip("Save the current filter so it can be reused.", cx);
+        let tip_saved_filter = self.tip("Apply this saved filter.", cx);
+        let tip_delete_filter = self.tip("Remove this saved filter.", cx);
+        let tip_bookmarks = self.tip(
+            "Show only bookmarked events. Press b or use the star button to bookmark one.",
+            cx,
+        );
         let tip_follow = self.tip(
             "Reload the trace automatically as the file grows (like tail -f).",
             cx,
@@ -2208,6 +2353,51 @@ impl Render for SyslumenApp {
                         format!(">= {}", Self::format_dur(Some(min_duration)))
                     }),
             )
+            .children(has_filter.then(|| {
+                div()
+                    .id("save-filter")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .bg(rgb(PANEL))
+                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .tooltip(Self::tooltip_builder(tip_save_filter))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.save_current_filter(cx);
+                            });
+                        }
+                    })
+                    .child("+ save filter")
+            }))
+            .child(
+                div()
+                    .id("bookmark-chip")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if bookmarked_only { ACCENT } else { BORDER }))
+                    .bg(rgb(if bookmarked_only { 0x14301f } else { PANEL }))
+                    .tooltip(Self::tooltip_builder(tip_bookmarks))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.bookmarked_only = !this.bookmarked_only;
+                                this.apply_filter();
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(format!("bookmarks ({bookmark_count})")),
+            )
             .child(
                 div()
                     .id("follow-chip")
@@ -2256,6 +2446,68 @@ impl Render for SyslumenApp {
                     .text_color(rgb(MUTED))
                     .child(format!("{visible_count} / {} events", trace.events.len())),
             );
+
+        let saved_row = (!saved_filters.is_empty()).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_1()
+                .border_b_1()
+                .border_color(rgb(BORDER))
+                .text_xs()
+                .child(div().text_color(rgb(MUTED)).child("saved:"))
+                .children(saved_filters.iter().enumerate().map(|(index, saved)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_0p5()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .bg(rgb(PANEL))
+                        .child(
+                            div()
+                                .id(("saved-filter", index))
+                                .px_1()
+                                .rounded_sm()
+                                .hover(|style| style.bg(rgb(0x1b2430)))
+                                .tooltip(Self::tooltip_builder(tip_saved_filter.clone()))
+                                .tooltip_show_delay(Self::tooltip_delay())
+                                .on_click({
+                                    let entity = entity.clone();
+                                    move |_, _, cx| {
+                                        entity.update(cx, |this, cx| {
+                                            this.apply_saved_filter(index, cx);
+                                        });
+                                    }
+                                })
+                                .child(saved.label.clone()),
+                        )
+                        .child(
+                            div()
+                                .id(("delete-filter", index))
+                                .px_1()
+                                .rounded_sm()
+                                .text_color(rgb(MUTED))
+                                .hover(|style| style.bg(rgb(0x2a1518)).text_color(rgb(ERROR_TEXT)))
+                                .tooltip(Self::tooltip_builder(tip_delete_filter.clone()))
+                                .tooltip_show_delay(Self::tooltip_delay())
+                                .on_click({
+                                    let entity = entity.clone();
+                                    move |_, _, cx| {
+                                        entity.update(cx, |this, cx| {
+                                            this.delete_saved_filter(index, cx);
+                                        });
+                                    }
+                                })
+                                .child("x"),
+                        )
+                }))
+        });
 
         let tab_bar = div()
             .flex()
@@ -2358,6 +2610,7 @@ impl Render for SyslumenApp {
                 .flex_1()
                 .overflow_hidden()
                 .child(filter_bar)
+                .children(saved_row)
                 .child(tab_bar)
                 .child(content)
                 .into_any_element()

@@ -32,6 +32,7 @@ pub struct Settings {
     pub tooltip_delay_ms: u64,
     pub restore_last: bool,
     pub last_file: Option<String>,
+    pub saved_filters: Vec<SavedFilter>,
 }
 
 impl Default for Settings {
@@ -41,8 +42,17 @@ impl Default for Settings {
             tooltip_delay_ms: 600,
             restore_last: false,
             last_file: None,
+            saved_filters: Vec::new(),
         }
     }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedFilter {
+    pub label: String,
+    pub query: String,
+    pub errors_only: bool,
+    pub min_duration_index: usize,
 }
 
 impl Settings {
@@ -78,7 +88,7 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
-    use super::{Density, Settings};
+    use super::{Density, SavedFilter, Settings};
 
     #[test]
     fn round_trips_through_json() {
@@ -87,6 +97,12 @@ mod tests {
             tooltip_delay_ms: 0,
             restore_last: true,
             last_file: Some("/tmp/trace.log".to_owned()),
+            saved_filters: vec![SavedFilter {
+                label: "openat + errors".to_owned(),
+                query: "openat".to_owned(),
+                errors_only: true,
+                min_duration_index: 2,
+            }],
         };
         let text = serde_json::to_string(&settings).unwrap();
         let back: Settings = serde_json::from_str(&text).unwrap();
@@ -94,6 +110,9 @@ mod tests {
         assert_eq!(back.tooltip_delay_ms, 0);
         assert!(back.restore_last);
         assert_eq!(back.last_file.as_deref(), Some("/tmp/trace.log"));
+        assert_eq!(back.saved_filters.len(), 1);
+        assert_eq!(back.saved_filters[0].query, "openat");
+        assert!(back.saved_filters[0].errors_only);
     }
 
     #[test]
@@ -102,5 +121,6 @@ mod tests {
         assert_eq!(settings.density, Density::Compact);
         assert_eq!(settings.tooltip_delay_ms, 600);
         assert!(!settings.restore_last);
+        assert!(settings.saved_filters.is_empty());
     }
 }
