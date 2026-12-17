@@ -45,21 +45,22 @@ fn main() {
         first
     };
 
-    let Some(path) = path else {
-        eprintln!("usage: syslumen [--tab <events|timeline|summary>] <trace-file>");
-        eprintln!("       syslumen --summary <trace-file>");
-        std::process::exit(2);
-    };
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|err| {
-        eprintln!("failed to read {path}: {err}");
-        std::process::exit(1);
+    let opened = path.map(|path| {
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|err| {
+            eprintln!("failed to read {path}: {err}");
+            std::process::exit(1);
+        });
+        let label = std::path::Path::new(&path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(path.as_str())
+            .to_owned();
+        (parse(&text), label)
     });
-    let trace = parse(&text);
-    let label = std::path::Path::new(&path)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or(path.as_str())
-        .to_owned();
+    let (trace, label) = match opened {
+        Some((trace, label)) => (Some(trace), label),
+        None => (None, "no trace open".to_owned()),
+    };
 
     application().run(move |cx: &mut App| {
         cx.open_window(

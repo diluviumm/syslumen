@@ -29,11 +29,13 @@ Syslumen is a native desktop explorer.
 
 - Parses `strace -f -tt -T -y` output, including `<unfinished ...>` /
   `<... resumed>` pairs and `-y` fd annotations.
+- Drag and drop a trace onto the window, or explore the bundled demo trace.
 - Virtualized event table with time, pid, syscall, args, result and duration.
 - Filters: free text (syscall, args/path, pid), errors only, minimum duration.
-- Detail pane: raw line, parsed args, return value, flags.
+- Detail pane with parsed args, return value, flags, copy and close.
 - Per-thread timeline with zoom and pan, colored by syscall category.
 - Summary of syscalls by count, total time and error count.
+- Tooltip on every control and an in-app help panel for beginners.
 - Tolerant parser: unknown lines are counted, never fatal.
 
 ## Build
@@ -76,7 +78,15 @@ required; without `-tt`/`-ttt` lines cannot be placed in time.
 
 ## Screenshots
 
-Events table with the detail pane:
+Welcome screen (drop a file or open the demo):
+
+![Welcome](docs/welcome.png)
+
+Events table:
+
+![Events](docs/events.png)
+
+Detail pane:
 
 ![Events and detail](docs/detail.png)
 
@@ -87,6 +97,10 @@ Per-thread timeline:
 Summary:
 
 ![Summary](docs/summary.png)
+
+Help panel:
+
+![Help](docs/help.png)
 
 ## How it works
 

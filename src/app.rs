@@ -1,9 +1,12 @@
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
-    AnyElement, Bounds, Context, Entity, FocusHandle, IntoElement, KeyDownEvent, Render,
-    SharedString, Window, canvas, div, fill, point, prelude::*, px, rgb, size, uniform_list,
+    AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle,
+    IntoElement, KeyDownEvent, Render, SharedString, Window, canvas, div, fill, point, prelude::*,
+    px, rgb, rgba, size, uniform_list,
 };
 use syslumen::model::{Event, EventFlags, EventKind, Ret, Summary, Trace};
 
@@ -19,6 +22,27 @@ const ACCENT: u32 = 0x36c692;
 
 const MIN_DURATIONS: [u64; 5] = [0, 10_000, 100_000, 1_000_000, 10_000_000];
 const MAX_DRAWN_BLOCKS: usize = 4000;
+const TOOLTIP_DELAY: Duration = Duration::from_millis(600);
+
+struct TooltipView {
+    text: SharedString,
+}
+
+impl Render for TooltipView {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .bg(rgb(0x1f2731))
+            .border_1()
+            .border_color(rgb(0x33404f))
+            .text_xs()
+            .text_color(rgb(0xe6edf3))
+            .max_w(px(320.))
+            .child(self.text.clone())
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -47,6 +71,11 @@ pub struct SyslumenApp {
     trace: Arc<Trace>,
     label: SharedString,
     summary: Summary,
+    loaded: bool,
+    loading: bool,
+    error: Option<SharedString>,
+    show_help: bool,
+    tooltips: HashMap<&'static str, Entity<TooltipView>>,
     selected: Option<usize>,
     query: String,
     errors_only: bool,
@@ -63,11 +92,17 @@ pub struct SyslumenApp {
 
 impl SyslumenApp {
     pub fn new(
-        trace: Trace,
+        trace: Option<Trace>,
         label: impl Into<SharedString>,
         tab: Tab,
         cx: &mut Context<Self>,
     ) -> Self {
+        let loaded = trace.is_some();
+        let trace = trace.unwrap_or(Trace {
+            text: String::new(),
+            events: Vec::new(),
+            stats: Default::default(),
+        });
         let summary = trace.summary();
         let t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
         let t_max = trace.events.iter().map(|e| e.t_ns).max().unwrap_or(1);
@@ -75,6 +110,11 @@ impl SyslumenApp {
             trace: Arc::new(trace),
             label: label.into(),
             summary,
+            loaded,
+            loading: false,
+            error: None,
+            show_help: false,
+            tooltips: HashMap::new(),
             selected: None,
             query: String::new(),
             errors_only: false,
@@ -90,6 +130,79 @@ impl SyslumenApp {
         };
         this.apply_filter();
         this
+    }
+
+    fn tip(&mut self, text: &'static str, cx: &mut Context<Self>) -> Entity<TooltipView> {
+        if let Some(tip) = self.tooltips.get(text) {
+            return tip.clone();
+        }
+        let tip = cx.new(|_| TooltipView { text: text.into() });
+        self.tooltips.insert(text, tip.clone());
+        tip
+    }
+
+    fn tooltip_builder(
+        tip: Entity<TooltipView>,
+    ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+        move |_, _| tip.clone().into()
+    }
+
+    fn open_path(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let path = path.to_path_buf();
+        self.loading = true;
+        self.error = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let read_path = path.clone();
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    std::fs::read_to_string(&read_path).map(|text| syslumen::model::parse(&text))
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.loading = false;
+                match loaded {
+                    Ok(trace) => {
+                        let label = path
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or("trace")
+                            .to_owned();
+                        this.load_trace(trace, label.into());
+                    }
+                    Err(err) => {
+                        this.error =
+                            Some(format!("Could not open {}: {err}", path.display()).into());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn load_trace(&mut self, trace: Trace, label: SharedString) {
+        self.summary = trace.summary();
+        self.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
+        self.t_max = trace
+            .events
+            .iter()
+            .map(|e| e.t_ns)
+            .max()
+            .unwrap_or(1)
+            .max(self.t_min + 1);
+        self.trace = Arc::new(trace);
+        self.label = label;
+        self.loaded = true;
+        self.error = None;
+        self.selected = None;
+        self.query.clear();
+        self.errors_only = false;
+        self.min_duration_index = 0;
+        self.zoom = 1.0;
+        self.pan = 0.5;
+        self.apply_filter();
     }
 
     fn apply_filter(&mut self) {
@@ -149,7 +262,12 @@ impl SyslumenApp {
                 }
             }
             _ => {
-                if let Some(text) = &keystroke.key_char
+                if keystroke.modifiers.control && keystroke.key == "v" {
+                    if let Some(pasted) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        self.query.push_str(&pasted);
+                        changed = true;
+                    }
+                } else if let Some(text) = &keystroke.key_char
                     && !text.is_empty()
                     && !text.chars().any(|c| c.is_control())
                 {
@@ -222,7 +340,13 @@ impl SyslumenApp {
             .child(div().flex_1().child(value))
     }
 
-    fn render_detail(&self) -> Option<impl IntoElement> {
+    fn render_detail(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let copy_tip = self.tip("Copy this raw trace line to the clipboard.", cx);
+        let close_tip = self.tip("Close the detail panel.", cx);
         let index = self.selected?;
         let event = self.trace.events.get(index)?;
         let text = self.trace.text.as_str();
@@ -252,24 +376,89 @@ impl SyslumenApp {
             flags.push_str("RESUMED ");
         }
 
+        let flags = if flags.trim_end().is_empty() {
+            "none".to_owned()
+        } else {
+            flags.trim_end().to_owned()
+        };
+
         Some(
             div()
                 .flex()
                 .flex_col()
                 .gap_2()
                 .p_3()
-                .child(div().text_base().child(name))
-                .child(Self::kv("line", event.line_no.to_string()))
-                .child(Self::kv("kind", kind.to_owned()))
-                .child(Self::kv("pid", event.pid.to_string()))
-                .child(Self::kv("time", Self::format_time(event.t_ns)))
-                .child(Self::kv("duration", Self::format_dur(event.dur_ns)))
-                .child(Self::kv("result", Self::ret_text(event, text)))
-                .child(Self::kv("flags", flags.trim_end().to_owned()))
-                .child(div().text_xs().text_color(rgb(MUTED)).child("args"))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(div().text_base().child(name))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("copy-raw")
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(BORDER))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(0x1b2430)))
+                                        .tooltip(Self::tooltip_builder(copy_tip.clone()))
+                                        .tooltip_show_delay(TOOLTIP_DELAY)
+                                        .on_click({
+                                            let raw = event.raw.as_str(text).to_owned();
+                                            move |_, _, cx| {
+                                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                                    raw.clone(),
+                                                ));
+                                            }
+                                        })
+                                        .child("copy"),
+                                )
+                                .child(
+                                    div()
+                                        .id("close-detail")
+                                        .px_2()
+                                        .py_0p5()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(BORDER))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(0x1b2430)))
+                                        .tooltip(Self::tooltip_builder(close_tip.clone()))
+                                        .tooltip_show_delay(TOOLTIP_DELAY)
+                                        .on_click({
+                                            let entity = entity.clone();
+                                            move |_, _, cx| {
+                                                entity.update(cx, |this, cx| {
+                                                    this.selected = None;
+                                                    cx.notify();
+                                                });
+                                            }
+                                        })
+                                        .child("close"),
+                                ),
+                        ),
+                )
+                .child(Self::kv("Line", event.line_no.to_string()))
+                .child(Self::kv("Type", kind.to_owned()))
+                .child(Self::kv("Thread", event.pid.to_string()))
+                .child(Self::kv("Time", Self::format_time(event.t_ns)))
+                .child(Self::kv("Duration", Self::format_dur(event.dur_ns)))
+                .child(Self::kv("Result", Self::ret_text(event, text)))
+                .child(Self::kv("Flags", flags))
+                .child(div().text_xs().text_color(rgb(MUTED)).child("Arguments"))
                 .child(div().text_xs().child(args))
-                .child(div().text_xs().text_color(rgb(MUTED)).child("raw"))
-                .child(div().text_xs().child(event.raw.as_str(text).to_owned())),
+                .child(div().text_xs().text_color(rgb(MUTED)).child("Raw line"))
+                .child(div().text_xs().child(event.raw.as_str(text).to_owned()))
+                .into_any_element(),
         )
     }
 
@@ -279,6 +468,7 @@ impl SyslumenApp {
         label: &'static str,
         tab: Tab,
         active: Tab,
+        tip: Entity<TooltipView>,
     ) -> impl IntoElement {
         div()
             .id(id)
@@ -287,6 +477,9 @@ impl SyslumenApp {
             .rounded_md()
             .bg(rgb(if tab == active { PANEL } else { BG }))
             .text_color(rgb(if tab == active { TEXT } else { MUTED }))
+            .hover(|style| style.bg(rgb(0x161d26)))
+            .tooltip(Self::tooltip_builder(tip))
+            .tooltip_show_delay(TOOLTIP_DELAY)
             .on_click(move |_, _, cx| {
                 entity.update(cx, |this, cx| {
                     this.tab = tab;
@@ -301,6 +494,7 @@ impl SyslumenApp {
         id: &'static str,
         label: &'static str,
         action: fn(&mut Self),
+        tip: Entity<TooltipView>,
     ) -> impl IntoElement {
         div()
             .id(id)
@@ -311,6 +505,9 @@ impl SyslumenApp {
             .border_1()
             .border_color(rgb(BORDER))
             .text_xs()
+            .hover(|style| style.bg(rgb(0x1b2430)))
+            .tooltip(Self::tooltip_builder(tip))
+            .tooltip_show_delay(TOOLTIP_DELAY)
             .on_click(move |_, _, cx| {
                 entity.update(cx, |this, cx| {
                     action(this);
@@ -321,12 +518,14 @@ impl SyslumenApp {
     }
 
     fn render_events(
-        &self,
+        &mut self,
         trace: Arc<Trace>,
         visible: Arc<Vec<u32>>,
         entity: Entity<Self>,
         selected: Option<usize>,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
+        let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
         let column_header = div()
             .flex()
             .items_center()
@@ -354,6 +553,7 @@ impl SyslumenApp {
                 .child("no events match the current filter")
                 .into_any_element()
         } else {
+            let row_tip = row_tip.clone();
             uniform_list("events", visible.len(), move |range, _window, _cx| {
                 range
                     .map(|i| {
@@ -383,6 +583,9 @@ impl SyslumenApp {
                             .border_color(rgb(0x151c24))
                             .bg(rgb(background))
                             .id(("row", event_index))
+                            .hover(|style| style.bg(rgb(0x18222e)))
+                            .tooltip(Self::tooltip_builder(row_tip.clone()))
+                            .tooltip_show_delay(TOOLTIP_DELAY)
                             .on_click({
                                 let entity = entity.clone();
                                 move |_, _, cx| {
@@ -455,7 +658,12 @@ impl SyslumenApp {
             .into_any_element()
     }
 
-    fn render_timeline(&self, entity: Entity<Self>) -> AnyElement {
+    fn render_timeline(&mut self, entity: Entity<Self>, cx: &mut Context<Self>) -> AnyElement {
+        let zoom_out_tip = self.tip("Zoom out and show a wider time range.", cx);
+        let zoom_in_tip = self.tip("Zoom in to inspect a narrow time range.", cx);
+        let pan_left_tip = self.tip("Move the visible time range to the left.", cx);
+        let pan_right_tip = self.tip("Move the visible time range to the right.", cx);
+        let reset_tip = self.tip("Reset zoom and pan to the whole trace.", cx);
         let lanes = self.lanes.clone();
         let trace = self.trace.clone();
         let zoom = self.zoom;
@@ -477,6 +685,7 @@ impl SyslumenApp {
                 |this| {
                     this.zoom = (this.zoom / 2.0).max(1.0);
                 },
+                zoom_out_tip.clone(),
             ))
             .child(Self::control_button(
                 entity.clone(),
@@ -485,6 +694,7 @@ impl SyslumenApp {
                 |this| {
                     this.zoom = (this.zoom * 2.0).min(512.0);
                 },
+                zoom_in_tip.clone(),
             ))
             .child(Self::control_button(
                 entity.clone(),
@@ -493,6 +703,7 @@ impl SyslumenApp {
                 |this| {
                     this.pan = (this.pan - 0.25 / this.zoom).max(0.0);
                 },
+                pan_left_tip.clone(),
             ))
             .child(Self::control_button(
                 entity.clone(),
@@ -501,6 +712,7 @@ impl SyslumenApp {
                 |this| {
                     this.pan = (this.pan + 0.25 / this.zoom).min(1.0);
                 },
+                pan_right_tip.clone(),
             ))
             .child(Self::control_button(
                 entity.clone(),
@@ -510,6 +722,7 @@ impl SyslumenApp {
                     this.zoom = 1.0;
                     this.pan = 0.5;
                 },
+                reset_tip.clone(),
             ))
             .child(div().ml_2().text_xs().text_color(rgb(MUTED)).child(format!(
                 "{} - {}  ({})  |  {} lanes",
@@ -519,72 +732,131 @@ impl SyslumenApp {
                 lanes.len()
             )));
 
-        let chart = div().flex_1().child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, _, window, _| {
-                    window.paint_quad(fill(bounds, rgb(0x0b0f14)));
-                    if bounds.size.height <= px(0.) || lanes.is_empty() {
-                        return;
-                    }
-                    let lane_height = px(16.);
-                    let max_lanes = ((bounds.size.height / lane_height) as f32).max(1.0) as usize;
-                    let lane_count = lanes.len().min(max_lanes);
+        let labels = div()
+            .w(px(64.))
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .children(lanes.iter().map(|lane| {
+                div()
+                    .h(px(16.))
+                    .flex()
+                    .items_center()
+                    .px_1()
+                    .text_xs()
+                    .text_color(rgb(MUTED))
+                    .child(lane.pid.to_string())
+            }));
 
-                    for step in 0..=8 {
-                        let x = bounds.origin.x + bounds.size.width * (step as f32 / 8.0);
-                        window.paint_quad(fill(
-                            Bounds::new(
-                                point(x, bounds.origin.y),
-                                size(px(1.), bounds.size.height),
-                            ),
-                            rgb(0x1e2733),
-                        ));
-                    }
-
-                    for (lane_index, lane) in lanes.iter().take(lane_count).enumerate() {
-                        let y = bounds.origin.y + lane_height * lane_index as f32;
-                        window.paint_quad(fill(
-                            Bounds::new(
-                                point(bounds.origin.x, y),
-                                size(bounds.size.width, lane_height),
-                            ),
-                            rgb(if lane_index.is_multiple_of(2) {
-                                0x0f151b
-                            } else {
-                                0x11181f
-                            }),
-                        ));
-                        let first = lane
-                            .events
-                            .partition_point(|&e| (trace.events[e as usize].t_ns as f64) < start);
-                        let last = lane
-                            .events
-                            .partition_point(|&e| (trace.events[e as usize].t_ns as f64) <= end);
-                        let count = last.saturating_sub(first);
-                        if count == 0 {
-                            continue;
+        let chart = div().flex().flex_1().overflow_hidden().child(labels).child(
+            div().flex_1().child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, _| {
+                        window.paint_quad(fill(bounds, rgb(0x0b0f14)));
+                        if bounds.size.height <= px(0.) || lanes.is_empty() {
+                            return;
                         }
-                        let share = (MAX_DRAWN_BLOCKS / lane_count.max(1)).max(1);
-                        let stride = (count / share).max(1);
-                        for &event_index in lane.events[first..last].iter().step_by(stride) {
-                            let event = &trace.events[event_index as usize];
-                            let left = ((event.t_ns as f64 - start) / window_span) as f32;
-                            let width = (event.dur_ns.unwrap_or(0) as f64 / window_span) as f32;
-                            let x = bounds.origin.x + bounds.size.width * left;
-                            let w = (bounds.size.width * width).max(px(3.));
-                            let rect =
-                                Bounds::new(point(x, y + px(1.)), size(w, lane_height - px(2.)));
+                        let lane_height = px(16.);
+                        let max_lanes =
+                            ((bounds.size.height / lane_height) as f32).max(1.0) as usize;
+                        let lane_count = lanes.len().min(max_lanes);
+
+                        for step in 0..=8 {
+                            let x = bounds.origin.x + bounds.size.width * (step as f32 / 8.0);
                             window.paint_quad(fill(
-                                rect,
-                                rgb(Self::category_color(event.name.as_str(trace.text.as_str()))),
+                                Bounds::new(
+                                    point(x, bounds.origin.y),
+                                    size(px(1.), bounds.size.height),
+                                ),
+                                rgb(0x1e2733),
                             ));
                         }
-                    }
-                },
-            )
-            .size_full(),
+
+                        for (lane_index, lane) in lanes.iter().take(lane_count).enumerate() {
+                            let y = bounds.origin.y + lane_height * lane_index as f32;
+                            window.paint_quad(fill(
+                                Bounds::new(
+                                    point(bounds.origin.x, y),
+                                    size(bounds.size.width, lane_height),
+                                ),
+                                rgb(if lane_index.is_multiple_of(2) {
+                                    0x0f151b
+                                } else {
+                                    0x11181f
+                                }),
+                            ));
+                            let first = lane.events.partition_point(|&e| {
+                                (trace.events[e as usize].t_ns as f64) < start
+                            });
+                            let last = lane.events.partition_point(|&e| {
+                                (trace.events[e as usize].t_ns as f64) <= end
+                            });
+                            let count = last.saturating_sub(first);
+                            if count == 0 {
+                                continue;
+                            }
+                            let share = (MAX_DRAWN_BLOCKS / lane_count.max(1)).max(1);
+                            let stride = (count / share).max(1);
+                            for &event_index in lane.events[first..last].iter().step_by(stride) {
+                                let event = &trace.events[event_index as usize];
+                                let left = ((event.t_ns as f64 - start) / window_span) as f32;
+                                let width = (event.dur_ns.unwrap_or(0) as f64 / window_span) as f32;
+                                let x = bounds.origin.x + bounds.size.width * left;
+                                let w = (bounds.size.width * width).max(px(3.));
+                                let rect = Bounds::new(
+                                    point(x, y + px(1.)),
+                                    size(w, lane_height - px(2.)),
+                                );
+                                window.paint_quad(fill(
+                                    rect,
+                                    rgb(Self::category_color(
+                                        event.name.as_str(trace.text.as_str()),
+                                    )),
+                                ));
+                            }
+                        }
+                    },
+                )
+                .size_full(),
+            ),
         );
+
+        let axis = div()
+            .flex()
+            .px_3()
+            .py_1()
+            .text_xs()
+            .text_color(rgb(MUTED))
+            .child(div().w(px(64.)).flex_shrink_0())
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .justify_between()
+                    .child(Self::format_time(start as u64))
+                    .child(Self::format_time(((start + end) / 2.0) as u64))
+                    .child(Self::format_time(end as u64)),
+            );
+
+        let legend = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_1()
+            .border_t_1()
+            .border_color(rgb(BORDER))
+            .text_xs()
+            .text_color(rgb(MUTED))
+            .child(Self::legend_item(0x36c692, "file"))
+            .child(Self::legend_item(0x4aa8ff, "I/O"))
+            .child(Self::legend_item(0xb18cff, "memory"))
+            .child(Self::legend_item(0xffb454, "process"))
+            .child(Self::legend_item(0xff7b72, "sync"))
+            .child(Self::legend_item(0x5ad1d1, "network"))
+            .child(Self::legend_item(0x6b7686, "other"));
 
         div()
             .flex()
@@ -593,6 +865,207 @@ impl SyslumenApp {
             .w_full()
             .child(controls)
             .child(chart)
+            .child(axis)
+            .child(legend)
+            .into_any_element()
+    }
+
+    fn legend_item(color: u32, label: &'static str) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(div().size_2().rounded_sm().bg(rgb(color)))
+            .child(label)
+    }
+
+    fn render_welcome(&self, entity: Entity<Self>, demo_tip: Entity<TooltipView>) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .p_8()
+            .child(div().text_3xl().child("Syslumen"))
+            .child(
+                div()
+                    .text_color(rgb(MUTED))
+                    .child("A native explorer for strace output"),
+            )
+            .child(
+                div()
+                    .mt_4()
+                    .w(px(560.))
+                    .p_6()
+                    .rounded_lg()
+                    .border_1()
+                    .border_dashed()
+                    .border_color(rgb(0x33404f))
+                    .bg(rgb(PANEL))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_2()
+                    .child(div().text_lg().child("Drop a trace file here"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(MUTED))
+                            .text_center()
+                            .child("Generate one with: strace -f -tt -T -y -o trace.log <program>"),
+                    ),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(MUTED))
+                    .child("or run: syslumen trace.log"),
+            )
+            .child(
+                div()
+                    .id("open-demo")
+                    .mt_2()
+                    .px_3()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .bg(rgb(PANEL))
+                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .tooltip(Self::tooltip_builder(demo_tip))
+                    .tooltip_show_delay(TOOLTIP_DELAY)
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.load_demo(cx);
+                            });
+                        }
+                    })
+                    .child("Open the bundled demo trace"),
+            )
+            .children(self.error.as_ref().map(|err| {
+                div()
+                    .mt_2()
+                    .text_xs()
+                    .text_color(rgb(ERROR_TEXT))
+                    .child(err.to_string())
+            }))
+            .into_any_element()
+    }
+
+    fn load_demo(&mut self, cx: &mut Context<Self>) {
+        let trace = syslumen::model::parse(include_str!("../samples/demo.log"));
+        self.load_trace(trace, "demo.log".into());
+        cx.notify();
+    }
+
+    fn render_help(&self, entity: Entity<Self>) -> AnyElement {
+        let section = |title: &'static str, body: &'static str| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(div().text_sm().child(title))
+                .child(div().text_xs().text_color(rgb(MUTED)).child(body))
+        };
+
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .bg(rgba(0x000000cc))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .w(px(680.))
+                    .max_h(px(780.))
+                    .overflow_hidden()
+                    .rounded_lg()
+                    .bg(rgb(0x11161d))
+                    .border_1()
+                    .border_color(rgb(0x2a3440))
+                    .shadow_lg()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px_4()
+                            .py_3()
+                            .border_b_1()
+                            .border_color(rgb(BORDER))
+                            .child(div().text_base().child("Help"))
+                            .child(
+                                div()
+                                    .id("close-help")
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded_md()
+                                    .border_1()
+                                    .border_color(rgb(BORDER))
+                                    .text_xs()
+                                    .hover(|style| style.bg(rgb(0x1b2430)))
+                                    .on_click({
+                                        let entity = entity.clone();
+                                        move |_, _, cx| {
+                                            entity.update(cx, |this, cx| {
+                                                this.show_help = false;
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
+                                    .child("close"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .p_4()
+                            .overflow_hidden()
+                            .child(section(
+                                "What am I looking at?",
+                                "strace records every system call a program makes. A system call is a request from the program to the kernel: open a file, read data, allocate memory, start a thread. Each row is one call with its arguments, result and duration.",
+                            ))
+                            .child(section(
+                                "Open a trace",
+                                "Drag a file anywhere into this window, or start Syslumen from a terminal with a path: syslumen trace.log. No file yet? Use the bundled demo trace on the welcome screen.",
+                            ))
+                            .child(section(
+                                "The three tabs",
+                                "Events is the full table. Timeline draws calls over time, one lane per thread: a wider block means a slower call. Summary ranks syscalls by how often they run and how much time they take.",
+                            ))
+                            .child(section(
+                                "Filtering",
+                                "The text box matches the syscall name, its arguments (including file paths) or the thread id. errors only keeps calls that returned -1. The duration chip hides calls faster than the chosen threshold.",
+                            ))
+                            .child(section(
+                                "Reading a row",
+                                "result is what the kernel returned: a positive number is often a file descriptor, -1 means it failed (the errno follows). duration is how long the call took. Click any row to see the full arguments and the raw trace line.",
+                            ))
+                            .child(section(
+                                "Colors in the timeline",
+                                "Green: file and filesystem. Blue: read and write. Purple: memory. Orange: process and thread. Red: locks and signals. Teal: network. Grey: everything else.",
+                            ))
+                            .child(section(
+                                "Good first steps",
+                                "Turn on errors only, click a red row and read the raw line. Then clear the filter and look at the slowest syscalls: futex, nanosleep and poll are usually waiting, while openat, stat and read are usually working.",
+                            ))
+                            .child(section(
+                                "Coming from a terminal?",
+                                "Generate a trace with: strace -f -tt -T -y -o trace.log your-command. The flags matter: -tt gives timestamps, -T gives durations, -y resolves file descriptors to paths.",
+                            )),
+                    ),
+            )
             .into_any_element()
     }
 
@@ -617,15 +1090,26 @@ impl SyslumenApp {
         rows = rows.child(
             div()
                 .flex()
+                .flex_col()
+                .gap_1()
+                .pb_2()
+                .child(div().text_sm().child("Syscalls ranked by number of calls"))
+                .child(div().text_xs().text_color(rgb(MUTED)).child(
+                    "Time is the sum of the syscall durations. Errors are calls that returned -1.",
+                )),
+        );
+        rows = rows.child(
+            div()
+                .flex()
                 .gap_2()
                 .text_xs()
                 .text_color(rgb(MUTED))
                 .pb_1()
                 .child(div().w(px(140.)).child("syscall"))
-                .child(div().w(px(180.)).child("count"))
+                .child(div().w(px(180.)).child("share"))
                 .child(div().w(px(60.)).text_right().child("calls"))
-                .child(div().w(px(80.)).text_right().child("time"))
-                .child(div().w(px(50.)).text_right().child("err")),
+                .child(div().w(px(80.)).text_right().child("total time"))
+                .child(div().w(px(50.)).text_right().child("errors")),
         );
         for agg in self.summary.by_name.iter().take(40) {
             let frac = agg.count as f32 / max_count;
@@ -683,7 +1167,6 @@ impl Render for SyslumenApp {
         let label = self.label.clone();
         let summary = self.summary.clone();
         let stats = trace.stats;
-        let detail = self.render_detail();
         let query = self.query.clone();
         let errors_only = self.errors_only;
         let min_duration = MIN_DURATIONS[self.min_duration_index];
@@ -691,6 +1174,34 @@ impl Render for SyslumenApp {
         let focused = self.focus.is_focused(window);
         let focus = self.focus.clone();
         let active_tab = self.tab;
+        let tip_search = self.tip(
+            "Filter events by syscall name, file path, or thread id. Type to narrow the table.",
+            cx,
+        );
+        let tip_errors = self.tip("Show only syscalls that returned an error.", cx);
+        let tip_duration = self.tip(
+            "Hide fast syscalls. Click to cycle: any, 10 us, 100 us, 1 ms, 10 ms.",
+            cx,
+        );
+        let tip_help = self.tip("Open help: concepts, colors, filters and shortcuts.", cx);
+        let tip_events = self.tip(
+            "Table of every syscall: time, thread, syscall, arguments, result, duration.",
+            cx,
+        );
+        let tip_timeline = self.tip(
+            "Syscalls over time, one lane per thread. Use the zoom controls.",
+            cx,
+        );
+        let tip_summary = self.tip(
+            "Syscalls ranked by how often they run and how much time they take.",
+            cx,
+        );
+        let tip_demo = self.tip(
+            "Open the bundled sample trace to explore Syslumen without a file.",
+            cx,
+        );
+        let tip_clear = self.tip("Clear the filter text.", cx);
+        let detail = self.render_detail(entity.clone(), cx);
 
         let header = div()
             .flex()
@@ -706,16 +1217,50 @@ impl Render for SyslumenApp {
                     .items_center()
                     .gap_2()
                     .child(div().text_base().child("Syslumen"))
-                    .child(div().text_color(rgb(MUTED)).child(label)),
+                    .child(div().text_color(rgb(MUTED)).child(if self.loading {
+                        "opening...".to_owned()
+                    } else {
+                        label.to_string()
+                    })),
             )
-            .child(format!(
-                "{} events  |  {} syscalls  |  {} errors  |  {} unparsed  |  {} paired",
-                trace.events.len(),
-                summary.syscalls,
-                summary.errors,
-                stats.unparsed,
-                stats.paired
-            ));
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .children(self.loaded.then(|| {
+                        div().text_xs().text_color(rgb(MUTED)).child(format!(
+                            "{} events  |  {} syscalls  |  {} errors  |  {} unparsed",
+                            trace.events.len(),
+                            summary.syscalls,
+                            summary.errors,
+                            stats.unparsed
+                        ))
+                    }))
+                    .child(
+                        div()
+                            .id("help-button")
+                            .px_2()
+                            .py_0p5()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(tip_help))
+                            .tooltip_show_delay(TOOLTIP_DELAY)
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.show_help = !this.show_help;
+                                        cx.notify();
+                                    });
+                                }
+                            })
+                            .child("? help"),
+                    ),
+            );
 
         let filter_bar = div()
             .flex()
@@ -728,6 +1273,8 @@ impl Render for SyslumenApp {
             .child(
                 div()
                     .id("search")
+                    .tooltip(Self::tooltip_builder(tip_search))
+                    .tooltip_show_delay(TOOLTIP_DELAY)
                     .flex()
                     .items_center()
                     .w(px(380.))
@@ -744,17 +1291,41 @@ impl Render for SyslumenApp {
                     }))
                     .child(
                         div()
+                            .flex_1()
                             .text_color(rgb(if query.is_empty() { MUTED } else { TEXT }))
                             .child(if query.is_empty() {
                                 "filter: syscall, path, pid...".to_owned()
                             } else {
                                 format!("{query}|")
                             }),
-                    ),
+                    )
+                    .children((!query.is_empty()).then(|| {
+                        div()
+                            .id("clear-filter")
+                            .px_1()
+                            .rounded_sm()
+                            .text_color(rgb(MUTED))
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(tip_clear))
+                            .tooltip_show_delay(TOOLTIP_DELAY)
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.query.clear();
+                                        this.apply_filter();
+                                        cx.notify();
+                                    });
+                                }
+                            })
+                            .child("x")
+                    })),
             )
             .child(
                 div()
                     .id("errors-chip")
+                    .tooltip(Self::tooltip_builder(tip_errors))
+                    .tooltip_show_delay(TOOLTIP_DELAY)
                     .px_2()
                     .py_1()
                     .rounded_md()
@@ -776,6 +1347,8 @@ impl Render for SyslumenApp {
             .child(
                 div()
                     .id("duration-chip")
+                    .tooltip(Self::tooltip_builder(tip_duration))
+                    .tooltip_show_delay(TOOLTIP_DELAY)
                     .px_2()
                     .py_1()
                     .rounded_md()
@@ -819,6 +1392,7 @@ impl Render for SyslumenApp {
                 "Events",
                 Tab::Events,
                 active_tab,
+                tip_events,
             ))
             .child(Self::tab_button(
                 entity.clone(),
@@ -826,6 +1400,7 @@ impl Render for SyslumenApp {
                 "Timeline",
                 Tab::Timeline,
                 active_tab,
+                tip_timeline,
             ))
             .child(Self::tab_button(
                 entity.clone(),
@@ -833,6 +1408,7 @@ impl Render for SyslumenApp {
                 "Summary",
                 Tab::Summary,
                 active_tab,
+                tip_summary,
             ));
 
         let guide = |key: &'static str, text: &'static str| {
@@ -861,15 +1437,21 @@ impl Render for SyslumenApp {
             .py_1()
             .border_t_1()
             .border_color(rgb(BORDER))
+            .child(guide("drop", "open a trace"))
             .child(guide("click", "select event"))
             .child(guide("type", "filter"))
             .child(guide("esc", "clear"))
-            .child(guide("wheel", "scroll table"));
+            .child(guide("?", "help"));
 
         let content: AnyElement = match active_tab {
             Tab::Events => {
-                let table =
-                    self.render_events(trace.clone(), visible.clone(), entity.clone(), selected);
+                let table = self.render_events(
+                    trace.clone(),
+                    visible.clone(),
+                    entity.clone(),
+                    selected,
+                    cx,
+                );
                 let mut panes = div().flex().flex_1().overflow_hidden().child(table);
                 if let Some(detail) = detail {
                     panes = panes.child(
@@ -886,11 +1468,27 @@ impl Render for SyslumenApp {
                 }
                 panes.into_any_element()
             }
-            Tab::Timeline => self.render_timeline(entity.clone()),
+            Tab::Timeline => self.render_timeline(entity.clone(), cx),
             Tab::Summary => self.render_summary(),
         };
 
+        let body: AnyElement = if self.loaded {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .overflow_hidden()
+                .child(filter_bar)
+                .child(tab_bar)
+                .child(content)
+                .into_any_element()
+        } else {
+            self.render_welcome(entity.clone(), tip_demo)
+        };
+
         div()
+            .id("root")
+            .relative()
             .flex()
             .flex_col()
             .size_full()
@@ -898,10 +1496,18 @@ impl Render for SyslumenApp {
             .text_color(rgb(TEXT))
             .text_sm()
             .child(header)
-            .child(filter_bar)
-            .child(tab_bar)
-            .child(content)
+            .child(body)
             .child(footer)
+            .children(if self.show_help {
+                Some(self.render_help(entity.clone()))
+            } else {
+                None
+            })
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                if let Some(path) = paths.paths().first() {
+                    this.open_path(path, cx);
+                }
+            }))
     }
 }
 
