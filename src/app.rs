@@ -53,6 +53,7 @@ pub enum Tab {
     Events,
     Timeline,
     Summary,
+    Diff,
 }
 
 impl Tab {
@@ -61,6 +62,7 @@ impl Tab {
             "events" => Some(Self::Events),
             "timeline" => Some(Self::Timeline),
             "summary" => Some(Self::Summary),
+            "diff" => Some(Self::Diff),
             _ => None,
         }
     }
@@ -130,6 +132,8 @@ pub struct SyslumenApp {
     last_len: u64,
     bookmarks: Arc<HashSet<usize>>,
     bookmarked_only: bool,
+    compare: Option<Arc<Trace>>,
+    compare_label: Option<SharedString>,
 }
 
 impl SyslumenApp {
@@ -184,6 +188,8 @@ impl SyslumenApp {
             last_len: 0,
             bookmarks: Arc::new(HashSet::new()),
             bookmarked_only: false,
+            compare: None,
+            compare_label: None,
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
@@ -717,6 +723,10 @@ impl SyslumenApp {
             }
             "3" => {
                 self.tab = Tab::Summary;
+                cx.notify();
+            }
+            "4" => {
+                self.tab = Tab::Diff;
                 cx.notify();
             }
             "/" => window.focus(&self.focus, cx),
@@ -1981,6 +1991,277 @@ impl SyslumenApp {
             .into_any_element()
     }
 
+    fn pick_compare(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut chosen = None;
+            let mut error = None;
+            match SelectedFiles::open_file()
+                .title("Choose a trace to compare")
+                .accept_label("Compare")
+                .modal(true)
+                .multiple(false)
+                .filter(FileFilter::new("Trace files").glob("*.log").glob("*.txt"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        chosen = files
+                            .uris()
+                            .first()
+                            .and_then(|uri| url::Url::parse(uri.as_str()).ok())
+                            .and_then(|url| url.to_file_path().ok());
+                    }
+                    Err(err) => error = Self::portal_error(&err),
+                },
+                Err(err) => error = Self::portal_error(&err),
+            }
+            let Some(path) = chosen else {
+                if let Some(message) = error {
+                    let _ = this.update(cx, |this, cx| {
+                        this.error = Some(message.into());
+                        cx.notify();
+                    });
+                }
+                return;
+            };
+            let read_path = path.clone();
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    std::fs::read_to_string(&read_path).map(|text| syslumen::model::parse(&text))
+                })
+                .await;
+            let label = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("trace")
+                .to_owned();
+            let _ = this.update(cx, |this, cx| {
+                match loaded {
+                    Ok(trace) => {
+                        this.compare = Some(Arc::new(trace));
+                        this.compare_label = Some(label.into());
+                        this.tab = Tab::Diff;
+                    }
+                    Err(err) => {
+                        this.error =
+                            Some(format!("Could not open {}: {err}", path.display()).into());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn diff_rows(&self) -> Option<Vec<DiffRow>> {
+        let other = self.compare.as_ref()?;
+        let other_summary = other.summary();
+        let mut map: HashMap<&str, DiffRow> = HashMap::new();
+        for agg in &self.summary.by_name {
+            let row = map.entry(agg.name.as_str()).or_insert_with(|| DiffRow {
+                name: agg.name.clone(),
+                ..DiffRow::default()
+            });
+            row.base_calls = agg.count;
+            row.base_ns = agg.total_ns;
+            row.base_errors = agg.errors;
+        }
+        for agg in &other_summary.by_name {
+            let row = map.entry(agg.name.as_str()).or_insert_with(|| DiffRow {
+                name: agg.name.clone(),
+                ..DiffRow::default()
+            });
+            row.other_calls = agg.count;
+            row.other_ns = agg.total_ns;
+            row.other_errors = agg.errors;
+        }
+        let mut rows: Vec<DiffRow> = map.into_values().collect();
+        rows.sort_by(|a, b| {
+            let a_delta = (a.base_calls as i64 - a.other_calls as i64).unsigned_abs();
+            let b_delta = (b.base_calls as i64 - b.other_calls as i64).unsigned_abs();
+            b_delta.cmp(&a_delta).then_with(|| a.name.cmp(&b.name))
+        });
+        Some(rows)
+    }
+
+    fn render_diff(&mut self, entity: Entity<Self>, cx: &mut Context<Self>) -> AnyElement {
+        let tip_compare = self.tip("Choose a second trace to compare against the open one.", cx);
+        let compare_entity = entity.clone();
+        let compare_button = move || {
+            let entity = compare_entity.clone();
+            div()
+                .id("compare-button")
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(BORDER))
+                .bg(rgb(PANEL))
+                .text_xs()
+                .hover(|style| style.bg(rgb(0x1b2430)))
+                .tooltip(Self::tooltip_builder(tip_compare.clone()))
+                .tooltip_show_delay(Self::tooltip_delay())
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        this.pick_compare(cx);
+                    });
+                })
+                .child("Compare with a trace...")
+        };
+
+        let Some(rows) = self.diff_rows() else {
+            return div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .size_full()
+                .text_color(rgb(MUTED))
+                .child(
+                    div()
+                        .text_lg()
+                        .text_color(rgb(TEXT))
+                        .child("Compare two traces"),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .child("Open a second trace to see per-syscall differences."),
+                )
+                .child(compare_button())
+                .into_any_element();
+        };
+
+        let label = self.compare_label.as_deref().unwrap_or("comparison");
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_2()
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(div().text_sm().child(format!("Diff against {label}")))
+            .child(compare_button())
+            .child(
+                div()
+                    .id("clear-compare")
+                    .px_2()
+                    .py_0p5()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .text_xs()
+                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.compare = None;
+                                this.compare_label = None;
+                                this.tab = Tab::Events;
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child("clear"),
+            );
+
+        let table_header = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_1()
+            .text_xs()
+            .text_color(rgb(MUTED))
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(div().w(px(180.)).child("syscall"))
+            .child(div().w(px(72.)).text_right().child("this"))
+            .child(div().w(px(72.)).text_right().child("other"))
+            .child(div().w(px(72.)).text_right().child("delta"))
+            .child(div().w(px(96.)).text_right().child("this time"))
+            .child(div().w(px(96.)).text_right().child("other time"))
+            .child(div().flex_1().text_right().child("errors"));
+
+        let table = div()
+            .id("diff-table")
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .children(rows.iter().map(|row| {
+                let delta = row.base_calls as i64 - row.other_calls as i64;
+                let error_delta = row.base_errors as i64 - row.other_errors as i64;
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .px_3()
+                    .py_1()
+                    .text_xs()
+                    .border_b_1()
+                    .border_color(rgb(0x1a222b))
+                    .child(div().w(px(180.)).truncate().child(row.name.clone()))
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_right()
+                            .child(row.base_calls.to_string()),
+                    )
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_right()
+                            .child(row.other_calls.to_string()),
+                    )
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_right()
+                            .text_color(rgb(if delta > 0 {
+                                ACCENT
+                            } else if delta < 0 {
+                                MUTED
+                            } else {
+                                TEXT
+                            }))
+                            .child(format!("{delta:+}")),
+                    )
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .text_right()
+                            .child(Self::format_dur(Some(row.base_ns))),
+                    )
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .text_right()
+                            .child(Self::format_dur(Some(row.other_ns))),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_right()
+                            .text_color(rgb(if error_delta > 0 { ERROR_TEXT } else { MUTED }))
+                            .child(format!("{error_delta:+}")),
+                    )
+            }));
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(header)
+            .child(table_header)
+            .child(table)
+            .into_any_element()
+    }
+
     fn render_summary(&self) -> AnyElement {
         let max_count = self
             .summary
@@ -2111,6 +2392,10 @@ impl Render for SyslumenApp {
         );
         let tip_summary = self.tip(
             "Syscalls ranked by how often they run and how much time they take.",
+            cx,
+        );
+        let tip_diff = self.tip(
+            "Compare the open trace against a second one, syscall by syscall.",
             cx,
         );
         let tip_demo = self.tip(
@@ -2540,6 +2825,14 @@ impl Render for SyslumenApp {
                 Tab::Summary,
                 active_tab,
                 tip_summary,
+            ))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-diff",
+                "Diff",
+                Tab::Diff,
+                active_tab,
+                tip_diff,
             ));
 
         let guide = |key: &'static str, text: &'static str| {
@@ -2592,8 +2885,9 @@ impl Render for SyslumenApp {
                             .flex_shrink_0()
                             .border_l_1()
                             .border_color(rgb(BORDER))
+                            .id("detail-pane")
                             .bg(rgb(PANEL))
-                            .overflow_hidden()
+                            .overflow_y_scroll()
                             .child(detail),
                     );
                 }
@@ -2601,6 +2895,7 @@ impl Render for SyslumenApp {
             }
             Tab::Timeline => self.render_timeline(entity.clone(), cx),
             Tab::Summary => self.render_summary(),
+            Tab::Diff => self.render_diff(entity.clone(), cx),
         };
 
         let body: AnyElement = if self.loaded {
@@ -2663,6 +2958,17 @@ impl Render for SyslumenApp {
             }))
             .on_key_down(cx.listener(Self::on_root_key_down))
     }
+}
+
+#[derive(Clone, Debug, Default)]
+struct DiffRow {
+    name: String,
+    base_calls: usize,
+    other_calls: usize,
+    base_ns: u64,
+    other_ns: u64,
+    base_errors: usize,
+    other_errors: usize,
 }
 
 fn ret_key(ret: &Ret) -> (u8, i64) {
