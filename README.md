@@ -44,8 +44,9 @@ Syslumen is a native desktop explorer.
 - Summary of syscalls by count, total time and error count.
 - Diff tab comparing the open trace with a second one, syscall by syscall.
 - Bookmarks (`b` or the star button) and reusable saved filters.
-- Open and export dialogs through the desktop portal, CSV export of the
-  filtered events.
+- Per-event notes, saved per trace, with a notes-only filter.
+- Open and export dialogs through the desktop portal; CSV, JSON or Markdown
+  export of the filtered events.
 - Settings (row density, tooltip delay, restore last trace) persisted in
   `~/.config/syslumen/config.json`.
 - Tooltip on every control and an in-app help panel for beginners.
