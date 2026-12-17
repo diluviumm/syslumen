@@ -65,10 +65,12 @@ Install for the current user (binary, icon and desktop entry):
 ./packaging/install.sh
 ```
 
-Or build a portable tarball for a release:
+Prebuilt AppImages and tarballs are attached to the releases on GitHub.
+Or build a portable tarball / AppImage yourself:
 
 ```sh
 ./packaging/build-tarball.sh
+./packaging/build-appimage.sh
 ```
 
 ## Usage
