@@ -442,6 +442,7 @@ impl SyslumenApp {
         };
 
         let density = self.settings.density;
+        let font_size = self.settings.font_size;
         let delay = self.settings.tooltip_delay_ms;
         let restore = self.settings.restore_last;
         let path = Settings::path()
@@ -505,6 +506,33 @@ impl SyslumenApp {
                             .flex_col()
                             .gap_4()
                             .p_4()
+                            .child(section(
+                                "Text size",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "font-small",
+                                        "Small",
+                                        font_size == 0,
+                                        entity.clone(),
+                                        |this| this.settings.font_size = 0,
+                                    ))
+                                    .child(chip(
+                                        "font-medium",
+                                        "Medium",
+                                        font_size == 1,
+                                        entity.clone(),
+                                        |this| this.settings.font_size = 1,
+                                    ))
+                                    .child(chip(
+                                        "font-large",
+                                        "Large",
+                                        font_size == 2,
+                                        entity.clone(),
+                                        |this| this.settings.font_size = 2,
+                                    )),
+                            ))
                             .child(section(
                                 "Row density",
                                 div()

@@ -215,6 +215,7 @@ impl SyslumenApp {
             this.spawn_follow(path, cx);
         }
         if let Some(display) = source_display {
+            this.restore_bookmarks(&display);
             this.settings.last_file = Some(display.clone());
             this.settings.remember_recent(&display);
             this.settings.save();
@@ -276,6 +277,7 @@ impl SyslumenApp {
                             .collect::<Vec<_>>()
                             .join(" + ");
                         this.load_trace(trace, label.into());
+                        this.restore_bookmarks(&paths[0].display().to_string());
                         this.settings.last_file = Some(paths[0].display().to_string());
                         for path in &paths {
                             this.settings.remember_recent(&path.display().to_string());
@@ -464,10 +466,44 @@ impl SyslumenApp {
             bookmarks.insert(index);
         }
         self.bookmarks = Arc::new(bookmarks);
+        self.persist_bookmarks();
         if self.bookmarked_only {
             self.apply_filter();
         }
         cx.notify();
+    }
+
+    fn persist_bookmarks(&mut self) {
+        let Some(key) = self
+            .follow_path
+            .as_ref()
+            .map(|path| path.display().to_string())
+            .or_else(|| self.settings.last_file.clone())
+        else {
+            return;
+        };
+        let mut list: Vec<usize> = self.bookmarks.iter().copied().collect();
+        list.sort_unstable();
+        if list.is_empty() {
+            self.settings.bookmarks.remove(&key);
+        } else {
+            self.settings.bookmarks.insert(key, list);
+        }
+        self.settings.save();
+    }
+
+    fn restore_bookmarks(&mut self, key: &str) {
+        let saved = self
+            .settings
+            .bookmarks
+            .get(key)
+            .cloned()
+            .unwrap_or_default();
+        let valid = saved
+            .into_iter()
+            .filter(|&index| index < self.trace.events.len())
+            .collect();
+        self.bookmarks = Arc::new(valid);
     }
 
     fn save_current_filter(&mut self, cx: &mut Context<Self>) {
@@ -1633,7 +1669,11 @@ impl Render for SyslumenApp {
             .size_full()
             .bg(rgb(BG))
             .text_color(rgb(TEXT))
-            .text_sm()
+            .text_size(px(match self.settings.font_size {
+                0 => 12.,
+                2 => 15.,
+                _ => 13.,
+            }))
             .child(header)
             .children(error_banner)
             .child(body)

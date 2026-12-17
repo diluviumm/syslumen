@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -34,6 +35,8 @@ pub struct Settings {
     pub last_file: Option<String>,
     pub recent_files: Vec<String>,
     pub saved_filters: Vec<SavedFilter>,
+    pub bookmarks: HashMap<String, Vec<usize>>,
+    pub font_size: u8,
 }
 
 impl Default for Settings {
@@ -45,6 +48,8 @@ impl Default for Settings {
             last_file: None,
             recent_files: Vec::new(),
             saved_filters: Vec::new(),
+            bookmarks: HashMap::new(),
+            font_size: 1,
         }
     }
 }
@@ -97,6 +102,8 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use super::{Density, SavedFilter, Settings};
 
     #[test]
@@ -107,6 +114,8 @@ mod tests {
             restore_last: true,
             last_file: Some("/tmp/trace.log".to_owned()),
             recent_files: vec!["/tmp/trace.log".to_owned()],
+            bookmarks: HashMap::from([("/tmp/trace.log".to_owned(), vec![3, 7])]),
+            font_size: 2,
             saved_filters: vec![SavedFilter {
                 label: "openat + errors".to_owned(),
                 query: "openat".to_owned(),
@@ -121,6 +130,8 @@ mod tests {
         assert!(back.restore_last);
         assert_eq!(back.last_file.as_deref(), Some("/tmp/trace.log"));
         assert_eq!(back.recent_files, vec!["/tmp/trace.log".to_owned()]);
+        assert_eq!(back.bookmarks["/tmp/trace.log"], vec![3, 7]);
+        assert_eq!(back.font_size, 2);
         assert_eq!(back.saved_filters.len(), 1);
         assert_eq!(back.saved_filters[0].query, "openat");
         assert!(back.saved_filters[0].errors_only);
