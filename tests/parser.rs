@@ -1,6 +1,6 @@
 use std::fs;
 
-use syslumen::model::{EventKind, Ret, parse};
+use syslumen::model::{EventKind, Ret, parse, parse_many};
 
 fn fixture(name: &str) -> String {
     fs::read_to_string(format!(
@@ -92,4 +92,18 @@ fn tolerates_garbage_lines() {
     assert_eq!(trace.stats.lines, 2);
     assert_eq!(trace.stats.unparsed, 1);
     assert_eq!(trace.events.len(), 1);
+}
+
+#[test]
+fn merges_multiple_traces_by_time_and_rebases_spans() {
+    let later = "2 10:00:00.000010 read(3, \"x\", 1) = 1 <0.000002>\n";
+    let earlier = "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000001>\n";
+    let merged = parse_many(&[later, earlier]);
+
+    assert_eq!(merged.stats.lines, 2);
+    assert_eq!(merged.events.len(), 2);
+    assert_eq!(merged.events[0].name.as_str(&merged.text), "openat");
+    assert_eq!(merged.events[1].name.as_str(&merged.text), "read");
+    assert_eq!(merged.events[1].args.as_str(&merged.text), "3, \"x\", 1");
+    assert_eq!(merged.events[0].pid, 1);
 }

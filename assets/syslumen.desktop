@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Syslumen
+Comment=Native syscall trace explorer for strace output
+Exec=syslumen %f
+Icon=syslumen
+Terminal=false
+Categories=Development;Debugger;System;
+Keywords=strace;syscall;trace;debug;linux;
+MimeType=text/x-log;
+StartupNotify=true

@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -124,6 +124,10 @@ pub struct SyslumenApp {
     sort: Option<(SortColumn, bool)>,
     copied: bool,
     scroll_handle: UniformListScrollHandle,
+    follow: bool,
+    follow_path: Option<PathBuf>,
+    follow_generation: u64,
+    last_len: u64,
 }
 
 impl SyslumenApp {
@@ -132,6 +136,8 @@ impl SyslumenApp {
         label: impl Into<SharedString>,
         tab: Tab,
         sort: Option<(SortColumn, bool)>,
+        follow: bool,
+        source: Option<PathBuf>,
         cx: &mut Context<Self>,
     ) -> Self {
         let loaded = trace.is_some();
@@ -170,6 +176,10 @@ impl SyslumenApp {
             sort,
             copied: false,
             scroll_handle: UniformListScrollHandle::new(),
+            follow,
+            follow_path: source,
+            follow_generation: 0,
+            last_len: 0,
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
@@ -177,7 +187,14 @@ impl SyslumenApp {
             && this.settings.restore_last
             && let Some(path) = this.settings.last_file.clone()
         {
-            this.open_path(Path::new(&path), cx);
+            this.open_paths(&[PathBuf::from(&path)], cx);
+        }
+        if this.follow
+            && let Some(path) = this.follow_path.clone()
+        {
+            this.follow_generation += 1;
+            this.last_len = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+            this.spawn_follow(path, cx);
         }
         this
     }
@@ -201,49 +218,77 @@ impl SyslumenApp {
         move |_, _| tip.clone().into()
     }
 
-    fn open_path(&mut self, path: &Path, cx: &mut Context<Self>) {
-        if let Ok(meta) = std::fs::metadata(path)
-            && meta.len() > 512 * 1024 * 1024
-        {
-            self.error = Some(
-                format!(
-                    "{} is {:.0} MB. Streaming huge files is not implemented yet; open a trace under 512 MB.",
-                    path.display(),
-                    meta.len() as f64 / 1e6
-                )
-                .into(),
-            );
-            cx.notify();
+    fn open_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        if paths.is_empty() {
             return;
         }
-        let path = path.to_path_buf();
+        for path in paths {
+            if let Ok(meta) = std::fs::metadata(path)
+                && meta.len() > 512 * 1024 * 1024
+            {
+                self.error = Some(
+                    format!(
+                        "{} is {:.0} MB. Streaming huge files is not implemented yet; open a trace under 512 MB.",
+                        path.display(),
+                        meta.len() as f64 / 1e6
+                    )
+                    .into(),
+                );
+                cx.notify();
+                return;
+            }
+        }
+
+        let paths = paths.to_vec();
         self.loading = true;
         self.error = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let read_path = path.clone();
+            let read_paths = paths.clone();
             let loaded = cx
                 .background_executor()
                 .spawn(async move {
-                    std::fs::read_to_string(&read_path).map(|text| syslumen::model::parse(&text))
+                    let mut texts = Vec::with_capacity(read_paths.len());
+                    for path in &read_paths {
+                        texts.push(std::fs::read_to_string(path)?);
+                    }
+                    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+                    Ok::<_, std::io::Error>(syslumen::model::parse_many(&refs))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
                 match loaded {
                     Ok(trace) => {
-                        let label = path
-                            .file_name()
-                            .and_then(|name| name.to_str())
-                            .unwrap_or("trace")
-                            .to_owned();
+                        let label = paths
+                            .iter()
+                            .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
+                            .collect::<Vec<_>>()
+                            .join(" + ");
                         this.load_trace(trace, label.into());
-                        this.settings.last_file = Some(path.display().to_string());
+                        this.settings.last_file = Some(paths[0].display().to_string());
                         this.settings.save();
+                        this.follow_path = if paths.len() == 1 {
+                            Some(paths[0].clone())
+                        } else {
+                            None
+                        };
+                        this.last_len = this
+                            .follow_path
+                            .as_ref()
+                            .and_then(|path| std::fs::metadata(path).ok())
+                            .map(|meta| meta.len())
+                            .unwrap_or(0);
+                        if this.follow
+                            && let Some(path) = this.follow_path.clone()
+                        {
+                            this.follow_generation += 1;
+                            this.spawn_follow(path, cx);
+                        }
                     }
                     Err(err) => {
                         this.error =
-                            Some(format!("Could not open {}: {err}", path.display()).into());
+                            Some(format!("Could not open {}: {err}", paths[0].display()).into());
                     }
                 }
                 cx.notify();
@@ -284,13 +329,13 @@ impl SyslumenApp {
 
     fn pick_file(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let mut chosen = None;
+            let mut chosen: Vec<PathBuf> = Vec::new();
             let mut error = None;
             match SelectedFiles::open_file()
                 .title("Open a trace file")
                 .accept_label("Open")
                 .modal(true)
-                .multiple(false)
+                .multiple(true)
                 .filter(FileFilter::new("Trace files").glob("*.log").glob("*.txt"))
                 .send()
                 .await
@@ -299,17 +344,18 @@ impl SyslumenApp {
                     Ok(files) => {
                         chosen = files
                             .uris()
-                            .first()
-                            .and_then(|uri| url::Url::parse(uri.as_str()).ok())
-                            .and_then(|url| url.to_file_path().ok());
+                            .iter()
+                            .filter_map(|uri| url::Url::parse(uri.as_str()).ok())
+                            .filter_map(|url| url.to_file_path().ok())
+                            .collect();
                     }
                     Err(err) => error = Self::portal_error(&err),
                 },
                 Err(err) => error = Self::portal_error(&err),
             }
             let _ = this.update(cx, |this, cx| {
-                if let Some(path) = chosen {
-                    this.open_path(&path, cx);
+                if !chosen.is_empty() {
+                    this.open_paths(&chosen, cx);
                 } else if let Some(message) = error {
                     this.error = Some(message.into());
                     cx.notify();
@@ -377,6 +423,107 @@ impl SyslumenApp {
             ));
         }
         out
+    }
+
+    fn update_trace(&mut self, trace: Trace) {
+        self.summary = trace.summary();
+        self.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
+        self.t_max = trace
+            .events
+            .iter()
+            .map(|e| e.t_ns)
+            .max()
+            .unwrap_or(1)
+            .max(self.t_min + 1);
+        self.trace = Arc::new(trace);
+        if self
+            .selected
+            .is_some_and(|index| index >= self.trace.events.len())
+        {
+            self.selected = None;
+        }
+        self.apply_filter();
+    }
+
+    fn toggle_follow(&mut self, cx: &mut Context<Self>) {
+        self.follow = !self.follow;
+        self.follow_generation += 1;
+        if self.follow {
+            match self.follow_path.clone() {
+                Some(path) => {
+                    self.last_len = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+                    self.spawn_follow(path, cx);
+                }
+                None => {
+                    self.follow = false;
+                    self.error = Some("Open a trace file first to follow it.".into());
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn spawn_follow(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let generation = self.follow_generation;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(500))
+                    .await;
+                let state = this.update(cx, |this, _| {
+                    (this.follow && this.follow_generation == generation).then_some(this.last_len)
+                });
+                let Ok(Some(last_len)) = state else {
+                    break;
+                };
+
+                let read_path = path.clone();
+                let len = cx
+                    .background_executor()
+                    .spawn(async move {
+                        std::fs::metadata(&read_path)
+                            .map(|meta| meta.len())
+                            .unwrap_or(0)
+                    })
+                    .await;
+                if len == last_len {
+                    continue;
+                }
+
+                let read_path = path.clone();
+                let parsed = cx
+                    .background_executor()
+                    .spawn(async move {
+                        std::fs::read_to_string(&read_path)
+                            .map(|text| syslumen::model::parse(&text))
+                    })
+                    .await;
+                let Ok(trace) = parsed else {
+                    continue;
+                };
+
+                let keep_going = this
+                    .update(cx, |this, cx| {
+                        if this.follow && this.follow_generation == generation {
+                            this.last_len = len;
+                            this.update_trace(trace);
+                            if !this.visible.is_empty() {
+                                this.scroll_handle
+                                    .scroll_to_item(this.visible.len() - 1, ScrollStrategy::Bottom);
+                            }
+                            cx.notify();
+                            true
+                        } else {
+                            false
+                        }
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     fn apply_filter(&mut self) {
@@ -1800,6 +1947,7 @@ impl Render for SyslumenApp {
         let stats = trace.stats;
         let query = self.query.clone();
         let errors_only = self.errors_only;
+        let follow = self.follow;
         let min_duration = MIN_DURATIONS[self.min_duration_index];
         let visible_count = visible.len();
         let focused = self.focus.is_focused(window);
@@ -1834,6 +1982,10 @@ impl Render for SyslumenApp {
         let tip_clear = self.tip("Clear the filter text.", cx);
         let tip_open = self.tip("Open a trace file from disk.", cx);
         let tip_export = self.tip("Save the filtered events as a CSV file.", cx);
+        let tip_follow = self.tip(
+            "Reload the trace automatically as the file grows (like tail -f).",
+            cx,
+        );
         let tip_settings = self.tip(
             "Settings: row density, tooltip delay and restoring the last trace.",
             cx,
@@ -2058,6 +2210,27 @@ impl Render for SyslumenApp {
             )
             .child(
                 div()
+                    .id("follow-chip")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if follow { ACCENT } else { BORDER }))
+                    .bg(rgb(if follow { 0x14301f } else { PANEL }))
+                    .tooltip(Self::tooltip_builder(tip_follow))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.toggle_follow(cx);
+                            });
+                        }
+                    })
+                    .child(if follow { "following" } else { "follow" }),
+            )
+            .child(
+                div()
                     .id("export")
                     .px_2()
                     .py_1()
@@ -2231,8 +2404,8 @@ impl Render for SyslumenApp {
                 None
             })
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                if let Some(path) = paths.paths().first() {
-                    this.open_path(path, cx);
+                if !paths.paths().is_empty() {
+                    this.open_paths(paths.paths(), cx);
                 }
             }))
             .on_key_down(cx.listener(Self::on_root_key_down))

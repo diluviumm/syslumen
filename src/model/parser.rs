@@ -30,6 +30,67 @@ pub fn parse(text: &str) -> Trace {
     }
 }
 
+/// Parses several traces and merges their events in chronological order.
+///
+/// Spans are rebased into one combined text buffer, so events from every
+/// source stay readable through the merged [`Trace::text`].
+pub fn parse_many(texts: &[&str]) -> Trace {
+    if texts.len() <= 1 {
+        return parse(texts.first().copied().unwrap_or(""));
+    }
+
+    let mut combined = String::new();
+    let mut events = Vec::new();
+    let mut stats = ParseStats::default();
+    for text in texts {
+        let Trace {
+            text: source,
+            events: source_events,
+            stats: source_stats,
+        } = parse(text);
+        let offset = combined.len() as u32;
+        combined.push_str(&source);
+        if !combined.ends_with('\n') {
+            combined.push('\n');
+        }
+        for mut event in source_events {
+            rebase_event(&mut event, offset);
+            events.push(event);
+        }
+        stats.lines += source_stats.lines;
+        stats.parsed += source_stats.parsed;
+        stats.unparsed += source_stats.unparsed;
+        stats.unfinished += source_stats.unfinished;
+        stats.resumed += source_stats.resumed;
+        stats.paired += source_stats.paired;
+        stats.unmatched_resumed += source_stats.unmatched_resumed;
+        stats.errors += source_stats.errors;
+        stats.open_at_end += source_stats.open_at_end;
+    }
+    events.sort_by_key(|event| event.t_ns);
+
+    Trace {
+        text: combined,
+        events,
+        stats,
+    }
+}
+
+fn rebase_event(event: &mut Event, offset: u32) {
+    fn shift(span: &mut Span, offset: u32) {
+        span.start += offset;
+    }
+    shift(&mut event.name, offset);
+    shift(&mut event.args, offset);
+    shift(&mut event.raw, offset);
+    if let Some(tail) = &mut event.args_tail {
+        shift(tail, offset);
+    }
+    if let Ret::Errno(span) = &mut event.ret {
+        shift(span, offset);
+    }
+}
+
 fn parse_line(
     line: &str,
     base: usize,

@@ -54,6 +54,18 @@ Vulkan support.
 cargo build --release
 ```
 
+Install for the current user (binary, icon and desktop entry):
+
+```sh
+./packaging/install.sh
+```
+
+Or build a portable tarball for a release:
+
+```sh
+./packaging/build-tarball.sh
+```
+
 ## Usage
 
 Capture a trace:

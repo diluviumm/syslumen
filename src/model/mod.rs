@@ -3,5 +3,5 @@ pub mod parser;
 pub mod summary;
 
 pub use event::{Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace};
-pub use parser::parse;
+pub use parser::{parse, parse_many};
 pub use summary::{NameAgg, Summary};

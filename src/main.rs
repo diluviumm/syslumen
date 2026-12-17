@@ -5,7 +5,7 @@ use std::io::Write;
 
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size};
 use gpui_platform::application;
-use syslumen::model::parse;
+use syslumen::model::{parse, parse_many};
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -33,7 +33,8 @@ fn main() {
 
     let mut tab = app::Tab::Events;
     let mut sort = None;
-    let mut path = None;
+    let mut follow = false;
+    let mut paths: Vec<String> = Vec::new();
     let mut rest = first.into_iter().chain(args);
     while let Some(arg) = rest.next() {
         match arg.as_str() {
@@ -47,6 +48,7 @@ fn main() {
                     std::process::exit(2);
                 });
             }
+            "--follow" => follow = true,
             "--sort" => {
                 let Some(value) = rest.next() else {
                     eprintln!(
@@ -70,22 +72,40 @@ fn main() {
                 };
                 sort = Some((column, ascending));
             }
-            _ => path = Some(arg),
+            _ => paths.push(arg),
         }
     }
 
-    let opened = path.map(|path| {
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|err| {
-            eprintln!("failed to read {path}: {err}");
-            std::process::exit(1);
-        });
-        let label = std::path::Path::new(&path)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(path.as_str())
-            .to_owned();
-        (parse(&text), label)
-    });
+    let single = paths.len() == 1;
+    let follow = follow && single;
+    let source_path = if single {
+        Some(std::path::PathBuf::from(&paths[0]))
+    } else {
+        None
+    };
+    let opened = if paths.is_empty() {
+        None
+    } else {
+        let mut texts = Vec::new();
+        for path in &paths {
+            texts.push(std::fs::read_to_string(path).unwrap_or_else(|err| {
+                eprintln!("failed to read {path}: {err}");
+                std::process::exit(1);
+            }));
+        }
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let trace = parse_many(&refs);
+        let label = paths
+            .iter()
+            .filter_map(|path| {
+                std::path::Path::new(path)
+                    .file_name()
+                    .and_then(|name| name.to_str())
+            })
+            .collect::<Vec<_>>()
+            .join(" + ");
+        Some((trace, label))
+    };
     let (trace, label) = match opened {
         Some((trace, label)) => (Some(trace), label),
         None => (None, "no trace open".to_owned()),
@@ -108,7 +128,9 @@ fn main() {
                 ..Default::default()
             },
             move |window, cx| {
-                let view = cx.new(|cx| app::SyslumenApp::new(trace, label, tab, sort, cx));
+                let view = cx.new(|cx| {
+                    app::SyslumenApp::new(trace, label, tab, sort, follow, source_path, cx)
+                });
                 window.focus(&view.read(cx).root_focus(), cx);
                 view
             },
