@@ -2,7 +2,7 @@
 Type=Application
 Name=Syslumen
 Comment=Native syscall trace explorer for strace output
-Exec=syslumen %f
+Exec=syslumen %F
 Icon=syslumen
 Terminal=false
 Categories=Development;Debugger;System;

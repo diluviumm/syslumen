@@ -6,6 +6,20 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Recent files on the welcome screen, recorded for both CLI and UI opens.
+- Empty state when a filter matches no events.
+- Man page (`docs/syslumen.1`); the desktop entry now accepts several files.
+- Filter keystrokes are debounced so very large traces filter once.
+
+### Fixed
+
+- CSV exports neutralize spreadsheet formulas (`=`, `+`, `-`, `@`).
+- `--help` and `--version` print usage instead of being treated as paths;
+  unknown options exit with code 2.
+- Files above 4 GB are rejected instead of silently overflowing 32-bit spans.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

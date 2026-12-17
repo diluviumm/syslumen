@@ -135,6 +135,7 @@ pub struct SyslumenApp {
     follow_path: Option<PathBuf>,
     follow_generation: u64,
     last_len: u64,
+    filter_generation: u64,
     bookmarks: Arc<HashSet<usize>>,
     bookmarked_only: bool,
     compare: Option<Arc<Trace>>,
@@ -152,6 +153,7 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> Self {
         let loaded = trace.is_some();
+        let source_display = source.as_ref().map(|path| path.display().to_string());
         let trace = trace.unwrap_or(Trace {
             text: String::new().into(),
             events: Vec::new(),
@@ -191,6 +193,7 @@ impl SyslumenApp {
             follow_path: source,
             follow_generation: 0,
             last_len: 0,
+            filter_generation: 0,
             bookmarks: Arc::new(HashSet::new()),
             bookmarked_only: false,
             compare: None,
@@ -210,6 +213,11 @@ impl SyslumenApp {
             this.follow_generation += 1;
             this.last_len = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
             this.spawn_follow(path, cx);
+        }
+        if let Some(display) = source_display {
+            this.settings.last_file = Some(display.clone());
+            this.settings.remember_recent(&display);
+            this.settings.save();
         }
         this
     }
@@ -269,6 +277,9 @@ impl SyslumenApp {
                             .join(" + ");
                         this.load_trace(trace, label.into());
                         this.settings.last_file = Some(paths[0].display().to_string());
+                        for path in &paths {
+                            this.settings.remember_recent(&path.display().to_string());
+                        }
                         this.settings.save();
                         this.follow_path = if paths.len() == 1 {
                             Some(paths[0].clone())
@@ -649,6 +660,24 @@ impl SyslumenApp {
         self.lanes = Arc::new(lanes);
     }
 
+    /// Coalesces keystrokes so a large trace is filtered once, not per key.
+    fn schedule_filter(&mut self, cx: &mut Context<Self>) {
+        self.filter_generation += 1;
+        let generation = self.filter_generation;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(120))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.filter_generation == generation {
+                    this.apply_filter();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     fn select_visible(&mut self, index: usize, cx: &mut Context<Self>) {
         if self.visible.is_empty() {
             return;
@@ -779,7 +808,7 @@ impl SyslumenApp {
             }
         }
         if changed {
-            self.apply_filter();
+            self.schedule_filter(cx);
             cx.notify();
         }
     }

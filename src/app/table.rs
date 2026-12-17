@@ -66,6 +66,7 @@ impl SyslumenApp {
     ) -> AnyElement {
         let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
         let row_height = self.settings.density.row_height();
+        let has_rows = !self.visible.is_empty();
         let bookmarks = self.bookmarks.clone();
         let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
         let pid_tip = self.tip(
@@ -275,7 +276,22 @@ impl SyslumenApp {
             .overflow_hidden()
             .font_family("monospace")
             .child(column_header)
-            .child(div().flex_1().overflow_hidden().child(rows))
+            .child(div().flex_1().overflow_hidden().child(if has_rows {
+                rows
+            } else {
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size_full()
+                    .text_color(rgb(MUTED))
+                    .child(if self.loaded {
+                        "No events match the current filter."
+                    } else {
+                        "Open a trace to see events."
+                    })
+                    .into_any_element()
+            }))
             .into_any_element()
     }
 }

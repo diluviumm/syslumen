@@ -32,6 +32,7 @@ pub struct Settings {
     pub tooltip_delay_ms: u64,
     pub restore_last: bool,
     pub last_file: Option<String>,
+    pub recent_files: Vec<String>,
     pub saved_filters: Vec<SavedFilter>,
 }
 
@@ -42,6 +43,7 @@ impl Default for Settings {
             tooltip_delay_ms: 600,
             restore_last: false,
             last_file: None,
+            recent_files: Vec::new(),
             saved_filters: Vec::new(),
         }
     }
@@ -73,6 +75,13 @@ impl Settings {
             .unwrap_or_default()
     }
 
+    /// Moves a path to the front of the recent list, keeping it short.
+    pub fn remember_recent(&mut self, path: &str) {
+        self.recent_files.retain(|entry| entry != path);
+        self.recent_files.insert(0, path.to_owned());
+        self.recent_files.truncate(8);
+    }
+
     pub fn save(&self) {
         let Some(path) = Self::path() else {
             return;
@@ -97,6 +106,7 @@ mod tests {
             tooltip_delay_ms: 0,
             restore_last: true,
             last_file: Some("/tmp/trace.log".to_owned()),
+            recent_files: vec!["/tmp/trace.log".to_owned()],
             saved_filters: vec![SavedFilter {
                 label: "openat + errors".to_owned(),
                 query: "openat".to_owned(),
@@ -110,6 +120,7 @@ mod tests {
         assert_eq!(back.tooltip_delay_ms, 0);
         assert!(back.restore_last);
         assert_eq!(back.last_file.as_deref(), Some("/tmp/trace.log"));
+        assert_eq!(back.recent_files, vec!["/tmp/trace.log".to_owned()]);
         assert_eq!(back.saved_filters.len(), 1);
         assert_eq!(back.saved_filters[0].query, "openat");
         assert!(back.saved_filters[0].errors_only);

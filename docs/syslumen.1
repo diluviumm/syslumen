@@ -1,0 +1,60 @@
+.TH SYSLUMEN 1 "2026-12-18" "syslumen 0.2.0" "User Commands"
+.SH NAME
+syslumen \- native syscall trace explorer for strace, perf and ftrace output
+.SH SYNOPSIS
+.B syslumen
+[\fIOPTIONS\fR] [\fIFILE\fR...]
+.br
+.B syslumen
+\fB\-\-summary\fR \fIFILE\fR
+.br
+\fIcommand\fR | \fBsyslumen\fR \fB\-\fR
+.SH DESCRIPTION
+.B syslumen
+opens one or more syscall traces in a desktop window with a virtualized
+event table, a per-thread timeline, a summary and a diff view. It reads
+.B strace
+output (\fB\-f \-tt \-ttt \-r \-T \-y\fR),
+.B perf script
+and
+.B ftrace
+syscall traces.
+.PP
+A
+.I FILE
+of
+.B \-
+reads the trace from standard input. Several files are merged in time order.
+.SH OPTIONS
+.TP
+.B \-\-tab \fINAME\fR
+Open the events, timeline, summary or diff view.
+.TP
+.B \-\-sort \fICOLUMN\fR[:\fIasc\fR|\fIdesc\fR]
+Sort by time, pid, syscall, result or duration.
+.TP
+.B \-\-follow
+Reload the trace when the file grows.
+.TP
+.B \-\-summary \fIFILE\fR
+Print a terminal summary and exit.
+.TP
+.B \-h, \-\-help
+Show usage.
+.TP
+.B \-V, \-\-version
+Show the version.
+.SH EXAMPLES
+.nf
+syslumen trace.log
+syslumen --tab timeline --sort duration:desc trace.log
+ssh host cat /var/log/app.log | syslumen -
+syslumen a.log b.log
+.fi
+.SH FILES
+.TP
+.I ~/.config/syslumen/config.json
+Persisted settings: row density, tooltip delay, saved filters, recent files.
+.SH SEE ALSO
+.BR strace (1),
+.BR perf-script (1)

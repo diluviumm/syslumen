@@ -255,6 +255,48 @@ impl SyslumenApp {
                             .child("Open the bundled demo trace"),
                     ),
             )
+            .children((!self.settings.recent_files.is_empty()).then(|| {
+                div()
+                    .mt_4()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .child(div().text_xs().text_color(rgb(MUTED)).child("recent"))
+                    .children(
+                        self.settings
+                            .recent_files
+                            .iter()
+                            .enumerate()
+                            .map(|(index, path)| {
+                                let name = std::path::Path::new(path)
+                                    .file_name()
+                                    .and_then(|name| name.to_str())
+                                    .unwrap_or(path)
+                                    .to_owned();
+                                div()
+                                    .id(("recent", index))
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .border_1()
+                                    .border_color(rgb(BORDER))
+                                    .bg(rgb(PANEL))
+                                    .text_xs()
+                                    .hover(|style| style.bg(rgb(0x1b2430)))
+                                    .on_click({
+                                        let entity = entity.clone();
+                                        let path = path.clone();
+                                        move |_, _, cx| {
+                                            entity.update(cx, |this, cx| {
+                                                this.open_paths(&[PathBuf::from(&path)], cx);
+                                            });
+                                        }
+                                    })
+                                    .child(name)
+                            }),
+                    )
+            }))
             .into_any_element()
     }
 
