@@ -379,6 +379,7 @@ impl SyslumenApp {
                             });
                         }
                     })
+                    .text_color(rgb(error_text()))
                     .child("errors only")
                     .tab_stop(true)
                     .focus(|style| style.border_color(rgb(accent())))
@@ -416,6 +417,7 @@ impl SyslumenApp {
                             });
                         }
                     })
+                    .text_color(rgb(warning()))
                     .child(if min_duration == 0 {
                         "any duration".to_owned()
                     } else {
@@ -479,6 +481,7 @@ impl SyslumenApp {
                             });
                         }
                     })
+                    .text_color(rgb(palette().cat_mem))
                     .child(format!("bookmarks ({bookmark_count})"))
                     .tab_stop(true)
                     .focus(|style| style.border_color(rgb(accent())))
@@ -540,6 +543,7 @@ impl SyslumenApp {
                             });
                         }
                     })
+                    .text_color(rgb(palette().cat_net))
                     .child(format!("notes ({note_count})"))
                     .tab_stop(true)
                     .focus(|style| style.border_color(rgb(accent())))
@@ -559,7 +563,11 @@ impl SyslumenApp {
                     .rounded_md()
                     .border_1()
                     .border_color(rgb(if follow { accent() } else { border() }))
-                    .bg(rgb(if follow { palette().accent_bg } else { panel() }))
+                    .bg(if follow {
+                        rgba(tint(accent()))
+                    } else {
+                        rgb(panel())
+                    })
                     .tooltip(Self::tooltip_builder(tip_follow))
                     .tooltip_show_delay(Self::tooltip_delay())
                     .on_click({
@@ -570,6 +578,7 @@ impl SyslumenApp {
                             });
                         }
                     })
+                    .text_color(rgb(accent()))
                     .child(if follow { "following" } else { "follow" })
                     .tab_stop(true)
                     .focus(|style| style.border_color(rgb(accent())))

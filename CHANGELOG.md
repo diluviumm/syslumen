@@ -8,6 +8,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- The filter chips carry semantic colors (errors red, duration amber, bookmarks
+  purple, notes teal, follow green, export blue) instead of one muted tone.
+
+### Changed
+
 - The footer shortcut hints are gone. Settings -> Keyboard shortcuts lists every
   global shortcut and lets you rebind it: click a key, press any key (Esc
   cancels, reserved keys are ignored).

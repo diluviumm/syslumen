@@ -85,6 +85,11 @@ const RESERVED_KEYS: &[&str] = &[
     "escape", "enter", "up", "down", "left", "right", "home", "end", "j", "k", "1", "2", "3", "4",
 ];
 
+/// A translucent version of a color, for tinted chip backgrounds.
+fn tint(color: u32) -> u32 {
+    (color << 8) | 0x24
+}
+
 fn default_key(action: &str) -> &'static str {
     SHORTCUTS
         .iter()
