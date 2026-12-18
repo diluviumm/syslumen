@@ -252,3 +252,15 @@ fn multibyte_fraction_does_not_panic() {
     let trace = parse(text);
     assert_eq!(trace.stats.lines, trace.stats.parsed + trace.stats.unparsed);
 }
+
+#[test]
+fn parse_file_accepts_invalid_utf8() {
+    let path = std::env::temp_dir().join(format!("syslumen-utf8-{}.log", std::process::id()));
+    let mut bytes = b"1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3\n".to_vec();
+    bytes.push(0xff);
+    std::fs::write(&path, bytes).unwrap();
+    let trace = syslumen::model::parse_file(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(trace.events.len(), 1);
+    assert!(trace.text.as_str().contains('\u{fffd}'));
+}

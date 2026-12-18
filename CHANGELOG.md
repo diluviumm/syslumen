@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Traces with invalid UTF-8 bytes open with replacement characters instead of
+  being rejected (mmap falls back to a lossy copy).
+
 ## [0.5.0] - 2026-12-18
 
 ### Fixed

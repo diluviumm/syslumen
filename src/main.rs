@@ -26,7 +26,7 @@ fn main() {
         let text = if path == "-" {
             read_stdin()
         } else {
-            std::fs::read_to_string(&path).unwrap_or_else(|err| {
+            read_text(&path).unwrap_or_else(|err| {
                 eprintln!("failed to read {path}: {err}");
                 std::process::exit(1);
             })
@@ -151,7 +151,7 @@ fn main() {
         } else {
             let mut texts = Vec::new();
             for path in &paths {
-                texts.push(std::fs::read_to_string(path).unwrap_or_else(|err| {
+                texts.push(read_text(path).unwrap_or_else(|err| {
                     eprintln!("failed to read {path}: {err}");
                     std::process::exit(1);
                 }));
@@ -276,13 +276,18 @@ fn write_crash_log(path: &std::path::Path, message: &str) {
     let _ = writeln!(file, "{message}");
 }
 
+fn read_text(path: &str) -> std::io::Result<String> {
+    let bytes = std::fs::read(path)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 fn read_stdin() -> String {
-    let mut text = String::new();
-    std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).unwrap_or_else(|err| {
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::stdin(), &mut bytes).unwrap_or_else(|err| {
         eprintln!("failed to read stdin: {err}");
         std::process::exit(1);
     });
-    text
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 fn print_summary(text: &str) -> std::io::Result<()> {

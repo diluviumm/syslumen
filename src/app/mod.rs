@@ -398,7 +398,8 @@ impl SyslumenApp {
                     } else {
                         let mut texts = Vec::with_capacity(read_paths.len());
                         for path in &read_paths {
-                            texts.push(std::fs::read_to_string(path)?);
+                            let bytes = std::fs::read(path)?;
+                            texts.push(String::from_utf8_lossy(&bytes).into_owned());
                         }
                         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
                         Ok::<_, std::io::Error>(syslumen::model::parse_many(&refs))

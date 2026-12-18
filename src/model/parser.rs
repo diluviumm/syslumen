@@ -30,17 +30,20 @@ pub fn parse_file(path: &Path) -> std::io::Result<Trace> {
     }
     // SAFETY: the mapping is read-only and kept alive inside the returned trace.
     let map = unsafe { memmap2::Mmap::map(&file)? };
-    std::str::from_utf8(&map)
-        .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
-    // SAFETY: validated as UTF-8 just above.
-    let text = unsafe { std::str::from_utf8_unchecked(&map) };
+    // A trace with a stray invalid byte is still worth exploring, so fall back
+    // to a lossy copy instead of refusing the file.
+    let text_owned = match std::str::from_utf8(&map) {
+        Ok(_) => TraceText::Mapped(map),
+        Err(_) => TraceText::Owned(String::from_utf8_lossy(&map).into_owned()),
+    };
+    let text = text_owned.as_str();
     let (events, stats) = if perf::looks_like_perf(text) {
         perf::parse_inner(text)
     } else {
         parse_strace(text)
     };
     Ok(Trace {
-        text: TraceText::Mapped(map),
+        text: text_owned,
         events,
         stats,
     })

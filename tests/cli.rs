@@ -59,3 +59,22 @@ fn summary_json_is_valid() {
     assert!(value["events"].as_u64().unwrap() > 0);
     assert!(!value["by_name"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn non_utf8_traces_still_open() {
+    let path = std::env::temp_dir().join(format!("syslumen-lossy-{}.log", std::process::id()));
+    let mut bytes = b"1 10:00:00.000000 openat(AT_FDCWD, \"/a".to_vec();
+    bytes.push(0xff);
+    bytes.extend_from_slice(
+        b"\", O_RDONLY) = 3\n1 10:00:00.000010 read(3, \"x\", 1) = 1 <0.000002>\n",
+    );
+    std::fs::write(&path, bytes).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_syslumen"))
+        .args(["--summary", path.to_str().unwrap()])
+        .output()
+        .expect("syslumen binary runs");
+    std::fs::remove_file(&path).unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("events=2"), "{stdout}");
+}
