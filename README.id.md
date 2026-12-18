@@ -1,6 +1,6 @@
 # Syslumen
 
-[![CI](https://github.com/diluviumm/syslumen/actions/workflows/ci.yml/badge.svg)](https://github.com/diluviumm/syslumen/actions/workflows/ci.yml)
+[![CI](https://github.com/diluviumm/syslumen-staging/actions/workflows/ci.yml/badge.svg)](https://github.com/diluviumm/syslumen-staging/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/syslumen)](https://crates.io/crates/syslumen)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 

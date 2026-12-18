@@ -5,7 +5,7 @@ Thanks for helping Syslumen.
 ## Setup
 
 ```sh
-git clone https://github.com/diluviumm/syslumen
+git clone https://github.com/diluviumm/syslumen-staging
 cd syslumen
 cargo run -- samples/demo.log
 ```
