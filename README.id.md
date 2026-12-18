@@ -140,7 +140,8 @@ syslumen --summary trace.log --json
 
 Set `SYSLUMEN_LOG=1` (atau `debug`) untuk mencetak diagnostik ke stderr.
 
-Flag strace yang didukung: `-f`, `-tt` atau `-ttt`, `-r`, `-T`, `-y`. Timestamp
+Flag strace yang didukung: `-f`, `-tt` atau `-ttt`, `-r`, `-T`, `-y` atau
+`-yy`, dan `-k` (baris stack-nya tetap menempel pada syscall-nya). Timestamp
 wajib ada; tanpa `-tt`/`-ttt`/`-r` baris tidak bisa ditempatkan dalam waktu.
 
 Trace syscall `perf script` dan `ftrace` dideteksi otomatis dan dipasangkan per

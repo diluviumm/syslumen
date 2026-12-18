@@ -27,8 +27,8 @@ summary instead of a wall of text.
 `strace` is one of the most useful diagnostics on Linux, but its output is raw
 text. Answering questions like "why does this program take 3 seconds to start",
 "which file is opened over and over" or "which syscall is failing" means
-grepping and losing context. Existing viewers are terminal UIs or web tools;
-Syslumen is a native desktop explorer.
+grepping and losing context. Existing viewers are terminal UIs, browser pages you paste a trace into, or
+heavyweight trace analyzers; Syslumen is a native desktop explorer.
 
 ## Features
 
@@ -133,8 +133,9 @@ syslumen --summary trace.log --json
 
 Set `SYSLUMEN_LOG=1` (or `debug`) to print diagnostics to stderr.
 
-Supported strace flags: `-f`, `-tt` or `-ttt`, `-r`, `-T`, `-y`. The timestamp is
-required; without `-tt`/`-ttt` lines cannot be placed in time.
+Supported strace flags: `-f`, `-tt` or `-ttt`, `-r`, `-T`, `-y` or `-yy`, and
+`-k` (its stack lines stay attached to the syscall). The timestamp is required;
+without `-tt`/`-ttt`/`-r` lines cannot be placed in time.
 
 `perf script` and `ftrace` syscall traces are detected automatically and paired
 by pid. Paths, pids and timestamps are read as printed in the trace.

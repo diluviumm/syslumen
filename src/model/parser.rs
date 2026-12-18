@@ -192,6 +192,20 @@ fn parse_lines(
         if line.trim().is_empty() {
             continue;
         }
+        // `strace -k` prints an indented call stack after each syscall; fold it
+        // into the event it belongs to instead of counting it as garbage.
+        if line.starts_with([' ', '\t'])
+            && let Some(event) = events.last_mut()
+        {
+            let end = base + line.len();
+            let raw_end = event.raw.start as usize + event.raw.len as usize;
+            if end > raw_end {
+                event.raw.len = (end - event.raw.start as usize) as u32;
+            }
+            stats.lines += 1;
+            stats.parsed += 1;
+            continue;
+        }
         stats.lines += 1;
         parse_line(line, base, events, pending, stats);
     }

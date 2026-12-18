@@ -264,3 +264,18 @@ fn parse_file_accepts_invalid_utf8() {
     assert_eq!(trace.events.len(), 1);
     assert!(trace.text.as_str().contains('\u{fffd}'));
 }
+
+#[test]
+fn folds_strace_stack_lines_into_the_previous_event() {
+    let text = "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000004>\n > /usr/lib/libc.so.6(+0x1) [0x7f00]\n > /usr/lib/libc.so.6(+0x2) [0x7f01]\n1 10:00:00.000010 read(3, \"x\", 1) = 1 <0.000002>\n";
+    let trace = parse(text);
+    assert_eq!(trace.events.len(), 2);
+    assert_eq!(trace.stats.unparsed, 0);
+    let raw = trace.events[0].raw.as_str(trace.text.as_str());
+    assert!(
+        raw.contains("[0x7f00]") && raw.contains("[0x7f01]"),
+        "{raw:?}"
+    );
+    let second = trace.events[1].raw.as_str(trace.text.as_str());
+    assert!(!second.contains("[0x7f00]"), "{second:?}");
+}
