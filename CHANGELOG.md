@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.13] - 2026-12-18
+
 ### Changed
 
 - Focus is trapped in an open modal: background tabs, buttons and chips leave
