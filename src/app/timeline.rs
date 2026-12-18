@@ -13,6 +13,7 @@ impl SyslumenApp {
         let reset_tip = self.tip("Reset zoom and pan to the whole trace.", cx);
         let range_tip = self.tip("Show only the events inside the visible time range.", cx);
         let selected = self.selected;
+        let geometry = self.timeline_geometry.clone();
         let lanes = self.lanes.clone();
         let trace = self.trace.clone();
         let zoom = self.zoom;
@@ -110,126 +111,140 @@ impl SyslumenApp {
             }));
 
         let chart = div().flex().flex_1().overflow_hidden().child(labels).child(
-            div().flex_1().child(
-                canvas(
-                    |_, _, _| (),
-                    move |bounds, _, window, _| {
-                        window.paint_quad(fill(bounds, rgb(0x0b0f14)));
-                        if bounds.size.height <= px(0.) || lanes.is_empty() {
-                            return;
-                        }
-                        let lane_height = px(16.);
-                        let max_lanes =
-                            ((bounds.size.height / lane_height) as f32).max(1.0) as usize;
-                        let lane_count = lanes.len().min(max_lanes);
-
-                        for step in 0..=8 {
-                            let x = bounds.origin.x + bounds.size.width * (step as f32 / 8.0);
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(x, bounds.origin.y),
-                                    size(px(1.), bounds.size.height),
-                                ),
-                                rgb(0x1e2733),
+            div()
+                .flex_1()
+                .on_mouse_down(MouseButton::Left, cx.listener(Self::on_timeline_click))
+                .child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, _, window, _| {
+                            geometry.set((
+                                bounds.origin.x.as_f32(),
+                                bounds.size.width.as_f32(),
+                                start,
+                                end,
                             ));
-                        }
-
-                        for (lane_index, lane) in lanes.iter().take(lane_count).enumerate() {
-                            let y = bounds.origin.y + lane_height * lane_index as f32;
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(bounds.origin.x, y),
-                                    size(bounds.size.width, lane_height),
-                                ),
-                                rgb(if lane_index.is_multiple_of(2) {
-                                    0x0f151b
-                                } else {
-                                    0x11181f
-                                }),
-                            ));
-                            let first = lane.events.partition_point(|&e| {
-                                (trace.events[e as usize].t_ns as f64) < start
-                            });
-                            let last = lane.events.partition_point(|&e| {
-                                (trace.events[e as usize].t_ns as f64) <= end
-                            });
-                            let count = last.saturating_sub(first);
-                            if count == 0 {
-                                continue;
+                            window.paint_quad(fill(bounds, rgb(0x0b0f14)));
+                            if bounds.size.height <= px(0.) || lanes.is_empty() {
+                                return;
                             }
-                            let columns = bounds.size.width.as_f32().max(1.0) as usize;
-                            if count > columns * 2 {
-                                // Too many calls to draw one by one: aggregate per
-                                // pixel column so density stays visible at any zoom.
-                                let mut buckets = vec![0u32; columns];
-                                let mut colors = vec![0u32; columns];
-                                for &event_index in &lane.events[first..last] {
-                                    let event = &trace.events[event_index as usize];
-                                    let left = ((event.t_ns as f64 - start) / window_span)
-                                        .clamp(0.0, 0.999_999);
-                                    let column = (left * columns as f64) as usize;
-                                    buckets[column] += 1;
-                                    colors[column] = Self::category_color(
-                                        event.name.as_str(trace.text.as_str()),
-                                    );
+                            let lane_height = px(16.);
+                            let max_lanes =
+                                ((bounds.size.height / lane_height) as f32).max(1.0) as usize;
+                            let lane_count = lanes.len().min(max_lanes);
+
+                            for step in 0..=8 {
+                                let x = bounds.origin.x + bounds.size.width * (step as f32 / 8.0);
+                                window.paint_quad(fill(
+                                    Bounds::new(
+                                        point(x, bounds.origin.y),
+                                        size(px(1.), bounds.size.height),
+                                    ),
+                                    rgb(0x1e2733),
+                                ));
+                            }
+
+                            for (lane_index, lane) in lanes.iter().take(lane_count).enumerate() {
+                                let y = bounds.origin.y + lane_height * lane_index as f32;
+                                window.paint_quad(fill(
+                                    Bounds::new(
+                                        point(bounds.origin.x, y),
+                                        size(bounds.size.width, lane_height),
+                                    ),
+                                    rgb(if lane_index.is_multiple_of(2) {
+                                        0x0f151b
+                                    } else {
+                                        0x11181f
+                                    }),
+                                ));
+                                let first = lane.events.partition_point(|&e| {
+                                    (trace.events[e as usize].t_ns as f64) < start
+                                });
+                                let last = lane.events.partition_point(|&e| {
+                                    (trace.events[e as usize].t_ns as f64) <= end
+                                });
+                                let count = last.saturating_sub(first);
+                                if count == 0 {
+                                    continue;
                                 }
-                                for (column, &hits) in buckets.iter().enumerate() {
-                                    if hits == 0 {
-                                        continue;
-                                    }
-                                    let mut color: Hsla = rgb(colors[column]).into();
-                                    color.a = (0.35 + (hits as f32).ln_1p() * 0.2).min(1.0);
-                                    window.paint_quad(fill(
-                                        Bounds::new(
-                                            point(bounds.origin.x + px(column as f32), y + px(1.)),
-                                            size(px(1.), lane_height - px(2.)),
-                                        ),
-                                        color,
-                                    ));
-                                }
-                            } else {
-                                let share = (MAX_DRAWN_BLOCKS / lane_count.max(1)).max(1);
-                                let stride = (count / share).max(1);
-                                for &event_index in lane.events[first..last].iter().step_by(stride)
-                                {
-                                    let event = &trace.events[event_index as usize];
-                                    let left = ((event.t_ns as f64 - start) / window_span) as f32;
-                                    let width =
-                                        (event.dur_ns.unwrap_or(0) as f64 / window_span) as f32;
-                                    let x = bounds.origin.x + bounds.size.width * left;
-                                    let w = (bounds.size.width * width).max(px(3.));
-                                    let rect = Bounds::new(
-                                        point(x, y + px(1.)),
-                                        size(w, lane_height - px(2.)),
-                                    );
-                                    window.paint_quad(fill(
-                                        rect,
-                                        rgb(Self::category_color(
+                                let columns = bounds.size.width.as_f32().max(1.0) as usize;
+                                if count > columns * 2 {
+                                    // Too many calls to draw one by one: aggregate per
+                                    // pixel column so density stays visible at any zoom.
+                                    let mut buckets = vec![0u32; columns];
+                                    let mut colors = vec![0u32; columns];
+                                    for &event_index in &lane.events[first..last] {
+                                        let event = &trace.events[event_index as usize];
+                                        let left = ((event.t_ns as f64 - start) / window_span)
+                                            .clamp(0.0, 0.999_999);
+                                        let column = (left * columns as f64) as usize;
+                                        buckets[column] += 1;
+                                        colors[column] = Self::category_color(
                                             event.name.as_str(trace.text.as_str()),
-                                        )),
-                                    ));
+                                        );
+                                    }
+                                    for (column, &hits) in buckets.iter().enumerate() {
+                                        if hits == 0 {
+                                            continue;
+                                        }
+                                        let mut color: Hsla = rgb(colors[column]).into();
+                                        color.a = (0.35 + (hits as f32).ln_1p() * 0.2).min(1.0);
+                                        window.paint_quad(fill(
+                                            Bounds::new(
+                                                point(
+                                                    bounds.origin.x + px(column as f32),
+                                                    y + px(1.),
+                                                ),
+                                                size(px(1.), lane_height - px(2.)),
+                                            ),
+                                            color,
+                                        ));
+                                    }
+                                } else {
+                                    let share = (MAX_DRAWN_BLOCKS / lane_count.max(1)).max(1);
+                                    let stride = (count / share).max(1);
+                                    for &event_index in
+                                        lane.events[first..last].iter().step_by(stride)
+                                    {
+                                        let event = &trace.events[event_index as usize];
+                                        let left =
+                                            ((event.t_ns as f64 - start) / window_span) as f32;
+                                        let width =
+                                            (event.dur_ns.unwrap_or(0) as f64 / window_span) as f32;
+                                        let x = bounds.origin.x + bounds.size.width * left;
+                                        let w = (bounds.size.width * width).max(px(3.));
+                                        let rect = Bounds::new(
+                                            point(x, y + px(1.)),
+                                            size(w, lane_height - px(2.)),
+                                        );
+                                        window.paint_quad(fill(
+                                            rect,
+                                            rgb(Self::category_color(
+                                                event.name.as_str(trace.text.as_str()),
+                                            )),
+                                        ));
+                                    }
                                 }
                             }
-                        }
-                        if let Some(index) = selected
-                            && let Some(event) = trace.events.get(index)
-                            && (event.t_ns as f64) >= start
-                            && (event.t_ns as f64) <= end
-                        {
-                            let left = ((event.t_ns as f64 - start) / window_span) as f32;
-                            let x = bounds.origin.x + bounds.size.width * left;
-                            window.paint_quad(fill(
-                                Bounds::new(
-                                    point(x, bounds.origin.y),
-                                    size(px(1.), bounds.size.height),
-                                ),
-                                rgb(0xffb454),
-                            ));
-                        }
-                    },
-                )
-                .size_full(),
-            ),
+                            if let Some(index) = selected
+                                && let Some(event) = trace.events.get(index)
+                                && (event.t_ns as f64) >= start
+                                && (event.t_ns as f64) <= end
+                            {
+                                let left = ((event.t_ns as f64 - start) / window_span) as f32;
+                                let x = bounds.origin.x + bounds.size.width * left;
+                                window.paint_quad(fill(
+                                    Bounds::new(
+                                        point(x, bounds.origin.y),
+                                        size(px(1.), bounds.size.height),
+                                    ),
+                                    rgb(0xffb454),
+                                ));
+                            }
+                        },
+                    )
+                    .size_full(),
+                ),
         );
 
         let axis = div()

@@ -9,9 +9,9 @@ use accesskit::Role;
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Div, Entity, ExternalPaths,
-    FocusHandle, Hsla, IntoElement, KeyDownEvent, Render, ScrollStrategy, SharedString,
-    UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size,
-    uniform_list,
+    FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Render,
+    ScrollStrategy, SharedString, UniformListScrollHandle, Window, canvas, div, fill, point,
+    prelude::*, px, rgb, rgba, size, uniform_list,
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
@@ -190,6 +190,7 @@ pub struct SyslumenApp {
     compare: Option<Arc<Trace>>,
     compare_label: Option<SharedString>,
     pending_open: Option<(Vec<PathBuf>, u64)>,
+    timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
 }
 
 impl SyslumenApp {
@@ -263,6 +264,7 @@ impl SyslumenApp {
             compare: None,
             compare_label: None,
             pending_open: None,
+            timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
@@ -988,6 +990,7 @@ impl SyslumenApp {
         let time_range = self.time_range;
         let bookmarks = self.bookmarks.clone();
         let text = self.trace.text.as_str();
+        let matcher = QueryMatcher::new(&query);
 
         let mut visible = Vec::with_capacity(self.trace.events.len());
         let mut lanes: HashMap<u32, Vec<u32>> = HashMap::new();
@@ -1009,7 +1012,7 @@ impl SyslumenApp {
             if min_duration > 0 && event.dur_ns.unwrap_or(0) < min_duration {
                 continue;
             }
-            if !query.is_empty() && !matches_query(event, text, &query) {
+            if !matcher.matches(event, text) {
                 continue;
             }
             visible.push(index as u32);
@@ -1045,6 +1048,41 @@ impl SyslumenApp {
 
         self.visible = Arc::new(visible);
         self.lanes = Arc::new(lanes);
+    }
+
+    fn nearest_event(&self, time_ns: f64) -> Option<usize> {
+        self.visible
+            .iter()
+            .map(|&index| {
+                let event = &self.trace.events[index as usize];
+                (index as usize, (event.t_ns as f64 - time_ns).abs())
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(index, _)| index)
+    }
+
+    fn on_timeline_click(
+        &mut self,
+        event: &MouseDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (left, width, start, end) = self.timeline_geometry.get();
+        if width <= 0.0 {
+            return;
+        }
+        let x = event.position.x.as_f32();
+        if x < left || x > left + width {
+            return;
+        }
+        let fraction = ((x - left) / width) as f64;
+        let time = start + fraction * (end - start);
+        if let Some(index) = self.nearest_event(time) {
+            self.selected = Some(index);
+            self.note_buffer = self.notes.get(&index).cloned().unwrap_or_default();
+            self.tab = Tab::Events;
+            cx.notify();
+        }
     }
 
     /// Coalesces settings writes, for example while a window is resized.
@@ -1947,41 +1985,81 @@ fn csv_escape(value: &str) -> String {
     }
 }
 
-/// Matches one event against a filter query.
-///
-/// Terms are separated by spaces and must all match. A term is a plain
-/// substring (syscall name, args or exact pid), a field filter
-/// (`pid:`, `syscall:`, `path:`, `errno:`) or negated with a leading `-`.
-fn matches_query(event: &Event, text: &str, query: &str) -> bool {
-    for term in query.split_whitespace() {
-        let (negate, term) = match term.strip_prefix('-') {
-            Some(rest) => (true, rest),
-            None => (false, term),
-        };
-        if term.is_empty() {
-            continue;
-        }
-        let matched = if let Some((key, value)) = term.split_once(':') {
-            match key {
-                "pid" | "tid" | "thread" => event.pid.to_string().contains(value),
+/// One parsed filter query, compiled once per filter change.
+struct QueryMatcher {
+    terms: Vec<QueryTerm>,
+}
+
+struct QueryTerm {
+    negate: bool,
+    kind: QueryKind,
+}
+
+enum QueryKind {
+    Text(String),
+    Field(String, String),
+    Regex(regex::Regex),
+}
+
+impl QueryMatcher {
+    /// Splits terms by spaces. A term is `re:<pattern>`, `field:value`, a plain
+    /// substring, or any of those negated with a leading `-`.
+    fn new(query: &str) -> Self {
+        let terms = query
+            .split_whitespace()
+            .filter_map(|raw| {
+                let (negate, term) = match raw.strip_prefix('-') {
+                    Some(rest) => (true, rest),
+                    None => (false, raw),
+                };
+                if term.is_empty() {
+                    return None;
+                }
+                let kind = if let Some(pattern) = term.strip_prefix("re:") {
+                    match regex::Regex::new(pattern) {
+                        Ok(regex) => QueryKind::Regex(regex),
+                        Err(_) => QueryKind::Text(term.to_owned()),
+                    }
+                } else if let Some((key, value)) = term.split_once(':') {
+                    QueryKind::Field(key.to_owned(), value.to_owned())
+                } else {
+                    QueryKind::Text(term.to_owned())
+                };
+                Some(QueryTerm { negate, kind })
+            })
+            .collect();
+        Self { terms }
+    }
+
+    fn matches(&self, event: &Event, text: &str) -> bool {
+        self.terms.iter().all(|term| term.matches(event, text))
+    }
+}
+
+impl QueryTerm {
+    fn matches(&self, event: &Event, text: &str) -> bool {
+        let matched = match &self.kind {
+            QueryKind::Text(value) => {
+                contains_ci(event.name.as_str(text), value)
+                    || contains_ci(event.args.as_str(text), value)
+                    || value.parse::<u32>().is_ok_and(|pid| pid == event.pid)
+            }
+            QueryKind::Field(key, value) => match key.as_str() {
+                "pid" | "tid" | "thread" => event.pid.to_string().contains(value.as_str()),
                 "syscall" | "name" => contains_ci(event.name.as_str(text), value),
                 "path" | "arg" | "args" => contains_ci(event.args.as_str(text), value),
                 "errno" | "error" => contains_ci(&SyslumenApp::ret_text(event, text), value),
                 _ => {
-                    contains_ci(event.name.as_str(text), term)
-                        || contains_ci(event.args.as_str(text), term)
+                    contains_ci(event.name.as_str(text), key)
+                        || contains_ci(event.args.as_str(text), key)
                 }
+            },
+            QueryKind::Regex(regex) => {
+                regex.is_match(event.name.as_str(text)) || regex.is_match(event.args.as_str(text))
             }
-        } else {
-            contains_ci(event.name.as_str(text), term)
-                || contains_ci(event.args.as_str(text), term)
-                || term.parse::<u32>().is_ok_and(|pid| pid == event.pid)
         };
-        if matched == negate {
-            return false;
-        }
+        matched != self.negate
     }
-    true
 }
 
 fn contains_ci(haystack: &str, needle_lower: &str) -> bool {
@@ -2633,8 +2711,8 @@ impl Drop for SyslumenApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCENT, BG, ERROR_TEXT, ExportFormat, MUTED, PANEL, SELECTED, SortColumn, SyslumenApp,
-        TEXT, Tab, contains_ci, csv_escape, json_escape, markdown_escape, matches_query,
+        ACCENT, BG, ERROR_TEXT, ExportFormat, MUTED, PANEL, QueryMatcher, SELECTED, SortColumn,
+        SyslumenApp, TEXT, Tab, contains_ci, csv_escape, json_escape, markdown_escape,
         timeline_window, write_export,
     };
 
@@ -2858,6 +2936,24 @@ mod tests {
     }
 
     #[gpui::test]
+    fn finds_the_nearest_timeline_event(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(
+            "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000004>\n1 10:00:00.001000 read(3, \"x\", 1) = 1 <0.000002>\n",
+        );
+        let second = trace.events[1].t_ns as f64;
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "a.log", Tab::Timeline, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!(app.nearest_event(second), Some(1));
+                assert_eq!(app.nearest_event(second - 1.0), Some(1));
+                assert_eq!(app.nearest_event(0.0), Some(0));
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
     fn warns_before_opening_huge_traces(cx: &mut gpui::TestAppContext) {
         let path = std::env::temp_dir().join(format!("syslumen-huge-{}.log", std::process::id()));
         let file = std::fs::File::create(&path).unwrap();
@@ -2907,17 +3003,23 @@ mod tests {
         let text = trace.text.as_str();
         let open = &trace.events[0];
         let read = &trace.events[1];
+        let hit = |query: &str, event: &super::Event| QueryMatcher::new(query).matches(event, text);
 
-        assert!(matches_query(open, text, "openat"));
-        assert!(matches_query(open, text, "pid:1234"));
-        assert!(!matches_query(open, text, "pid:9999"));
-        assert!(matches_query(open, text, "syscall:open"));
-        assert!(matches_query(open, text, "path:etc"));
-        assert!(!matches_query(read, text, "path:etc"));
-        assert!(matches_query(read, text, "errno:enoent"));
-        assert!(!matches_query(open, text, "-openat"));
-        assert!(matches_query(open, text, "openat -read"));
-        assert!(!matches_query(open, text, "openat -AT_FDCWD"));
+        assert!(hit("openat", open));
+        assert!(hit("pid:1234", open));
+        assert!(!hit("pid:9999", open));
+        assert!(hit("syscall:open", open));
+        assert!(hit("path:etc", open));
+        assert!(!hit("path:etc", read));
+        assert!(hit("errno:enoent", read));
+        assert!(!hit("-openat", open));
+        assert!(hit("openat -read", open));
+        assert!(!hit("openat -AT_FDCWD", open));
+        assert!(hit("re:^open.*$", open));
+        assert!(!hit("re:^read$", open));
+        assert!(hit("re:^read$", read));
+        assert!(!hit("-re:open", open));
+        assert!(hit("re:(?i)OPENAT", open));
     }
 
     #[test]

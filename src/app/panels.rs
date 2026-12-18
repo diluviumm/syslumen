@@ -492,7 +492,7 @@ impl SyslumenApp {
                             ))
                             .child(section(
                                 "Filtering",
-                                "The text box matches the syscall name, its arguments (including file paths) or the thread id. Use fields: pid:1234, syscall:openat, path:/etc, errno:ENOENT, and a leading - to exclude (e.g. -read). errors only keeps calls that returned -1. The duration chip hides calls faster than the chosen threshold.",
+                                "The text box matches the syscall name, its arguments (including file paths) or the thread id. Use fields: pid:1234, syscall:openat, path:/etc, errno:ENOENT, re:^open.* for a regular expression, and a leading - to exclude (e.g. -read). errors only keeps calls that returned -1. The duration chip hides calls faster than the chosen threshold.",
                             ))
                             .child(section(
                                 "Keyboard",

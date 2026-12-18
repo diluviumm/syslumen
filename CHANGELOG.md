@@ -16,7 +16,9 @@ All notable changes to Syslumen are documented here. The format follows
 - README badges and a `cargo audit` step in CI.
 - Every filter action has a keyboard shortcut (`e`, `d`, `x`, `f`, `o`, `s`, `h`);
   tabs and header buttons are Tab-focusable with a focus ring and Enter/Space activation.
-- Field filters (`pid:`, `syscall:`, `path:`, `errno:`) and `-term` exclusion.
+- Field filters (`pid:`, `syscall:`, `path:`, `errno:`), `re:` regular expressions
+  and `-term` exclusion.
+- Clicking the timeline selects the event nearest in time.
 - Clicking a summary row filters the events table by that syscall.
 - GPUI keystroke interaction test.
 - Confirmation before opening traces above 1.5 GB.
