@@ -27,7 +27,6 @@ impl SyslumenApp {
             .id(id)
             .w(px(width))
             .flex_shrink_0()
-            .px_1()
             .rounded_sm()
             .hover(|style| style.bg(rgb(palette().surface)))
             .tooltip(Self::tooltip_builder(tip))
@@ -160,7 +159,7 @@ impl SyslumenApp {
                 div()
                     .id("col-args")
                     .flex_1()
-                    .px_1()
+                    .min_w_0()
                     .tooltip(Self::tooltip_builder(args_tip))
                     .tooltip_show_delay(Self::tooltip_delay())
                     .child("args"),

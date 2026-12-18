@@ -6,6 +6,12 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The table header and rows now share the same column geometry: the header
+  cells lost their extra padding and the args cell can shrink like the rows,
+  so result and duration stay aligned while a column is dragged.
+
 ## [0.5.17] - 2026-12-19
 
 ### Fixed
