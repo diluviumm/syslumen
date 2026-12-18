@@ -88,6 +88,7 @@ pub enum ExportFormat {
     Csv,
     Json,
     Markdown,
+    Html,
 }
 
 impl ExportFormat {
@@ -96,6 +97,7 @@ impl ExportFormat {
             Self::Csv => "CSV",
             Self::Json => "JSON",
             Self::Markdown => "Markdown",
+            Self::Html => "HTML",
         }
     }
 
@@ -104,6 +106,7 @@ impl ExportFormat {
             Self::Csv => "syslumen-export.csv",
             Self::Json => "syslumen-export.json",
             Self::Markdown => "syslumen-export.md",
+            Self::Html => "syslumen-export.html",
         }
     }
 
@@ -112,6 +115,7 @@ impl ExportFormat {
             Self::Csv => "*.csv",
             Self::Json => "*.json",
             Self::Markdown => "*.md",
+            Self::Html => "*.html",
         }
     }
 }

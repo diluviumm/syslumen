@@ -655,6 +655,13 @@ impl SyslumenApp {
                                         export_format == ExportFormat::Markdown,
                                         entity.clone(),
                                         |this| this.settings.export_format = ExportFormat::Markdown,
+                                    ))
+                                    .child(chip(
+                                        "export-html",
+                                        ExportFormat::Html.label(),
+                                        export_format == ExportFormat::Html,
+                                        entity.clone(),
+                                        |this| this.settings.export_format = ExportFormat::Html,
                                     )),
                             ))
                             .child(section(

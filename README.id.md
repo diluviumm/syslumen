@@ -61,7 +61,8 @@ berat; Syslumen adalah penjelajah desktop native.
 - Tab Diff membandingkan trace terbuka dengan trace kedua, per syscall.
 - Bookmark (`b` atau tombol bintang) dan saved filter yang bisa dipakai ulang.
 - Catatan per event, disimpan per trace, dengan filter notes-only.
-- Dialog buka/ekspor lewat portal desktop; ekspor CSV, JSON atau Markdown dari
+- Dialog buka/ekspor lewat portal desktop; ekspor CSV, JSON, Markdown atau
+  laporan HTML mandiri (dengan filter di halaman) dari
   event yang terfilter.
 - Settings (tema, kepadatan baris, ukuran teks, delay tooltip, format ekspor,
   ukuran jendela, bookmark, catatan, saved filter, recent files) disimpan di

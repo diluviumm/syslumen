@@ -2049,8 +2049,80 @@ fn write_export(
                 )?;
             }
         }
+        ExportFormat::Html => {
+            writeln!(out, "<!doctype html>")?;
+            writeln!(
+                out,
+                "<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            )?;
+            writeln!(out, "<title>Syslumen - {}</title>", html_escape(label))?;
+            writeln!(out, "<style>{HTML_STYLE}</style></head><body>")?;
+            writeln!(out, "<h1>{}</h1>", html_escape(label))?;
+            writeln!(
+                out,
+                "<p class=\"meta\">{} of {} events visible</p>",
+                indices.len(),
+                trace.events.len()
+            )?;
+            writeln!(
+                out,
+                "<input id=\"q\" type=\"search\" placeholder=\"filter events...\" autocomplete=\"off\">"
+            )?;
+            writeln!(
+                out,
+                "<table id=\"t\"><thead><tr><th>time</th><th>pid</th><th>syscall</th><th>args</th><th>result</th><th>duration</th></tr></thead><tbody>"
+            )?;
+            for &index in indices {
+                let event = &trace.events[index as usize];
+                let class = if event.flags.contains(EventFlags::ERROR) {
+                    " class=\"err\""
+                } else {
+                    ""
+                };
+                writeln!(
+                    out,
+                    "<tr{class}><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    SyslumenApp::format_time(event.t_ns),
+                    event.pid,
+                    html_escape(event.name.as_str(text)),
+                    html_escape(event.args.as_str(text)),
+                    html_escape(&SyslumenApp::ret_text(event, text)),
+                    SyslumenApp::format_dur(event.dur_ns),
+                )?;
+            }
+            writeln!(out, "</tbody></table>")?;
+            writeln!(out, "<script>{HTML_SCRIPT}</script>")?;
+            writeln!(out, "</body></html>")?;
+        }
     }
     Ok(())
+}
+
+const HTML_STYLE: &str = "body{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;margin:24px;color:#1b2229;background:#fff}\
+h1{font-size:18px;margin:0 0 4px}.meta{color:#5c6672;font-size:12px;margin:0 0 12px}\
+input{padding:6px 10px;width:min(360px,100%);margin:0 0 16px;border:1px solid #d3d8de;border-radius:6px}\
+table{border-collapse:collapse;font-size:12px;width:100%}\
+th,td{text-align:left;padding:3px 8px;border-bottom:1px solid #eef0f3;white-space:pre}\
+th{position:sticky;top:0;background:#f6f7f9}tr.err td{background:#fbe3e1}td:nth-child(2){text-align:right}";
+
+const HTML_SCRIPT: &str = "document.getElementById('q').addEventListener('input',function(e){\
+var q=e.target.value.toLowerCase();\
+document.querySelectorAll('#t tbody tr').forEach(function(row){\
+row.hidden=q&&row.textContent.toLowerCase().indexOf(q)<0;});});";
+
+fn html_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
 }
 
 fn csv_escape(value: &str) -> String {
@@ -2335,7 +2407,7 @@ mod tests {
     #[test]
     fn export_writes_every_format() {
         let trace = syslumen::model::parse(
-            "1 10:00:00.000000 openat(AT_FDCWD, \"/a,b\", O_RDONLY) = 3 <0.000004>\n",
+            "1 10:00:00.000000 openat(AT_FDCWD, \"/a,b<&>\", O_RDONLY) = 3 <0.000004>\n",
         );
         let indices = [0u32];
 
@@ -2364,6 +2436,14 @@ mod tests {
         .unwrap();
         let markdown = String::from_utf8(markdown).unwrap();
         assert!(markdown.contains("| openat |"));
+
+        let mut html = Vec::new();
+        write_export(&mut html, ExportFormat::Html, "t.log", &trace, &indices).unwrap();
+        let html = String::from_utf8(html).unwrap();
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("<td>openat</td>"));
+        assert!(html.contains("&lt;&amp;&gt;"));
+        assert!(!html.contains("<&>"));
     }
 
     #[gpui::test]

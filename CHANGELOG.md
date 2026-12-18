@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- HTML export: a self-contained report with an in-page filter that can be
+  opened in any browser and shared.
+
 ## [0.5.2] - 2026-12-18
 
 ### Added
