@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.18] - 2026-12-19
+
 ### Fixed
 
 - The table header and rows now share the same column geometry: the header
