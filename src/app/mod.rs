@@ -221,6 +221,8 @@ pub struct SyslumenApp {
     compare: Option<Arc<Trace>>,
     compare_label: Option<SharedString>,
     pending_open: Option<(Vec<PathBuf>, u64)>,
+    slowest: Vec<u32>,
+    errno_counts: Vec<(String, usize)>,
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
     window_title: SharedString,
     status: Option<(SharedString, u64)>,
@@ -299,6 +301,8 @@ impl SyslumenApp {
             compare: None,
             compare_label: None,
             pending_open: None,
+            slowest: Vec::new(),
+            errno_counts: Vec::new(),
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
             window_title: "Syslumen".into(),
             status: None,
@@ -324,6 +328,9 @@ impl SyslumenApp {
             this.settings.remember_recent(&display);
             this.settings.save();
         }
+        // The initial trace never goes through update_trace, so derive the
+        // extra views here as well.
+        this.recompute_insights();
         this
     }
 
@@ -461,16 +468,6 @@ impl SyslumenApp {
     }
 
     fn load_trace(&mut self, trace: Trace, label: SharedString) {
-        self.summary = trace.summary();
-        self.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
-        self.t_max = trace
-            .events
-            .iter()
-            .map(|e| e.t_ns)
-            .max()
-            .unwrap_or(1)
-            .max(self.t_min + 1);
-        self.trace = Arc::new(trace);
         self.label = label;
         self.loaded = true;
         self.error = None;
@@ -480,7 +477,7 @@ impl SyslumenApp {
         self.min_duration_index = 0;
         self.zoom = 1.0;
         self.pan = 0.5;
-        self.apply_filter();
+        self.update_trace(trace);
     }
 
     fn portal_error(err: &ashpd::Error) -> Option<String> {
@@ -662,6 +659,45 @@ impl SyslumenApp {
         self.summary = summary;
     }
 
+    /// Recomputes the summary extras from every event.
+    fn recompute_insights(&mut self) {
+        self.slowest = Vec::new();
+        self.errno_counts = Vec::new();
+        self.extend_insights(0);
+    }
+
+    /// Adds new events to the slowest list and the errno counts.
+    fn extend_insights(&mut self, first_new: usize) {
+        const SLOWEST: usize = 10;
+        let mut errno: HashMap<String, usize> = self.errno_counts.iter().cloned().collect();
+        let mut slowest = std::mem::take(&mut self.slowest);
+        for index in first_new..self.trace.events.len() {
+            let event = &self.trace.events[index];
+            if let Some(duration) = event.dur_ns {
+                let keep = slowest.len() < SLOWEST
+                    || slowest.last().is_some_and(|&last| {
+                        duration > self.trace.events[last as usize].dur_ns.unwrap_or(0)
+                    });
+                if keep {
+                    slowest.push(index as u32);
+                    slowest.sort_by_key(|&i| {
+                        std::cmp::Reverse(self.trace.events[i as usize].dur_ns.unwrap_or(0))
+                    });
+                    slowest.truncate(SLOWEST);
+                }
+            }
+            if let Ret::Errno(span) = &event.ret {
+                *errno
+                    .entry(span.as_str(self.trace.text.as_str()).to_owned())
+                    .or_default() += 1;
+            }
+        }
+        let mut errno_counts: Vec<(String, usize)> = errno.into_iter().collect();
+        errno_counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        self.slowest = slowest;
+        self.errno_counts = errno_counts;
+    }
+
     fn update_trace(&mut self, trace: Trace) {
         self.summary = trace.summary();
         self.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
@@ -673,6 +709,7 @@ impl SyslumenApp {
             .unwrap_or(1)
             .max(self.t_min + 1);
         self.trace = Arc::new(trace);
+        self.recompute_insights();
         if self
             .selected
             .is_some_and(|index| index >= self.trace.events.len())
@@ -972,6 +1009,7 @@ impl SyslumenApp {
                                     this.apply_filter();
                                 }
                                 this.extend_summary(events_before);
+                                this.extend_insights(events_before);
                                 if !this.visible.is_empty() {
                                     this.scroll_handle.scroll_to_item(
                                         this.visible.len() - 1,
@@ -2395,6 +2433,20 @@ mod tests {
                 let csv = String::from_utf8(csv).unwrap();
                 assert!(csv.starts_with("time,pid,syscall,args,result,duration_ns,raw\n"));
                 assert_eq!(csv.lines().count(), app.visible.len() + 1);
+                let errno_total: usize = app.errno_counts.iter().map(|(_, count)| count).sum();
+                assert_eq!(
+                    errno_total,
+                    app.trace
+                        .events
+                        .iter()
+                        .filter(|event| matches!(event.ret, syslumen::model::Ret::Errno(_)))
+                        .count()
+                );
+                assert!(app.slowest.len() <= 10);
+                assert!(app.slowest.windows(2).all(|pair| {
+                    app.trace.events[pair[0] as usize].dur_ns
+                        >= app.trace.events[pair[1] as usize].dur_ns
+                }));
                 // The test window has a different size; do not persist it.
                 assert_eq!(
                     app.settings.window_width,

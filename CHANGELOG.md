@@ -6,6 +6,16 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The Summary tab lists the ten slowest calls and the errors grouped by errno;
+  both are clickable and update incrementally while following a trace.
+
+### Fixed
+
+- Derived views (summary extras) are computed for the initial trace opened from
+  the command line, not only after opening another file.
+
 ## [0.5.4] - 2026-12-18
 
 ### Added

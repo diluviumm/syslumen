@@ -1033,13 +1033,14 @@ impl SyslumenApp {
             .max(1) as f32;
 
         let mut rows = div()
+            .id("summary-scroll")
             .flex()
             .flex_col()
             .gap_1()
             .p_3()
             .flex_1()
             .w_full()
-            .overflow_hidden();
+            .overflow_y_scroll();
         rows = rows.child(
             div()
                 .flex()
@@ -1051,6 +1052,88 @@ impl SyslumenApp {
                     "Time is the sum of the syscall durations. Errors are calls that returned -1.",
                 )),
         );
+        rows = rows.child(div().pt_3().text_sm().child("Slowest calls"));
+        if self.slowest.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No durations recorded."),
+            );
+        }
+        for &index in &self.slowest {
+            let event = &self.trace.events[index as usize];
+            let text = self.trace.text.as_str();
+            let name = event.name.as_str(text).to_owned();
+            let duration = Self::format_dur(event.dur_ns);
+            let when = Self::format_time(event.t_ns);
+            rows = rows.child(
+                div()
+                    .id(("slowest", index))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_xs()
+                    .rounded_sm()
+                    .px_1()
+                    .hover(|style| style.bg(rgb(palette().hover)))
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.selected = Some(index as usize);
+                                this.tab = Tab::Events;
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(div().w(px(80.)).text_color(rgb(muted())).child(when))
+                    .child(div().w(px(140.)).truncate().child(name))
+                    .child(
+                        div()
+                            .w(px(80.))
+                            .text_right()
+                            .text_color(rgb(accent()))
+                            .child(duration),
+                    ),
+            );
+        }
+        rows = rows.child(div().pt_3().text_sm().child("Errors by errno"));
+        if self.errno_counts.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No failed calls."),
+            );
+        }
+        for (position, (name, count)) in self.errno_counts.iter().enumerate() {
+            let query = format!("errno:{name}");
+            rows = rows.child(
+                div()
+                    .id(("errno", position as u32))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_xs()
+                    .rounded_sm()
+                    .px_1()
+                    .hover(|style| style.bg(rgb(palette().hover)))
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.query = query.clone();
+                                this.apply_filter();
+                                this.tab = Tab::Events;
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(div().w(px(140.)).child(name.clone()))
+                    .child(div().text_color(rgb(error_text())).child(count.to_string())),
+            );
+        }
         rows = rows.child(
             div()
                 .flex()
