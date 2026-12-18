@@ -55,8 +55,8 @@ Syslumen is a native desktop explorer.
 - Per-event notes, saved per trace, with a notes-only filter.
 - Open and export dialogs through the desktop portal; CSV, JSON or Markdown
   export of the filtered events.
-- Settings (row density, text size, tooltip delay, export format, window size,
-  bookmarks, notes, saved filters, recent files) persisted in
+- Settings (theme, row density, text size, tooltip delay, export format, window
+  size, bookmarks, notes, saved filters, recent files) persisted in
   `~/.config/syslumen/config.json`.
 - Tooltip on every control and an in-app help panel for beginners.
 - Tolerant parser: unknown lines are counted, never fatal.

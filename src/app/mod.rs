@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::settings::{Density, ExportFormat, SavedFilter, Settings};
+use crate::settings::{Density, ExportFormat, SavedFilter, Settings, Theme};
 use accesskit::Role;
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
@@ -20,17 +20,46 @@ use syslumen::model::{
 mod chrome;
 mod panels;
 mod table;
+mod theme;
 mod timeline;
 
-const BG: u32 = 0x0e1116;
-const PANEL: u32 = 0x11161d;
-const BORDER: u32 = 0x1f2731;
-const MUTED: u32 = 0x8b98a9;
-const TEXT: u32 = 0xd7dde6;
-const ERROR_TEXT: u32 = 0xff9b9b;
-const ROW_ALT: u32 = 0x10151b;
-const SELECTED: u32 = 0x1b2a3a;
-const ACCENT: u32 = 0x36c692;
+use theme::palette;
+
+fn bg() -> u32 {
+    palette().bg
+}
+
+fn row_alt() -> u32 {
+    palette().row_alt
+}
+
+fn panel() -> u32 {
+    palette().panel
+}
+
+fn border() -> u32 {
+    palette().border
+}
+
+fn muted() -> u32 {
+    palette().muted
+}
+
+fn text() -> u32 {
+    palette().text
+}
+
+fn error_text() -> u32 {
+    palette().error_text
+}
+
+fn selected() -> u32 {
+    palette().selected
+}
+
+fn accent() -> u32 {
+    palette().accent
+}
 /// Above this size the app asks before opening.
 const MEMORY_WARNING_BYTES: u64 = 1_500_000_000;
 
@@ -48,11 +77,11 @@ impl Render for TooltipView {
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(rgb(0x1f2731))
+            .bg(rgb(palette().border))
             .border_1()
-            .border_color(rgb(0x33404f))
+            .border_color(rgb(palette().border_strong))
             .text_xs()
-            .text_color(rgb(0xe6edf3))
+            .text_color(rgb(palette().text_strong))
             .max_w(px(320.))
             .child(self.text.clone())
     }
@@ -218,6 +247,7 @@ impl SyslumenApp {
         let t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
         let t_max = trace.events.iter().map(|e| e.t_ns).max().unwrap_or(1);
         let settings = Settings::load();
+        theme::set_theme(settings.theme);
         let last_window = (settings.window_width, settings.window_height);
         let mut this = Self {
             trace: Arc::new(trace),
@@ -1441,17 +1471,17 @@ impl SyslumenApp {
 
     fn category_color(name: &str) -> u32 {
         match name {
-            "read" | "write" | "pread64" | "pwrite64" | "readv" | "writev" => 0x4aa8ff,
+            "read" | "write" | "pread64" | "pwrite64" | "readv" | "writev" => palette().cat_file,
             "openat" | "open" | "close" | "stat" | "fstat" | "newfstatat" | "statx" | "access"
-            | "lseek" | "getdents64" => 0x36c692,
-            "mmap" | "mprotect" | "munmap" | "brk" | "mremap" => 0xb18cff,
-            "clone" | "clone3" | "execve" | "exit" | "exit_group" | "wait4" => 0xffb454,
+            | "lseek" | "getdents64" => palette().accent,
+            "mmap" | "mprotect" | "munmap" | "brk" | "mremap" => palette().cat_mem,
+            "clone" | "clone3" | "execve" | "exit" | "exit_group" | "wait4" => palette().warning,
             "futex" | "rt_sigprocmask" | "rt_sigaction" | "nanosleep" | "clock_nanosleep" => {
-                0xff7b72
+                palette().cat_lock
             }
             "socket" | "connect" | "accept" | "accept4" | "sendto" | "recvfrom" | "bind"
-            | "listen" => 0x5ad1d1,
-            _ => 0x6b7686,
+            | "listen" => palette().cat_net,
+            _ => palette().muted_dim,
         }
     }
 
@@ -1464,7 +1494,7 @@ impl SyslumenApp {
                 div()
                     .w(px(64.))
                     .flex_shrink_0()
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(muted()))
                     .child(label.to_owned()),
             )
             .child(div().flex_1().child(value))
@@ -1477,7 +1507,7 @@ impl SyslumenApp {
         action: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) -> gpui::Stateful<Div> {
         el.tab_stop(true)
-            .focus(|style| style.border_color(rgb(ACCENT)))
+            .focus(|style| style.border_color(rgb(accent())))
             .on_key_down({
                 let entity = entity.clone();
                 move |event: &KeyDownEvent, _window, cx| {
@@ -1507,9 +1537,9 @@ impl SyslumenApp {
                 .px_3()
                 .py_1()
                 .rounded_md()
-                .bg(rgb(if tab == active { PANEL } else { BG }))
-                .text_color(rgb(if tab == active { TEXT } else { MUTED }))
-                .hover(|style| style.bg(rgb(0x161d26)))
+                .bg(rgb(if tab == active { panel() } else { bg() }))
+                .text_color(rgb(if tab == active { text() } else { muted() }))
+                .hover(|style| style.bg(rgb(palette().hover)))
                 .tooltip(Self::tooltip_builder(tip))
                 .tooltip_show_delay(Self::tooltip_delay())
                 .on_click(move |_, _, cx| {
@@ -1545,11 +1575,11 @@ impl SyslumenApp {
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(rgb(PANEL))
+            .bg(rgb(panel()))
             .border_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .text_xs()
-            .hover(|style| style.bg(rgb(0x1b2430)))
+            .hover(|style| style.bg(rgb(palette().hover)))
             .tooltip(Self::tooltip_builder(tip))
             .tooltip_show_delay(Self::tooltip_delay())
             .on_click(move |_, _, cx| {
@@ -1754,9 +1784,9 @@ impl Render for SyslumenApp {
                             .h_full()
                             .flex_shrink_0()
                             .border_l_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(rgb(border()))
                             .id("detail-pane")
-                            .bg(rgb(PANEL))
+                            .bg(rgb(panel()))
                             .overflow_y_scroll()
                             .child(detail),
                     );
@@ -1786,11 +1816,11 @@ impl Render for SyslumenApp {
             div()
                 .px_3()
                 .py_1()
-                .bg(rgb(0x2a1518))
+                .bg(rgb(palette().error_bg))
                 .border_b_1()
-                .border_color(rgb(0x4a2026))
+                .border_color(rgb(palette().error_border))
                 .text_xs()
-                .text_color(rgb(ERROR_TEXT))
+                .text_color(rgb(error_text()))
                 .child(err.to_string())
         });
 
@@ -1803,9 +1833,9 @@ impl Render for SyslumenApp {
                 .gap_2()
                 .px_3()
                 .py_1()
-                .bg(rgb(0x2a2515))
+                .bg(rgb(palette().warning_bg))
                 .border_b_1()
-                .border_color(rgb(0x4a4020))
+                .border_color(rgb(palette().warning_border))
                 .text_xs()
                 .child(format!(
                     "{} file(s), {:.1} GB - a trace this large can need several GB of RAM.",
@@ -1819,9 +1849,9 @@ impl Render for SyslumenApp {
                         .py_1()
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(ACCENT))
-                        .bg(rgb(0x14301f))
-                        .hover(|style| style.bg(rgb(0x1a4029)))
+                        .border_color(rgb(accent()))
+                        .bg(rgb(palette().accent_bg))
+                        .hover(|style| style.bg(rgb(palette().accent_hover)))
                         .on_click({
                             let entity = entity.clone();
                             let paths = paths.clone();
@@ -1841,8 +1871,8 @@ impl Render for SyslumenApp {
                         .py_1()
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(BORDER))
-                        .hover(|style| style.bg(rgb(0x1b2430)))
+                        .border_color(rgb(border()))
+                        .hover(|style| style.bg(rgb(palette().hover)))
                         .on_click({
                             let entity = entity.clone();
                             move |_, _, cx| {
@@ -1863,8 +1893,8 @@ impl Render for SyslumenApp {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(BG))
-            .text_color(rgb(TEXT))
+            .bg(rgb(bg()))
+            .text_color(rgb(text()))
             .text_size(px(match self.settings.font_size {
                 0 => 12.,
                 2 => 15.,
@@ -2149,8 +2179,8 @@ impl Drop for SyslumenApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCENT, BG, ERROR_TEXT, ExportFormat, MUTED, PANEL, QueryMatcher, SELECTED, SortColumn,
-        SyslumenApp, TEXT, Tab, contains_ci, csv_escape, json_escape, markdown_escape,
+        ExportFormat, QueryMatcher, SortColumn, SyslumenApp, Tab, accent, bg, contains_ci,
+        csv_escape, error_text, json_escape, markdown_escape, muted, panel, selected, text,
         timeline_window, write_export,
     };
 
@@ -2184,19 +2214,28 @@ mod tests {
             let (a, b) = (luminance(a), luminance(b));
             (a.max(b) + 0.05) / (a.min(b) + 0.05)
         }
-        for (foreground, background) in [
-            (TEXT, BG),
-            (MUTED, BG),
-            (MUTED, PANEL),
-            (MUTED, SELECTED),
-            (ERROR_TEXT, BG),
-            (ACCENT, BG),
+        for (name, palette) in [
+            ("dark", &super::theme::DARK),
+            ("light", &super::theme::LIGHT),
         ] {
-            let ratio = ratio(foreground, background);
-            assert!(
-                ratio >= 4.5,
-                "{foreground:06x} on {background:06x} is {ratio:.2}:1, below WCAG AA"
-            );
+            for (foreground, background, label) in [
+                (palette.text, palette.bg, "text on bg"),
+                (palette.text, palette.panel, "text on panel"),
+                (palette.muted, palette.bg, "muted on bg"),
+                (palette.muted, palette.panel, "muted on panel"),
+                (palette.muted, palette.selected, "muted on selected"),
+                (palette.error_text, palette.bg, "error on bg"),
+                (palette.error_text, palette.error_bg, "error on error bg"),
+                (palette.accent, palette.bg, "accent on bg"),
+                (palette.accent, palette.panel, "accent on panel"),
+                (palette.warning, palette.warning_bg, "warning on warning bg"),
+            ] {
+                let value = ratio(foreground, background);
+                assert!(
+                    value >= 4.5,
+                    "{name}: {label} {foreground:06x} on {background:06x} is {value:.2}:1, below WCAG AA"
+                );
+            }
         }
     }
 

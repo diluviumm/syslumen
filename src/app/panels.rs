@@ -71,12 +71,12 @@ impl SyslumenApp {
                                         .rounded_md()
                                         .border_1()
                                         .border_color(rgb(if bookmarked {
-                                            0xffb454
+                                            palette().warning
                                         } else {
-                                            BORDER
+                                            border()
                                         }))
                                         .text_xs()
-                                        .hover(|style| style.bg(rgb(0x1b2430)))
+                                        .hover(|style| style.bg(rgb(palette().hover)))
                                         .tooltip(Self::tooltip_builder(bookmark_tip))
                                         .tooltip_show_delay(Self::tooltip_delay())
                                         .on_click({
@@ -96,9 +96,9 @@ impl SyslumenApp {
                                         .py_1()
                                         .rounded_md()
                                         .border_1()
-                                        .border_color(rgb(BORDER))
+                                        .border_color(rgb(border()))
                                         .text_xs()
-                                        .hover(|style| style.bg(rgb(0x1b2430)))
+                                        .hover(|style| style.bg(rgb(palette().hover)))
                                         .tooltip(Self::tooltip_builder(copy_tip.clone()))
                                         .tooltip_show_delay(Self::tooltip_delay())
                                         .on_click({
@@ -123,9 +123,9 @@ impl SyslumenApp {
                                         .py_1()
                                         .rounded_md()
                                         .border_1()
-                                        .border_color(rgb(BORDER))
+                                        .border_color(rgb(border()))
                                         .text_xs()
-                                        .hover(|style| style.bg(rgb(0x1b2430)))
+                                        .hover(|style| style.bg(rgb(palette().hover)))
                                         .tooltip(Self::tooltip_builder(close_tip.clone()))
                                         .tooltip_show_delay(Self::tooltip_delay())
                                         .on_click({
@@ -148,20 +148,26 @@ impl SyslumenApp {
                 .child(Self::kv("Duration", Self::format_dur(event.dur_ns)))
                 .child(Self::kv("Result", Self::ret_text(event, text)))
                 .child(Self::kv("Flags", flags))
-                .child(div().text_xs().text_color(rgb(MUTED)).child("Arguments"))
+                .child(div().text_xs().text_color(rgb(muted())).child("Arguments"))
                 .child(div().text_xs().child(args))
-                .child(div().text_xs().text_color(rgb(MUTED)).child("Raw line"))
+                .child(div().text_xs().text_color(rgb(muted())).child("Raw line"))
                 .child(div().text_xs().child(event.raw.as_str(text).to_owned()))
-                .child(div().mt_2().text_xs().text_color(rgb(MUTED)).child("Note"))
+                .child(
+                    div()
+                        .mt_2()
+                        .text_xs()
+                        .text_color(rgb(muted()))
+                        .child("Note"),
+                )
                 .child(
                     div()
                         .id("note-input")
                         .px_2()
                         .py_1()
                         .rounded_md()
-                        .bg(rgb(BG))
+                        .bg(rgb(bg()))
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(rgb(border()))
                         .track_focus(&self.note_focus)
                         .role(Role::TextInput)
                         .aria_label("Note for this event")
@@ -174,9 +180,9 @@ impl SyslumenApp {
                             div()
                                 .text_xs()
                                 .text_color(rgb(if self.note_buffer.is_empty() {
-                                    MUTED
+                                    muted()
                                 } else {
-                                    TEXT
+                                    super::text()
                                 }))
                                 .child(if self.note_buffer.is_empty() {
                                     "add a note, Enter to save...".to_owned()
@@ -207,7 +213,7 @@ impl SyslumenApp {
             .child(div().text_3xl().child("Syslumen"))
             .child(
                 div()
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(muted()))
                     .child("A native explorer for strace output"),
             )
             .child(
@@ -218,8 +224,8 @@ impl SyslumenApp {
                     .rounded_lg()
                     .border_1()
                     .border_dashed()
-                    .border_color(rgb(0x33404f))
-                    .bg(rgb(PANEL))
+                    .border_color(rgb(palette().border_strong))
+                    .bg(rgb(panel()))
                     .flex()
                     .flex_col()
                     .items_center()
@@ -228,7 +234,7 @@ impl SyslumenApp {
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(muted()))
                             .text_center()
                             .child("Generate one with: strace -f -tt -T -y -o trace.log <program>"),
                     ),
@@ -236,7 +242,7 @@ impl SyslumenApp {
             .child(
                 div()
                     .text_xs()
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(muted()))
                     .child("or run: syslumen trace.log"),
             )
             .child(
@@ -251,9 +257,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(ACCENT))
-                            .bg(rgb(0x14301f))
-                            .hover(|style| style.bg(rgb(0x1a4029)))
+                            .border_color(rgb(accent()))
+                            .bg(rgb(palette().accent_bg))
+                            .hover(|style| style.bg(rgb(palette().accent_hover)))
                             .tooltip(Self::tooltip_builder(open_tip))
                             .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
@@ -273,9 +279,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(BORDER))
-                            .bg(rgb(PANEL))
-                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .border_color(rgb(border()))
+                            .bg(rgb(panel()))
+                            .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(demo_tip))
                             .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
@@ -305,9 +311,9 @@ impl SyslumenApp {
                             .px_2()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(PANEL))
+                            .bg(rgb(panel()))
                             .border_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(rgb(border()))
                             .track_focus(&self.command_focus)
                             .role(Role::TextInput)
                             .aria_label("Command to run under strace")
@@ -321,9 +327,9 @@ impl SyslumenApp {
                                     .flex_1()
                                     .text_xs()
                                     .text_color(rgb(if self.command.is_empty() {
-                                        MUTED
+                                        muted()
                                     } else {
-                                        TEXT
+                                        text()
                                     }))
                                     .child(if self.command.is_empty() {
                                         "run a command under strace...".to_owned()
@@ -339,10 +345,10 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(ACCENT))
-                            .bg(rgb(0x14301f))
+                            .border_color(rgb(accent()))
+                            .bg(rgb(palette().accent_bg))
                             .text_xs()
-                            .hover(|style| style.bg(rgb(0x1a4029)))
+                            .hover(|style| style.bg(rgb(palette().accent_hover)))
                             .on_click({
                                 let entity = entity.clone();
                                 move |_, _, cx| {
@@ -360,7 +366,7 @@ impl SyslumenApp {
                 div()
                     .mt_2()
                     .text_xs()
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(muted()))
                     .child(format!("running: {command}"))
             }))
             .children((!self.settings.recent_files.is_empty()).then(|| {
@@ -370,7 +376,7 @@ impl SyslumenApp {
                     .flex_col()
                     .items_center()
                     .gap_1()
-                    .child(div().text_xs().text_color(rgb(MUTED)).child("recent"))
+                    .child(div().text_xs().text_color(rgb(muted())).child("recent"))
                     .children(
                         self.settings
                             .recent_files
@@ -388,10 +394,10 @@ impl SyslumenApp {
                                     .py_1()
                                     .rounded_md()
                                     .border_1()
-                                    .border_color(rgb(BORDER))
-                                    .bg(rgb(PANEL))
+                                    .border_color(rgb(border()))
+                                    .bg(rgb(panel()))
                                     .text_xs()
-                                    .hover(|style| style.bg(rgb(0x1b2430)))
+                                    .hover(|style| style.bg(rgb(palette().hover)))
                                     .on_click({
                                         let entity = entity.clone();
                                         let path = path.clone();
@@ -415,7 +421,7 @@ impl SyslumenApp {
                 .flex_col()
                 .gap_1()
                 .child(div().text_sm().child(title))
-                .child(div().text_xs().text_color(rgb(MUTED)).child(body))
+                .child(div().text_xs().text_color(rgb(muted())).child(body))
         };
 
         div()
@@ -433,9 +439,9 @@ impl SyslumenApp {
                     .max_h(px(780.))
                     .overflow_hidden()
                     .rounded_lg()
-                    .bg(rgb(0x11161d))
+                    .bg(rgb(palette().panel))
                     .border_1()
-                    .border_color(rgb(0x2a3440))
+                    .border_color(rgb(palette().border_strong))
                     .shadow_lg()
                     .flex()
                     .flex_col()
@@ -447,7 +453,7 @@ impl SyslumenApp {
                             .px_4()
                             .py_3()
                             .border_b_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(rgb(border()))
                             .child(div().text_base().child("Help"))
                             .child(
                                 div()
@@ -456,9 +462,9 @@ impl SyslumenApp {
                                     .py_1()
                                     .rounded_md()
                                     .border_1()
-                                    .border_color(rgb(BORDER))
+                                    .border_color(rgb(border()))
                                     .text_xs()
-                                    .hover(|style| style.bg(rgb(0x1b2430)))
+                                    .hover(|style| style.bg(rgb(palette().hover)))
                                     .on_click({
                                         let entity = entity.clone();
                                         move |_, _, cx| {
@@ -539,10 +545,14 @@ impl SyslumenApp {
                 .py_1()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(if active { ACCENT } else { BORDER }))
-                .bg(rgb(if active { 0x14301f } else { PANEL }))
-                .text_color(rgb(if active { 0x8ff0c3 } else { TEXT }))
-                .hover(|style| style.bg(rgb(0x1b2430)))
+                .border_color(rgb(if active { accent() } else { border() }))
+                .bg(rgb(if active { palette().accent_bg } else { panel() }))
+                .text_color(rgb(if active {
+                    palette().accent_soft
+                } else {
+                    text()
+                }))
+                .hover(|style| style.bg(rgb(palette().hover)))
                 .on_click(move |_, _, cx| {
                     entity.update(cx, |this, cx| {
                         apply(this);
@@ -554,6 +564,7 @@ impl SyslumenApp {
         };
 
         let density = self.settings.density;
+        let theme_choice = self.settings.theme;
         let font_size = self.settings.font_size;
         let export_format = self.settings.export_format;
         let delay = self.settings.tooltip_delay_ms;
@@ -575,9 +586,9 @@ impl SyslumenApp {
                 div()
                     .w(px(560.))
                     .rounded_lg()
-                    .bg(rgb(0x11161d))
+                    .bg(rgb(palette().panel))
                     .border_1()
-                    .border_color(rgb(0x2a3440))
+                    .border_color(rgb(palette().border_strong))
                     .shadow_lg()
                     .flex()
                     .flex_col()
@@ -589,7 +600,7 @@ impl SyslumenApp {
                             .px_4()
                             .py_3()
                             .border_b_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(rgb(border()))
                             .child(div().text_base().child("Settings"))
                             .child(
                                 div()
@@ -598,9 +609,9 @@ impl SyslumenApp {
                                     .py_1()
                                     .rounded_md()
                                     .border_1()
-                                    .border_color(rgb(BORDER))
+                                    .border_color(rgb(border()))
                                     .text_xs()
-                                    .hover(|style| style.bg(rgb(0x1b2430)))
+                                    .hover(|style| style.bg(rgb(palette().hover)))
                                     .on_click({
                                         let entity = entity.clone();
                                         move |_, _, cx| {
@@ -694,6 +705,32 @@ impl SyslumenApp {
                                     )),
                             ))
                             .child(section(
+                                "Theme",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "theme-dark",
+                                        Theme::Dark.label(),
+                                        theme_choice == Theme::Dark,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.theme = Theme::Dark;
+                                            theme::set_theme(Theme::Dark);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "theme-light",
+                                        Theme::Light.label(),
+                                        theme_choice == Theme::Light,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.theme = Theme::Light;
+                                            theme::set_theme(Theme::Light);
+                                        },
+                                    )),
+                            ))
+                            .child(section(
                                 "Tooltip delay",
                                 div()
                                     .flex()
@@ -752,7 +789,7 @@ impl SyslumenApp {
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(rgb(MUTED))
+                                    .text_color(rgb(muted()))
                                     .child(format!("Saved to {path}")),
                             ),
                     ),
@@ -775,10 +812,10 @@ impl SyslumenApp {
                 .py_1()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(BORDER))
-                .bg(rgb(PANEL))
+                .border_color(rgb(border()))
+                .bg(rgb(panel()))
                 .text_xs()
-                .hover(|style| style.bg(rgb(0x1b2430)))
+                .hover(|style| style.bg(rgb(palette().hover)))
                 .tooltip(Self::tooltip_builder(tip_compare.clone()))
                 .tooltip_show_delay(Self::tooltip_delay())
                 .on_click(move |_, _, cx| {
@@ -797,11 +834,11 @@ impl SyslumenApp {
                 .justify_center()
                 .gap_3()
                 .size_full()
-                .text_color(rgb(MUTED))
+                .text_color(rgb(muted()))
                 .child(
                     div()
                         .text_lg()
-                        .text_color(rgb(TEXT))
+                        .text_color(rgb(text()))
                         .child("Compare two traces"),
                 )
                 .child(
@@ -821,7 +858,7 @@ impl SyslumenApp {
             .px_3()
             .py_2()
             .border_b_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .child(div().text_sm().child(format!("Diff against {label}")))
             .child(compare_button())
             .child(
@@ -831,9 +868,9 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(rgb(border()))
                     .text_xs()
-                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .hover(|style| style.bg(rgb(palette().hover)))
                     .on_click({
                         let entity = entity.clone();
                         move |_, _, cx| {
@@ -853,7 +890,7 @@ impl SyslumenApp {
                 .px_3()
                 .py_2()
                 .text_xs()
-                .text_color(rgb(ACCENT))
+                .text_color(rgb(accent()))
                 .child("No sequence difference in the first 100k events."),
             Some((index, a, b)) => div()
                 .flex()
@@ -863,8 +900,8 @@ impl SyslumenApp {
                 .py_2()
                 .text_xs()
                 .child(format!("First sequence difference at event #{}", index + 1))
-                .child(div().text_color(rgb(MUTED)).child(format!("this:  {a}")))
-                .child(div().text_color(rgb(MUTED)).child(format!("other: {b}"))),
+                .child(div().text_color(rgb(muted())).child(format!("this:  {a}")))
+                .child(div().text_color(rgb(muted())).child(format!("other: {b}"))),
         };
 
         let table_header = div()
@@ -874,9 +911,9 @@ impl SyslumenApp {
             .px_3()
             .py_1()
             .text_xs()
-            .text_color(rgb(MUTED))
+            .text_color(rgb(muted()))
             .border_b_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .child(div().w(px(180.)).child("syscall"))
             .child(div().w(px(72.)).text_right().child("this"))
             .child(div().w(px(72.)).text_right().child("other"))
@@ -901,7 +938,7 @@ impl SyslumenApp {
                     .py_1()
                     .text_xs()
                     .border_b_1()
-                    .border_color(rgb(0x1a222b))
+                    .border_color(rgb(palette().surface))
                     .child(div().w(px(180.)).truncate().child(row.name.clone()))
                     .child(
                         div()
@@ -920,11 +957,11 @@ impl SyslumenApp {
                             .w(px(72.))
                             .text_right()
                             .text_color(rgb(if delta > 0 {
-                                ACCENT
+                                accent()
                             } else if delta < 0 {
-                                MUTED
+                                muted()
                             } else {
-                                TEXT
+                                text()
                             }))
                             .child(format!("{delta:+}")),
                     )
@@ -944,7 +981,11 @@ impl SyslumenApp {
                         div()
                             .flex_1()
                             .text_right()
-                            .text_color(rgb(if error_delta > 0 { ERROR_TEXT } else { MUTED }))
+                            .text_color(rgb(if error_delta > 0 {
+                                error_text()
+                            } else {
+                                muted()
+                            }))
                             .child(format!("{error_delta:+}")),
                     )
             }));
@@ -990,7 +1031,7 @@ impl SyslumenApp {
                 .gap_1()
                 .pb_2()
                 .child(div().text_sm().child("Syscalls ranked by number of calls"))
-                .child(div().text_xs().text_color(rgb(MUTED)).child(
+                .child(div().text_xs().text_color(rgb(muted())).child(
                     "Time is the sum of the syscall durations. Errors are calls that returned -1.",
                 )),
         );
@@ -999,7 +1040,7 @@ impl SyslumenApp {
                 .flex()
                 .gap_2()
                 .text_xs()
-                .text_color(rgb(MUTED))
+                .text_color(rgb(muted()))
                 .pb_1()
                 .child(div().w(px(140.)).child("syscall"))
                 .child(div().w(px(180.)).child("share"))
@@ -1019,7 +1060,7 @@ impl SyslumenApp {
                     .text_xs()
                     .rounded_sm()
                     .px_1()
-                    .hover(|style| style.bg(rgb(0x161d26)))
+                    .hover(|style| style.bg(rgb(palette().hover)))
                     .tooltip(Self::tooltip_builder(tip.clone()))
                     .tooltip_show_delay(Self::tooltip_delay())
                     .on_click({
@@ -1038,13 +1079,13 @@ impl SyslumenApp {
                         div()
                             .w(px(180.))
                             .h(px(8.))
-                            .bg(rgb(0x1a2129))
+                            .bg(rgb(palette().surface))
                             .rounded_sm()
                             .child(
                                 div()
                                     .h_full()
                                     .w(px(180. * frac))
-                                    .bg(rgb(ACCENT))
+                                    .bg(rgb(accent()))
                                     .rounded_sm(),
                             ),
                     )
@@ -1060,9 +1101,9 @@ impl SyslumenApp {
                             .w(px(50.))
                             .text_right()
                             .text_color(if agg.errors > 0 {
-                                rgb(ERROR_TEXT)
+                                rgb(error_text())
                             } else {
-                                rgb(MUTED)
+                                rgb(muted())
                             })
                             .child(agg.errors.to_string()),
                     ),

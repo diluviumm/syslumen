@@ -26,6 +26,23 @@ impl Density {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+}
+
+impl Theme {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -41,6 +58,7 @@ pub struct Settings {
     pub export_format: ExportFormat,
     pub window_width: f32,
     pub window_height: f32,
+    pub theme: Theme,
 }
 
 impl Default for Settings {
@@ -58,6 +76,7 @@ impl Default for Settings {
             export_format: ExportFormat::Csv,
             window_width: 1400.0,
             window_height: 900.0,
+            theme: Theme::Dark,
         }
     }
 }
@@ -157,7 +176,7 @@ impl Settings {
 mod tests {
     use std::collections::HashMap;
 
-    use super::{Density, ExportFormat, SavedFilter, Settings};
+    use super::{Density, ExportFormat, SavedFilter, Settings, Theme};
 
     #[test]
     fn round_trips_through_json() {
@@ -176,6 +195,7 @@ mod tests {
             export_format: ExportFormat::Json,
             window_width: 1200.0,
             window_height: 800.0,
+            theme: Theme::Light,
             saved_filters: vec![SavedFilter {
                 label: "openat + errors".to_owned(),
                 query: "openat".to_owned(),
@@ -196,6 +216,7 @@ mod tests {
         assert_eq!(back.export_format, ExportFormat::Json);
         assert_eq!(back.window_width, 1200.0);
         assert_eq!(back.window_height, 800.0);
+        assert_eq!(back.theme, Theme::Light);
         assert_eq!(back.saved_filters.len(), 1);
         assert_eq!(back.saved_filters[0].query, "openat");
         assert!(back.saved_filters[0].errors_only);

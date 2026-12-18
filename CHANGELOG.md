@@ -6,6 +6,10 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Light theme, switchable in Settings; every color now comes from one palette.
+
 ## [0.4.1] - 2026-12-18
 
 ### Added

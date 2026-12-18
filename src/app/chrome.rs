@@ -25,14 +25,14 @@ impl SyslumenApp {
             .px_3()
             .py_2()
             .border_b_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
                     .child(div().text_base().child("Syslumen"))
-                    .child(div().text_color(rgb(MUTED)).child(if self.loading {
+                    .child(div().text_color(rgb(muted())).child(if self.loading {
                         "opening...".to_owned()
                     } else {
                         label.to_string()
@@ -40,7 +40,7 @@ impl SyslumenApp {
                     .children(self.status.as_ref().map(|(message, _)| {
                         div()
                             .text_xs()
-                            .text_color(rgb(ACCENT))
+                            .text_color(rgb(accent()))
                             .child(message.clone())
                     })),
             )
@@ -50,7 +50,7 @@ impl SyslumenApp {
                     .items_center()
                     .gap_3()
                     .children(self.loaded.then(|| {
-                        div().text_xs().text_color(rgb(MUTED)).child(format!(
+                        div().text_xs().text_color(rgb(muted())).child(format!(
                             "{} events  |  {} syscalls  |  {} errors  |  {} unparsed",
                             trace.events.len(),
                             summary.syscalls,
@@ -65,9 +65,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(rgb(border()))
                             .text_xs()
-                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(tip_open.clone()))
                             .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
@@ -91,9 +91,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(rgb(border()))
                             .text_xs()
-                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(tip_settings))
                             .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
@@ -122,9 +122,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(BORDER))
+                            .border_color(rgb(border()))
                             .text_xs()
-                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(tip_help))
                             .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
@@ -179,7 +179,7 @@ impl SyslumenApp {
             .px_3()
             .py_1()
             .border_b_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .child(Self::tab_button(
                 entity.clone(),
                 "tab-events",
@@ -222,14 +222,14 @@ impl SyslumenApp {
                 .items_center()
                 .gap_1()
                 .text_xs()
-                .text_color(rgb(MUTED))
+                .text_color(rgb(muted()))
                 .child(
                     div()
                         .px_1()
                         .rounded_sm()
-                        .bg(rgb(PANEL))
+                        .bg(rgb(panel()))
                         .border_1()
-                        .border_color(rgb(BORDER))
+                        .border_color(rgb(border()))
                         .child(key),
                 )
                 .child(text)
@@ -241,7 +241,7 @@ impl SyslumenApp {
             .px_3()
             .py_1()
             .border_t_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .child(guide("drop", "open a trace"))
             .child(guide("click", "select event"))
             .child(guide("type", "filter"))
@@ -305,7 +305,7 @@ impl SyslumenApp {
             .px_3()
             .py_1()
             .border_b_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .child(
                 div()
                     .id("search")
@@ -317,9 +317,9 @@ impl SyslumenApp {
                     .px_2()
                     .py_1()
                     .rounded_md()
-                    .bg(rgb(PANEL))
+                    .bg(rgb(panel()))
                     .border_1()
-                    .border_color(rgb(if focused { ACCENT } else { BORDER }))
+                    .border_color(rgb(if focused { accent() } else { border() }))
                     .track_focus(&focus)
                     .role(Role::TextInput)
                     .aria_label("Filter events")
@@ -331,7 +331,7 @@ impl SyslumenApp {
                     .child(
                         div()
                             .flex_1()
-                            .text_color(rgb(if query.is_empty() { MUTED } else { TEXT }))
+                            .text_color(rgb(if query.is_empty() { muted() } else { text() }))
                             .child(if query.is_empty() {
                                 "filter: syscall, path, pid...".to_owned()
                             } else {
@@ -343,8 +343,8 @@ impl SyslumenApp {
                             .id("clear-filter")
                             .px_1()
                             .rounded_sm()
-                            .text_color(rgb(MUTED))
-                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .text_color(rgb(muted()))
+                            .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(tip_clear))
                             .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
@@ -360,7 +360,7 @@ impl SyslumenApp {
                             .child("x")
                     }))
                     .tab_stop(true)
-                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                             this.query.clear();
@@ -378,8 +378,12 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(if errors_only { ACCENT } else { BORDER }))
-                    .bg(rgb(if errors_only { 0x14301f } else { PANEL }))
+                    .border_color(rgb(if errors_only { accent() } else { border() }))
+                    .bg(rgb(if errors_only {
+                        palette().accent_bg
+                    } else {
+                        panel()
+                    }))
                     .on_click({
                         let entity = entity.clone();
                         move |_, _, cx| {
@@ -392,7 +396,7 @@ impl SyslumenApp {
                     })
                     .child("errors only")
                     .tab_stop(true)
-                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                             this.errors_only = !this.errors_only;
@@ -410,8 +414,12 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(if min_duration > 0 { ACCENT } else { BORDER }))
-                    .bg(rgb(if min_duration > 0 { 0x14301f } else { PANEL }))
+                    .border_color(rgb(if min_duration > 0 { accent() } else { border() }))
+                    .bg(rgb(if min_duration > 0 {
+                        palette().accent_bg
+                    } else {
+                        panel()
+                    }))
                     .on_click({
                         let entity = entity.clone();
                         move |_, _, cx| {
@@ -429,7 +437,7 @@ impl SyslumenApp {
                         format!(">= {}", Self::format_dur(Some(min_duration)))
                     })
                     .tab_stop(true)
-                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                             this.min_duration_index =
@@ -446,9 +454,9 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(BORDER))
-                    .bg(rgb(PANEL))
-                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .border_color(rgb(border()))
+                    .bg(rgb(panel()))
+                    .hover(|style| style.bg(rgb(palette().hover)))
                     .tooltip(Self::tooltip_builder(tip_save_filter))
                     .tooltip_show_delay(Self::tooltip_delay())
                     .on_click({
@@ -468,8 +476,12 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(if bookmarked_only { ACCENT } else { BORDER }))
-                    .bg(rgb(if bookmarked_only { 0x14301f } else { PANEL }))
+                    .border_color(rgb(if bookmarked_only { accent() } else { border() }))
+                    .bg(rgb(if bookmarked_only {
+                        palette().accent_bg
+                    } else {
+                        panel()
+                    }))
                     .tooltip(Self::tooltip_builder(tip_bookmarks))
                     .tooltip_show_delay(Self::tooltip_delay())
                     .on_click({
@@ -484,7 +496,7 @@ impl SyslumenApp {
                     })
                     .child(format!("bookmarks ({bookmark_count})"))
                     .tab_stop(true)
-                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                             this.bookmarked_only = !this.bookmarked_only;
@@ -500,8 +512,8 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(ACCENT))
-                    .bg(rgb(0x14301f))
+                    .border_color(rgb(accent()))
+                    .bg(rgb(palette().accent_bg))
                     .on_click({
                         let entity = entity.clone();
                         move |_, _, cx| {
@@ -525,8 +537,12 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(if notes_only { ACCENT } else { BORDER }))
-                    .bg(rgb(if notes_only { 0x14301f } else { PANEL }))
+                    .border_color(rgb(if notes_only { accent() } else { border() }))
+                    .bg(rgb(if notes_only {
+                        palette().accent_bg
+                    } else {
+                        panel()
+                    }))
                     .tooltip(Self::tooltip_builder(tip_notes))
                     .tooltip_show_delay(Self::tooltip_delay())
                     .on_click({
@@ -541,7 +557,7 @@ impl SyslumenApp {
                     })
                     .child(format!("notes ({note_count})"))
                     .tab_stop(true)
-                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                             this.notes_only = !this.notes_only;
@@ -557,8 +573,8 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(if follow { ACCENT } else { BORDER }))
-                    .bg(rgb(if follow { 0x14301f } else { PANEL }))
+                    .border_color(rgb(if follow { accent() } else { border() }))
+                    .bg(rgb(if follow { palette().accent_bg } else { panel() }))
                     .tooltip(Self::tooltip_builder(tip_follow))
                     .tooltip_show_delay(Self::tooltip_delay())
                     .on_click({
@@ -571,7 +587,7 @@ impl SyslumenApp {
                     })
                     .child(if follow { "following" } else { "follow" })
                     .tab_stop(true)
-                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                             this.toggle_follow(cx);
@@ -585,9 +601,9 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(BORDER))
-                    .bg(rgb(PANEL))
-                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .border_color(rgb(border()))
+                    .bg(rgb(panel()))
+                    .hover(|style| style.bg(rgb(palette().hover)))
                     .tooltip(Self::tooltip_builder(tip_export))
                     .tooltip_show_delay(Self::tooltip_delay())
                     .on_click({
@@ -600,7 +616,7 @@ impl SyslumenApp {
                     })
                     .child(export_label)
                     .tab_stop(true)
-                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                             this.export_visible(cx);
@@ -609,7 +625,7 @@ impl SyslumenApp {
             )
             .child(
                 div()
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(muted()))
                     .child(format!("{visible_count} / {} events", trace.events.len())),
             );
 
@@ -621,9 +637,9 @@ impl SyslumenApp {
                 .px_3()
                 .py_1()
                 .border_b_1()
-                .border_color(rgb(BORDER))
+                .border_color(rgb(border()))
                 .text_xs()
-                .child(div().text_color(rgb(MUTED)).child("saved:"))
+                .child(div().text_color(rgb(muted())).child("saved:"))
                 .children(saved_filters.iter().enumerate().map(|(index, saved)| {
                     div()
                         .flex()
@@ -633,14 +649,14 @@ impl SyslumenApp {
                         .py_1()
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(BORDER))
-                        .bg(rgb(PANEL))
+                        .border_color(rgb(border()))
+                        .bg(rgb(panel()))
                         .child(
                             div()
                                 .id(("saved-filter", index))
                                 .px_1()
                                 .rounded_sm()
-                                .hover(|style| style.bg(rgb(0x1b2430)))
+                                .hover(|style| style.bg(rgb(palette().hover)))
                                 .tooltip(Self::tooltip_builder(tip_saved_filter.clone()))
                                 .tooltip_show_delay(Self::tooltip_delay())
                                 .on_click({
@@ -658,8 +674,12 @@ impl SyslumenApp {
                                 .id(("delete-filter", index))
                                 .px_1()
                                 .rounded_sm()
-                                .text_color(rgb(MUTED))
-                                .hover(|style| style.bg(rgb(0x2a1518)).text_color(rgb(ERROR_TEXT)))
+                                .text_color(rgb(muted()))
+                                .hover(|style| {
+                                    style
+                                        .bg(rgb(palette().error_bg))
+                                        .text_color(rgb(error_text()))
+                                })
                                 .tooltip(Self::tooltip_builder(tip_delete_filter.clone()))
                                 .tooltip_show_delay(Self::tooltip_delay())
                                 .on_click({

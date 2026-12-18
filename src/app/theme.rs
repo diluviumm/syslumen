@@ -1,0 +1,119 @@
+//! Color palettes and the active theme.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use crate::settings::Theme;
+
+pub(super) struct Palette {
+    // main surfaces
+    pub bg: u32,
+    pub row_alt: u32,
+    pub panel: u32,
+    pub surface: u32,
+    pub canvas: u32,
+    pub border: u32,
+    pub border_strong: u32,
+    // text
+    pub text: u32,
+    pub text_strong: u32,
+    pub muted: u32,
+    pub muted_dim: u32,
+    // accent
+    pub accent: u32,
+    pub accent_soft: u32,
+    pub accent_bg: u32,
+    pub accent_hover: u32,
+    // states
+    pub hover: u32,
+    pub selected: u32,
+    pub error_text: u32,
+    pub error_bg: u32,
+    pub error_border: u32,
+    pub warning: u32,
+    pub warning_bg: u32,
+    pub warning_border: u32,
+    // syscall categories
+    pub cat_file: u32,
+    pub cat_net: u32,
+    pub cat_mem: u32,
+    pub cat_lock: u32,
+}
+
+pub(super) static DARK: Palette = Palette {
+    bg: 0x0e1116,
+    row_alt: 0x10151b,
+    panel: 0x11161d,
+    surface: 0x151c24,
+    canvas: 0x0b0f14,
+    border: 0x1f2731,
+    border_strong: 0x2a3440,
+    text: 0xd7dde6,
+    text_strong: 0xe6edf3,
+    muted: 0x8b98a9,
+    muted_dim: 0x6b7686,
+    accent: 0x36c692,
+    accent_soft: 0x8ff0c3,
+    accent_bg: 0x14301f,
+    accent_hover: 0x1a4029,
+    hover: 0x1b2430,
+    selected: 0x1b2a3a,
+    error_text: 0xff9b9b,
+    error_bg: 0x2a1518,
+    error_border: 0x4a2026,
+    warning: 0xffb454,
+    warning_bg: 0x2a2515,
+    warning_border: 0x4a4020,
+    cat_file: 0x4aa8ff,
+    cat_net: 0x5ad1d1,
+    cat_mem: 0xb18cff,
+    cat_lock: 0xff7b72,
+};
+
+pub(super) static LIGHT: Palette = Palette {
+    bg: 0xf6f7f9,
+    row_alt: 0xeff2f5,
+    panel: 0xffffff,
+    surface: 0xf0f3f6,
+    canvas: 0xfbfcfd,
+    border: 0xd3d8de,
+    border_strong: 0xb9c2cc,
+    text: 0x1b2229,
+    text_strong: 0x11161d,
+    muted: 0x5c6672,
+    muted_dim: 0x6e7885,
+    accent: 0x0f6b48,
+    accent_soft: 0x0b5c3c,
+    accent_bg: 0xd9f2e6,
+    accent_hover: 0xc4ead9,
+    hover: 0xe9edf2,
+    selected: 0xdbe7f6,
+    error_text: 0xa52318,
+    error_bg: 0xfbe3e1,
+    error_border: 0xe7b3ad,
+    warning: 0x8a5a00,
+    warning_bg: 0xfdf1d7,
+    warning_border: 0xe8cf9a,
+    cat_file: 0x1660a8,
+    cat_net: 0x0b6f6f,
+    cat_mem: 0x6b3fc4,
+    cat_lock: 0xb42318,
+};
+
+static ACTIVE: AtomicU8 = AtomicU8::new(0);
+
+pub(super) fn palette() -> &'static Palette {
+    match ACTIVE.load(Ordering::Relaxed) {
+        1 => &LIGHT,
+        _ => &DARK,
+    }
+}
+
+pub(super) fn set_theme(theme: Theme) {
+    ACTIVE.store(
+        match theme {
+            Theme::Dark => 0,
+            Theme::Light => 1,
+        },
+        Ordering::Relaxed,
+    );
+}

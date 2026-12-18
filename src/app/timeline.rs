@@ -27,7 +27,7 @@ impl SyslumenApp {
             .px_3()
             .py_1()
             .border_b_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .child(Self::control_button(
                 entity.clone(),
                 "zoom-out",
@@ -85,13 +85,19 @@ impl SyslumenApp {
                 },
                 range_tip,
             ))
-            .child(div().ml_2().text_xs().text_color(rgb(MUTED)).child(format!(
-                "{} - {}  ({})  |  {} lanes",
-                Self::format_time(start as u64),
-                Self::format_time(end as u64),
-                Self::format_dur(Some(window_span as u64)),
-                lanes.len()
-            )));
+            .child(
+                div()
+                    .ml_2()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child(format!(
+                        "{} - {}  ({})  |  {} lanes",
+                        Self::format_time(start as u64),
+                        Self::format_time(end as u64),
+                        Self::format_dur(Some(window_span as u64)),
+                        lanes.len()
+                    )),
+            );
 
         let labels = div()
             .w(px(64.))
@@ -106,7 +112,7 @@ impl SyslumenApp {
                     .items_center()
                     .px_1()
                     .text_xs()
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(muted()))
                     .child(lane.pid.to_string())
             }));
 
@@ -124,7 +130,7 @@ impl SyslumenApp {
                                 start,
                                 end,
                             ));
-                            window.paint_quad(fill(bounds, rgb(0x0b0f14)));
+                            window.paint_quad(fill(bounds, rgb(palette().canvas)));
                             if bounds.size.height <= px(0.) || lanes.is_empty() {
                                 return;
                             }
@@ -140,7 +146,7 @@ impl SyslumenApp {
                                         point(x, bounds.origin.y),
                                         size(px(1.), bounds.size.height),
                                     ),
-                                    rgb(0x1e2733),
+                                    rgb(palette().surface),
                                 ));
                             }
 
@@ -152,9 +158,9 @@ impl SyslumenApp {
                                         size(bounds.size.width, lane_height),
                                     ),
                                     rgb(if lane_index.is_multiple_of(2) {
-                                        0x0f151b
+                                        palette().surface
                                     } else {
-                                        0x11181f
+                                        palette().row_alt
                                     }),
                                 ));
                                 let first = lane.events.partition_point(|&e| {
@@ -238,7 +244,7 @@ impl SyslumenApp {
                                         point(x, bounds.origin.y),
                                         size(px(1.), bounds.size.height),
                                     ),
-                                    rgb(0xffb454),
+                                    rgb(palette().warning),
                                 ));
                             }
                         },
@@ -252,7 +258,7 @@ impl SyslumenApp {
             .px_3()
             .py_1()
             .text_xs()
-            .text_color(rgb(MUTED))
+            .text_color(rgb(muted()))
             .child(div().w(px(64.)).flex_shrink_0())
             .child(
                 div()
@@ -271,16 +277,16 @@ impl SyslumenApp {
             .px_3()
             .py_1()
             .border_t_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .text_xs()
-            .text_color(rgb(MUTED))
-            .child(Self::legend_item(0x36c692, "file"))
-            .child(Self::legend_item(0x4aa8ff, "I/O"))
-            .child(Self::legend_item(0xb18cff, "memory"))
-            .child(Self::legend_item(0xffb454, "process"))
-            .child(Self::legend_item(0xff7b72, "sync"))
-            .child(Self::legend_item(0x5ad1d1, "network"))
-            .child(Self::legend_item(0x6b7686, "other"));
+            .text_color(rgb(muted()))
+            .child(Self::legend_item(palette().accent, "file"))
+            .child(Self::legend_item(palette().cat_file, "I/O"))
+            .child(Self::legend_item(palette().cat_mem, "memory"))
+            .child(Self::legend_item(palette().warning, "process"))
+            .child(Self::legend_item(palette().cat_lock, "sync"))
+            .child(Self::legend_item(palette().cat_net, "network"))
+            .child(Self::legend_item(palette().muted_dim, "other"));
 
         div()
             .flex()

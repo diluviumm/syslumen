@@ -28,7 +28,7 @@ impl SyslumenApp {
             .flex_shrink_0()
             .px_1()
             .rounded_sm()
-            .hover(|style| style.bg(rgb(0x1a2430)))
+            .hover(|style| style.bg(rgb(palette().surface)))
             .tooltip(Self::tooltip_builder(tip))
             .tooltip_show_delay(Self::tooltip_delay())
             .on_click({
@@ -61,7 +61,7 @@ impl SyslumenApp {
         trace: Arc<Trace>,
         visible: Arc<Vec<u32>>,
         entity: Entity<Self>,
-        selected: Option<usize>,
+        selected_index: Option<usize>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
@@ -92,9 +92,9 @@ impl SyslumenApp {
             .px_2()
             .py_1()
             .text_xs()
-            .text_color(rgb(MUTED))
+            .text_color(rgb(muted()))
             .border_b_1()
-            .border_color(rgb(BORDER))
+            .border_color(rgb(border()))
             .child(Self::sort_header(
                 entity.clone(),
                 time_tip,
@@ -161,7 +161,7 @@ impl SyslumenApp {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_color(rgb(MUTED))
+                .text_color(rgb(muted()))
                 .child("no events match the current filter")
                 .into_any_element()
         } else {
@@ -175,15 +175,15 @@ impl SyslumenApp {
                         let is_error = event.flags.contains(EventFlags::ERROR);
                         let is_bookmarked = bookmarks.contains(&event_index);
                         let is_noted = notes.contains_key(&event_index);
-                        let is_selected = selected == Some(event_index);
+                        let is_selected = selected_index == Some(event_index);
                         let background = if is_selected {
-                            SELECTED
+                            selected()
                         } else if is_error {
-                            0x2a1518
+                            palette().error_bg
                         } else if event_index.is_multiple_of(2) {
-                            BG
+                            bg()
                         } else {
-                            ROW_ALT
+                            row_alt()
                         };
 
                         let mut row = div()
@@ -194,10 +194,10 @@ impl SyslumenApp {
                             .gap_2()
                             .text_xs()
                             .border_b_1()
-                            .border_color(rgb(0x151c24))
+                            .border_color(rgb(palette().surface))
                             .bg(rgb(background))
                             .id(("row", event_index))
-                            .hover(|style| style.bg(rgb(0x18222e)))
+                            .hover(|style| style.bg(rgb(palette().surface)))
                             .tooltip(Self::tooltip_builder(row_tip.clone()))
                             .tooltip_show_delay(Self::tooltip_delay())
                             .on_click({
@@ -256,11 +256,11 @@ impl SyslumenApp {
                             );
 
                         if is_error {
-                            row = row.text_color(rgb(ERROR_TEXT));
+                            row = row.text_color(rgb(error_text()));
                         }
                         row = row
                             .role(Role::Row)
-                            .aria_selected(selected == Some(event_index))
+                            .aria_selected(selected_index == Some(event_index))
                             .aria_label(format!(
                                 "{} {} {}",
                                 Self::format_time(event.t_ns),
@@ -292,7 +292,7 @@ impl SyslumenApp {
                     .items_center()
                     .justify_center()
                     .size_full()
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(muted()))
                     .child(if self.loaded {
                         "No events match the current filter."
                     } else {
