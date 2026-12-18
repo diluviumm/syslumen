@@ -8,6 +8,7 @@ src/
 ├── main.rs            CLI entry: --summary, --tab, --sort, --follow, stdin
 ├── app/
 │   ├── mod.rs         state, filters, follow, settings, main render
+│   ├── chrome.rs      header, tabs, footer and the filter bar
 │   ├── table.rs       virtualized event table
 │   ├── timeline.rs    per-thread timeline canvas
 │   └── panels.rs      detail, welcome, help, settings, diff, summary
