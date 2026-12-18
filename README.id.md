@@ -1,0 +1,213 @@
+# Syslumen
+
+[![CI](https://github.com/diluviumm/syslumen/actions/workflows/ci.yml/badge.svg)](https://github.com/diluviumm/syslumen/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/syslumen)](https://crates.io/crates/syslumen)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+Penjelajah jejak syscall native untuk Linux, dibangun dengan Rust dan GPUI.
+Buka log `strace` dan baca sebagai tabel yang bisa difilter, timeline per
+thread, dan ringkasan — bukan dinding teks.
+
+> Versi Inggris (sumber utama): [README.md](README.md). Antarmuka aplikasi
+> berbahasa Inggris.
+
+```
+┌ Syslumen ─ trace.log ─────────────────────────────────────────────────────┐
+│ 1.2M events | 1.1M syscalls | 48k errors | 0 unparsed | 3.4k paired       │
+├───────────────────────────────────────────────────────────────────────────┤
+│ [filter: openat          ] [errors only] [>= 100 us]   312 / 1.2M events  │
+├───────────────────────────────────────────────────────────────────────────┤
+│ [Events] [Timeline] [Summary]                                              │
+│ time       pid    syscall     args                    result    duration    │
+│ 16:50:27   209723 openat      AT_FDCWD, "/etc/ld.so…  3         4 us        │
+│ 16:50:27   209726 rt_sigproc  SIG_SETMASK, [INT…      0         4 us        │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+## Kenapa
+
+`strace` adalah salah satu alat diagnostik paling berguna di Linux, tapi
+outputnya teks mentah. Menjawab pertanyaan seperti "kenapa program ini butuh 3
+detik saat start", "file mana yang dibuka berulang-ulang" atau "syscall mana
+yang gagal" berarti grep dan kehilangan konteks. Viewer yang ada umumnya TUI
+terminal atau alat web; Syslumen adalah penjelajah desktop native.
+
+## Fitur
+
+- Mem-parse output `strace -f -tt -T -y`, termasuk pasangan `<unfinished ...>` /
+  `<... resumed>` dan anotasi fd dari `-y`.
+- Juga membaca output syscall `perf script` dan `ftrace` (pasangan enter/exit
+  dideteksi otomatis).
+- Membaca dari stdin dengan `-`, jadi sumber journald, SSH, Docker atau HTTP
+  bisa di-pipe.
+- Menjalankan perintah di bawah strace dari UI (atau `--run` di CLI) dan membuka
+  hasilnya.
+- Menggabungkan beberapa trace: beberapa path, multi-select di dialog buka,
+  atau drop bersama; digabung urut waktu.
+- Drag and drop file trace ke jendela, atau jelajahi trace demo bawaan.
+- Tabel event virtualized: waktu, pid, syscall, args, hasil, durasi.
+- Klik header kolom untuk sortir; klik lagi untuk membalik, ketiga kali untuk
+  menghapus.
+- Navigasi keyboard: `j`/`k` atau panah, `1`/`2`/`3`/`4` untuk tab, `/` untuk
+  filter, `?` bantuan, `Esc` menutup. Tab dan tombol bisa difokus dengan Tab,
+  dan setiap aksi filter punya tombol (`e`, `d`, `x`, `f`, `o`, `s`, `h`).
+- Filter: teks bebas (syscall, args/path, pid), filter field (`pid:`,
+  `syscall:`, `path:`, `errno:`), eksklusi `-istilah`, errors only, durasi
+  minimum.
+- Panel detail: args terurai, nilai kembali, flags, salin, dan tutup.
+- Timeline per thread dengan zoom/pan, diwarnai per kategori syscall.
+- Ringkasan syscall per jumlah, total waktu dan jumlah error.
+- Tab Diff membandingkan trace terbuka dengan trace kedua, per syscall.
+- Bookmark (`b` atau tombol bintang) dan saved filter yang bisa dipakai ulang.
+- Catatan per event, disimpan per trace, dengan filter notes-only.
+- Dialog buka/ekspor lewat portal desktop; ekspor CSV, JSON atau Markdown dari
+  event yang terfilter.
+- Settings (kepadatan baris, ukuran teks, delay tooltip, format ekspor, ukuran
+  jendela, bookmark, catatan, saved filter, recent files) disimpan di
+  `~/.config/syslumen/config.json`.
+- Tooltip di setiap kontrol dan panel bantuan di dalam aplikasi.
+- Parser toleran: baris tak dikenal dihitung, bukan fatal.
+
+## Build
+
+Butuh Rust 1.100 atau lebih baru dan desktop Linux dengan Wayland atau X11
+serta dukungan Vulkan.
+
+```sh
+cargo build --release
+```
+
+Pasang dari crates.io:
+
+```sh
+cargo install syslumen
+```
+
+Pasang desktop entry dan ikon untuk user saat ini:
+
+```sh
+./packaging/install.sh
+```
+
+AppImage dan tarball siap pakai terlampir di halaman release GitHub; setiap
+release juga menyertakan file `SHA256SUMS`.
+Atau bangun sendiri:
+
+```sh
+./packaging/build-tarball.sh
+./packaging/build-appimage.sh
+```
+
+## Pemakaian
+
+Ambil trace:
+
+```sh
+strace -f -tt -T -y -o trace.log ./your-program
+```
+
+Buka:
+
+```sh
+syslumen trace.log
+```
+
+Buka tampilan tertentu:
+
+```sh
+syslumen --tab timeline trace.log   # events | timeline | summary | diff
+syslumen --sort duration:desc trace.log
+syslumen --run "ls /etc"
+```
+
+### Dari pipe atau sumber remote
+
+`-` membaca trace dari stdin, jadi perintah apa pun bisa memberi input:
+
+```sh
+ssh host cat /var/log/app.log | syslumen -
+docker exec app cat /tmp/trace.log | syslumen -
+journalctl -o cat ... | syslumen -
+curl -s https://example.com/trace.log | syslumen -
+```
+
+Cetak ringkasan terminal (headless, berguna untuk skrip):
+
+```sh
+syslumen --summary trace.log
+syslumen --summary trace.log --json
+```
+
+Set `SYSLUMEN_LOG=1` (atau `debug`) untuk mencetak diagnostik ke stderr.
+
+Flag strace yang didukung: `-f`, `-tt` atau `-ttt`, `-r`, `-T`, `-y`. Timestamp
+wajib ada; tanpa `-tt`/`-ttt`/`-r` baris tidak bisa ditempatkan dalam waktu.
+
+Trace syscall `perf script` dan `ftrace` dideteksi otomatis dan dipasangkan per
+pid. Path, pid dan timestamp dibaca apa adanya dari trace.
+
+## Demo
+
+Tur bercaption 21 detik dari layar utama: [docs/tour.mp4](docs/tour.mp4)
+
+Ini slideshow dari screenshot asli, bukan rekaman interaksi langsung.
+
+## Screenshot
+
+Layar sambutan (drop file atau buka demo):
+
+![Welcome](docs/welcome.png)
+
+Tabel event:
+
+![Events](docs/events.png)
+
+Panel detail:
+
+![Events and detail](docs/detail.png)
+
+Timeline per thread:
+
+![Timeline](docs/timeline.png)
+
+Ringkasan:
+
+![Summary](docs/summary.png)
+
+Diff:
+
+![Diff](docs/diff.png)
+
+Panel bantuan:
+
+![Help](docs/help.png)
+
+Settings:
+
+![Settings](docs/settings.png)
+
+## Cara kerjanya
+
+Parser menyimpan span byte ke teks trace asli alih-alih menyalin string
+argumen, dan memasangkan baris unfinished/resumed per thread. UI menyimpan
+indeks visible yang sudah dihitung dan hanya merender baris yang terlihat.
+Lihat `src/model/parser.rs` untuk grammar baris dan `src/app/` untuk tampilan.
+
+## Performa
+
+Diukur di mesin Linux 16-core dengan build release (`--summary`, yang menjalankan
+parser dan agregasi penuh):
+
+| Trace | Baris | Waktu parse | Peak RSS |
+|---|---|---|---|
+| 115 MB | 975.000 | 398 ms | 300 MB |
+
+## Roadmap
+
+- Tooltip saat fokus dan audit screen reader.
+- Argumen syscall multi-baris.
+- Paket distribusi selain AppImage.
+
+## Lisensi
+
+MIT.

@@ -4,7 +4,8 @@
 [![crates.io](https://img.shields.io/crates/v/syslumen)](https://crates.io/crates/syslumen)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-A native syscall trace explorer for Linux, built with Rust and GPUI. Open an
+A native syscall trace explorer for Linux, built with Rust and GPUI.
+Bahasa Indonesia: [README.id.md](README.id.md). Open an
 `strace` log and read it as a filterable table, a per-thread timeline and a
 summary instead of a wall of text.
 
@@ -37,12 +38,15 @@ Syslumen is a native desktop explorer.
   detected automatically).
 - Reads from stdin with `-`, so journald, SSH, Docker or HTTP sources can be piped in.
 - Runs a command under strace from the UI (or with `--run` on the CLI) and opens the result.
+- Merge several traces: pass several paths, multi-select in the open dialog or
+  drop them together; they are merged in time order.
 - Drag and drop a trace onto the window, or explore the bundled demo trace.
 - Virtualized event table with time, pid, syscall, args, result and duration.
 - Click a column header to sort; click again to reverse, a third time to clear.
 - Keyboard navigation: `j`/`k` or arrows to move, `1`/`2`/`3` for tabs, `/` to
   filter, `?` for help, `Esc` to close.
-- Filters: free text (syscall, args/path, pid), errors only, minimum duration.
+- Filters: free text (syscall, args/path, pid), field filters (`pid:`,
+  `syscall:`, `path:`, `errno:`), `-term` exclusion, errors only, minimum duration.
 - Detail pane with parsed args, return value, flags, copy and close.
 - Per-thread timeline with zoom and pan, colored by syscall category.
 - Summary of syscalls by count, total time and error count.
@@ -51,7 +55,8 @@ Syslumen is a native desktop explorer.
 - Per-event notes, saved per trace, with a notes-only filter.
 - Open and export dialogs through the desktop portal; CSV, JSON or Markdown
   export of the filtered events.
-- Settings (row density, tooltip delay, restore last trace) persisted in
+- Settings (row density, text size, tooltip delay, export format, window size,
+  bookmarks, notes, saved filters, recent files) persisted in
   `~/.config/syslumen/config.json`.
 - Tooltip on every control and an in-app help panel for beginners.
 - Tolerant parser: unknown lines are counted, never fatal.
@@ -110,8 +115,6 @@ syslumen --run "ls /etc"
 
 ### From a pipe or a remote source
 
-Set `SYSLUMEN_LOG=1` (or `debug`) to print diagnostics to stderr.
-
 `-` reads the trace from stdin, so any command can feed Syslumen:
 
 ```sh
@@ -125,7 +128,10 @@ Print a terminal summary (headless, useful for scripts):
 
 ```sh
 syslumen --summary trace.log
+syslumen --summary trace.log --json
 ```
+
+Set `SYSLUMEN_LOG=1` (or `debug`) to print diagnostics to stderr.
 
 Supported strace flags: `-f`, `-tt` or `-ttt`, `-r`, `-T`, `-y`. The timestamp is
 required; without `-tt`/`-ttt` lines cannot be placed in time.
@@ -165,6 +171,10 @@ Help panel:
 
 ![Help](docs/help.png)
 
+Diff:
+
+![Diff](docs/diff.png)
+
 Settings:
 
 ![Settings](docs/settings.png)
@@ -174,7 +184,7 @@ Settings:
 The parser stores byte spans into the original trace text instead of copying
 argument strings, and pairs unfinished/resumed lines per thread. The UI keeps a
 precomputed visible index and only renders visible rows. See
-`src/model/parser.rs` for the line grammar and `src/app.rs` for the views.
+`src/model/parser.rs` for the line grammar and `src/app/` for the views.
 
 ## Performance
 
@@ -187,11 +197,9 @@ runs the full parser and aggregation):
 
 ## Roadmap
 
-- File picker and drag and drop.
-- Live tail of a growing trace.
-- Run a command under strace from the UI.
-- Diff two traces.
-- Export an incident report.
+- Focus-triggered tooltips and a screen-reader audit.
+- Multi-line syscall arguments.
+- Distribution packages beyond the AppImage.
 
 ## License
 
