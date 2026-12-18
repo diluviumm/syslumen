@@ -70,13 +70,11 @@ impl SyslumenApp {
                                         .py_1()
                                         .rounded_md()
                                         .border_1()
-                                        .border_color(rgb(if bookmarked {
-                                            palette().warning
-                                        } else {
-                                            border()
-                                        }))
+                                        .border_color(rgb(palette().warning))
+                                        .bg(rgba(tint(palette().warning)))
+                                        .text_color(rgb(palette().warning))
                                         .text_xs()
-                                        .hover(|style| style.bg(rgb(palette().hover)))
+                                        .hover(|style| style.bg(rgb(palette().warning_bg)))
                                         .tooltip(Self::tooltip_builder(bookmark_tip))
                                         .tooltip_show_delay(Self::tooltip_delay())
                                         .on_click({
@@ -96,7 +94,9 @@ impl SyslumenApp {
                                         .py_1()
                                         .rounded_md()
                                         .border_1()
-                                        .border_color(rgb(border()))
+                                        .border_color(rgb(palette().cat_file))
+                                        .bg(rgba(tint(palette().cat_file)))
+                                        .text_color(rgb(palette().cat_file))
                                         .text_xs()
                                         .hover(|style| style.bg(rgb(palette().hover)))
                                         .tooltip(Self::tooltip_builder(copy_tip.clone()))
@@ -123,9 +123,11 @@ impl SyslumenApp {
                                         .py_1()
                                         .rounded_md()
                                         .border_1()
-                                        .border_color(rgb(border()))
+                                        .border_color(rgb(error_text()))
+                                        .bg(rgba(tint(error_text())))
+                                        .text_color(rgb(error_text()))
                                         .text_xs()
-                                        .hover(|style| style.bg(rgb(palette().hover)))
+                                        .hover(|style| style.bg(rgb(palette().error_bg)))
                                         .tooltip(Self::tooltip_builder(close_tip.clone()))
                                         .tooltip_show_delay(Self::tooltip_delay())
                                         .on_click({
@@ -183,10 +185,15 @@ impl SyslumenApp {
                         .aria_value(self.note_buffer.clone())
                         .on_key_down(cx.listener(Self::on_note_key_down))
                         .on_click(cx.listener(|this, _, window, cx| {
+                            this.note_focused = true;
                             window.focus(&this.note_focus, cx);
+                            cx.notify();
                         }))
                         .child(
                             div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
                                 .text_xs()
                                 .text_color(rgb(if self.note_buffer.is_empty() {
                                     muted()
@@ -196,8 +203,12 @@ impl SyslumenApp {
                                 .child(if self.note_buffer.is_empty() {
                                     "add a note, Enter to save...".to_owned()
                                 } else {
-                                    format!("{}|", self.note_buffer)
-                                }),
+                                    self.note_buffer.clone()
+                                })
+                                .children(
+                                    self.note_focused
+                                        .then(|| div().text_color(rgb(accent())).child("▌")),
+                                ),
                         ),
                 )
                 .into_any_element(),
@@ -832,6 +843,40 @@ impl SyslumenApp {
                                         |this| {
                                             this.settings.theme = Theme::HighContrast;
                                             theme::set_theme(Theme::HighContrast);
+                                        },
+                                    )),
+                            ))
+                            .child(section(
+                                "Table",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "reset-columns",
+                                        "Reset column widths",
+                                        false,
+                                        entity.clone(),
+                                        |this| this.reset_columns(),
+                                    ))
+                                    .child(chip(
+                                        "reset-layout",
+                                        "Reset panel layout",
+                                        false,
+                                        entity.clone(),
+                                        |this| this.reset_layout(),
+                                    ))
+                                    .child(chip(
+                                        "reset-table",
+                                        "Reset to the default table",
+                                        false,
+                                        entity.clone(),
+                                        |this| {
+                                            this.reset_columns();
+                                            this.sort = None;
+                                            this.query.clear();
+                                            this.errors_only = false;
+                                            this.min_duration_index = 0;
+                                            this.apply_filter();
                                         },
                                     )),
                             ))

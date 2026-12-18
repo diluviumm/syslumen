@@ -262,6 +262,11 @@ pub struct SyslumenApp {
     resizing: Option<(usize, f32)>,
     show_export_menu: bool,
     capturing_shortcut: Option<&'static str>,
+    note_focused: bool,
+    resizing_pane: Option<(f32, f32)>,
+    duration_focus: FocusHandle,
+    duration_input: String,
+    custom_duration: Option<u64>,
     window_title: SharedString,
     status: Option<(SharedString, u64)>,
     status_generation: u64,
@@ -346,6 +351,11 @@ impl SyslumenApp {
             resizing: None,
             show_export_menu: false,
             capturing_shortcut: None,
+            note_focused: false,
+            resizing_pane: None,
+            duration_focus: cx.focus_handle(),
+            duration_input: String::new(),
+            custom_duration: None,
             window_title: "Syslumen".into(),
             status: None,
             status_generation: 0,
@@ -642,7 +652,10 @@ impl SyslumenApp {
             && !self.bookmarked_only
             && !self.notes_only
             && self.time_range.is_none()
-            && MIN_DURATIONS[self.min_duration_index] == 0
+            && self
+                .custom_duration
+                .unwrap_or(MIN_DURATIONS[self.min_duration_index])
+                == 0
             && self.sort.is_none()
     }
 
@@ -842,11 +855,11 @@ impl SyslumenApp {
         if self.errors_only {
             label.push_str(" + errors");
         }
-        if self.min_duration_index > 0 {
-            label.push_str(&format!(
-                " + >= {}",
-                Self::format_dur(Some(MIN_DURATIONS[self.min_duration_index]))
-            ));
+        let min_duration = self
+            .custom_duration
+            .unwrap_or(MIN_DURATIONS[self.min_duration_index]);
+        if min_duration > 0 {
+            label.push_str(&format!(" + >= {}", Self::format_dur(Some(min_duration))));
         }
         let saved = SavedFilter {
             label,
@@ -927,9 +940,13 @@ impl SyslumenApp {
                     .selected
                     .and_then(|index| self.notes.get(&index).cloned())
                     .unwrap_or_default();
+                self.note_focused = false;
                 window.focus(&self.root_focus, cx);
             }
-            "enter" => self.save_note(cx),
+            "enter" => {
+                self.note_focused = false;
+                self.save_note(cx);
+            }
             _ => {
                 if keystroke.modifiers.control && keystroke.key == "v" {
                     if let Some(pasted) = cx.read_from_clipboard().and_then(|item| item.text()) {
@@ -1133,7 +1150,9 @@ impl SyslumenApp {
 
     fn apply_filter(&mut self) {
         let query = self.query.to_ascii_lowercase();
-        let min_duration = MIN_DURATIONS[self.min_duration_index];
+        let min_duration = self
+            .custom_duration
+            .unwrap_or(MIN_DURATIONS[self.min_duration_index]);
         let errors_only = self.errors_only;
         let bookmarked_only = self.bookmarked_only;
         let notes_only = self.notes_only;
@@ -1237,6 +1256,17 @@ impl SyslumenApp {
         }
     }
 
+    fn reset_layout(&mut self) {
+        self.settings.detail_width = 320.0;
+        self.settings.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+        self.settings.save();
+    }
+
+    fn reset_columns(&mut self) {
+        self.settings.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+        self.settings.save();
+    }
+
     fn resize_by(&mut self, index: usize, delta: f32) {
         let current = self
             .settings
@@ -1253,6 +1283,12 @@ impl SyslumenApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some((start_x, start_width)) = self.resizing_pane {
+            let delta = event.position.x.as_f32() - start_x;
+            self.settings.detail_width = (start_width - delta).clamp(220.0, 720.0);
+            cx.notify();
+            return;
+        }
         let Some((index, last_x)) = self.resizing else {
             return;
         };
@@ -1268,7 +1304,7 @@ impl SyslumenApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.resizing.take().is_some() {
+        if self.resizing.take().is_some() || self.resizing_pane.take().is_some() {
             self.settings.save();
             cx.notify();
         }
@@ -1443,8 +1479,12 @@ impl SyslumenApp {
         if self.focus.is_focused(window)
             || self.command_focus.is_focused(window)
             || self.note_focus.is_focused(window)
+            || self.duration_focus.is_focused(window)
         {
             return;
+        }
+        if self.note_focused && !self.note_focus.is_focused(window) {
+            self.note_focused = false;
         }
         let keystroke = &event.keystroke;
         let typed = keystroke
@@ -1587,6 +1627,40 @@ impl SyslumenApp {
         self.settings.keymap.insert(action.to_owned(), key);
         self.settings.save();
         self.capturing_shortcut = None;
+        cx.notify();
+    }
+
+    fn on_duration_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let keystroke = &event.keystroke;
+        match keystroke.key.as_str() {
+            "backspace" => {
+                self.duration_input.pop();
+            }
+            "escape" => {
+                self.duration_input.clear();
+                window.focus(&self.root_focus, cx);
+            }
+            "enter" => {
+                if let Ok(value) = self.duration_input.parse::<u64>() {
+                    self.custom_duration = Some(value.saturating_mul(1000));
+                }
+                window.focus(&self.root_focus, cx);
+                self.apply_filter();
+            }
+            _ => {
+                if let Some(text) = &keystroke.key_char
+                    && text.chars().all(|c| c.is_ascii_digit())
+                    && self.duration_input.len() < 9
+                {
+                    self.duration_input.push_str(text);
+                }
+            }
+        }
         cx.notify();
     }
 
@@ -2040,7 +2114,26 @@ impl Render for SyslumenApp {
                 if let Some(detail) = detail {
                     panes = panes.child(
                         div()
-                            .w(px(320.))
+                            .id("detail-resize")
+                            .w(px(6.))
+                            .h_full()
+                            .flex_shrink_0()
+                            .cursor_col_resize()
+                            .hover(|style| style.bg(rgb(accent())))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                                    this.resizing_pane = Some((
+                                        event.position.x.as_f32(),
+                                        this.settings.detail_width,
+                                    ));
+                                    cx.notify();
+                                }),
+                            ),
+                    );
+                    panes = panes.child(
+                        div()
+                            .w(px(self.settings.detail_width))
                             .h_full()
                             .flex_shrink_0()
                             .border_l_1()
@@ -3033,6 +3126,29 @@ mod tests {
     }
 
     #[gpui::test]
+    fn resets_columns_and_the_table(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                app.settings.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
+                app.settings.detail_width = 700.0;
+                app.reset_layout();
+                assert_eq!(app.settings.detail_width, 320.0);
+                app.settings.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
+                app.query = "openat".to_owned();
+                app.sort = Some((SortColumn::Duration, false));
+                app.reset_columns();
+                assert_eq!(
+                    app.settings.column_widths,
+                    crate::settings::DEFAULT_COLUMN_WIDTHS
+                );
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
     fn resizes_columns_within_limits(cx: &mut gpui::TestAppContext) {
         let window = cx.add_window(|_, cx| {
             SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
@@ -3046,6 +3162,27 @@ mod tests {
                 assert_eq!(app.settings.column_widths[0], 40.0);
                 app.resize_by(0, 10_000.0);
                 assert_eq!(app.settings.column_widths[0], 400.0);
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn custom_duration_filters_events(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(
+            "1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000010>\n1 10:00:00.000010 write(3, \"x\", 1) = 1 <0.000100>\n",
+        );
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "a.log", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!(app.visible.len(), 2);
+                app.custom_duration = Some(50_000);
+                app.apply_filter();
+                assert_eq!(app.visible.len(), 1);
+                app.custom_duration = None;
+                app.apply_filter();
+                assert_eq!(app.visible.len(), 2);
             })
             .unwrap();
     }

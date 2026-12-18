@@ -6,6 +6,18 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A custom minimum-duration input next to the duration chip.
+- The detail pane can be dragged and reset (Settings -> Table -> Reset panel
+  layout).
+- Reset buttons for column widths and the whole table in Settings.
+- A caret marks the note field while it is focused.
+
+### Changed
+
+- The detail buttons (star, copy, close) are colored by meaning.
+
 ## [0.5.15] - 2026-12-18
 
 ### Changed

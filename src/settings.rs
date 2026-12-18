@@ -26,6 +26,9 @@ impl Density {
     }
 }
 
+/// Default widths of the time, pid, syscall, result and duration columns.
+pub const DEFAULT_COLUMN_WIDTHS: [f32; 5] = [88.0, 52.0, 120.0, 90.0, 72.0];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
@@ -65,6 +68,8 @@ pub struct Settings {
     pub column_widths: [f32; 5],
     /// Action id to key, for shortcuts the user changed.
     pub keymap: HashMap<String, String>,
+    /// Width of the event detail pane.
+    pub detail_width: f32,
 }
 
 impl Default for Settings {
@@ -83,8 +88,9 @@ impl Default for Settings {
             window_width: 1400.0,
             window_height: 900.0,
             theme: Theme::Dark,
-            column_widths: [88.0, 52.0, 120.0, 90.0, 72.0],
+            column_widths: DEFAULT_COLUMN_WIDTHS,
             keymap: HashMap::new(),
+            detail_width: 320.0,
         }
     }
 }
@@ -223,6 +229,7 @@ mod tests {
             theme: Theme::Light,
             column_widths: [100.0, 60.0, 130.0, 95.0, 80.0],
             keymap: HashMap::from([("errors".to_owned(), "q".to_owned())]),
+            detail_width: 360.0,
             saved_filters: vec![SavedFilter {
                 label: "openat + errors".to_owned(),
                 query: "openat".to_owned(),
@@ -246,6 +253,7 @@ mod tests {
         assert_eq!(back.theme, Theme::Light);
         assert_eq!(back.column_widths, [100.0, 60.0, 130.0, 95.0, 80.0]);
         assert_eq!(back.keymap.get("errors").map(String::as_str), Some("q"));
+        assert_eq!(back.detail_width, 360.0);
         assert_eq!(back.saved_filters.len(), 1);
         assert_eq!(back.saved_filters[0].query, "openat");
         assert!(back.saved_filters[0].errors_only);

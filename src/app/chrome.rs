@@ -289,7 +289,9 @@ impl SyslumenApp {
         let notes_only = self.notes_only;
         let note_count = self.notes.len();
         let time_range = self.time_range;
-        let min_duration = MIN_DURATIONS[self.min_duration_index];
+        let min_duration = self
+            .custom_duration
+            .unwrap_or(MIN_DURATIONS[self.min_duration_index]);
         let has_filter = !query.is_empty() || errors_only || min_duration > 0;
         let saved_filters = self.settings.saved_filters.clone();
         let visible_count = self.visible.len();
@@ -448,6 +450,8 @@ impl SyslumenApp {
                         let entity = entity.clone();
                         move |_, _, cx| {
                             entity.update(cx, |this, cx| {
+                                this.custom_duration = None;
+                                this.duration_input.clear();
                                 this.min_duration_index =
                                     (this.min_duration_index + 1) % MIN_DURATIONS.len();
                                 this.apply_filter();
@@ -465,12 +469,44 @@ impl SyslumenApp {
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.custom_duration = None;
+                            this.duration_input.clear();
                             this.min_duration_index =
                                 (this.min_duration_index + 1) % MIN_DURATIONS.len();
                             this.apply_filter();
                             cx.notify();
                         }
                     })),
+            )
+            .child(
+                div()
+                    .id("duration-input")
+                    .flex()
+                    .items_center()
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if self.custom_duration.is_some() {
+                        palette().warning
+                    } else {
+                        border()
+                    }))
+                    .bg(rgb(bg()))
+                    .track_focus(&self.duration_focus)
+                    .role(Role::TextInput)
+                    .aria_label("Minimum duration in microseconds")
+                    .on_key_down(cx.listener(Self::on_duration_key_down))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        window.focus(&this.duration_focus, cx);
+                    }))
+                    .child(div().text_xs().text_color(rgb(muted())).child(
+                        if self.duration_input.is_empty() {
+                            "us".to_owned()
+                        } else {
+                            format!("{} us", self.duration_input)
+                        },
+                    )),
             )
             .children(has_filter.then(|| {
                 div()
