@@ -1,2 +1,7 @@
 /target
 /dist
+
+# cargo-fuzz
+fuzz/target
+fuzz/artifacts
+fuzz/corpus

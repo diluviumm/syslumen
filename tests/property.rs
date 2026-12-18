@@ -55,6 +55,53 @@ fn never_panics_on_line_soup() {
     }
 }
 
+fn assert_spans_are_valid(trace: &syslumen::model::Trace) {
+    let text = trace.text.as_str();
+    for event in &trace.events {
+        for span in [event.raw, event.name, event.args] {
+            let start = span.start as usize;
+            let end = start + span.len as usize;
+            assert!(
+                end <= text.len(),
+                "span {start}..{end} beyond {}",
+                text.len()
+            );
+            assert!(
+                text.is_char_boundary(start) && text.is_char_boundary(end),
+                "span {start}..{end} splits a character"
+            );
+        }
+    }
+}
+
+#[test]
+fn never_panics_on_arbitrary_unicode() {
+    let interesting = [
+        'a', 'Z', '0', ' ', '(', ')', '=', '<', '>', '[', ']', '"', '\'', '\\', '\n', '\r', '\t',
+        '\u{0}', '\u{7f}', 'é', 'ß', '中', 'ह', 'ّ', '\u{200b}', '\u{202e}', '😀', '🧪',
+    ];
+    let mut rng = Rng(0x0bad_c0de_dead_beef);
+    for _ in 0..500 {
+        let len = (rng.next() % 240) as usize;
+        let mut text = String::new();
+        for _ in 0..len {
+            if rng.next().is_multiple_of(3) {
+                text.push(*rng.pick(&interesting));
+            } else {
+                let code = (rng.next() % 0x110000) as u32;
+                text.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+            }
+        }
+        let trace = parse(&text);
+        assert_eq!(
+            trace.stats.lines,
+            trace.stats.parsed + trace.stats.unparsed,
+            "text: {text:?}"
+        );
+        assert_spans_are_valid(&trace);
+    }
+}
+
 #[test]
 fn pairs_many_unfinished_calls() {
     let mut rng = Rng(42);

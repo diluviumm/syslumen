@@ -1,0 +1,28 @@
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+
+// The parser must never panic, and every span it records must stay inside the
+// text and on character boundaries.
+fuzz_target!(|data: &[u8]| {
+    let Ok(text) = std::str::from_utf8(data) else {
+        return;
+    };
+    let trace = syslumen::model::parse(text);
+    assert_eq!(
+        trace.stats.lines,
+        trace.stats.parsed + trace.stats.unparsed,
+        "line accounting broke for {text:?}"
+    );
+    for event in &trace.events {
+        for span in [event.raw, event.name, event.args] {
+            let start = span.start as usize;
+            let end = start + span.len as usize;
+            assert!(end <= text.len(), "span outside the text");
+            assert!(
+                text.is_char_boundary(start) && text.is_char_boundary(end),
+                "span splits a character"
+            );
+        }
+    }
+});

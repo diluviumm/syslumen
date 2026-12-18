@@ -10,20 +10,39 @@ readme = "README.md"
 keywords = ["strace", "syscall", "trace", "debugging", "linux"]
 categories = ["development-tools::debugging", "command-line-utilities"]
 
+[features]
+default = ["gui"]
+# The desktop front end. Without it only the library (model + run) is built.
+gui = [
+    "dep:accesskit",
+    "dep:ashpd",
+    "dep:gpui",
+    "dep:gpui_platform",
+    "dep:regex",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:url",
+]
+
 [dependencies]
-accesskit = "0.24"
-ashpd = { version = "0.13.13", default-features = false, features = ["async-io", "file_chooser"] }
-gpui = "0.3.0"
-gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
+accesskit = { version = "0.24", optional = true }
+ashpd = { version = "0.13.13", default-features = false, features = ["async-io", "file_chooser"], optional = true }
+gpui = { version = "0.3.0", optional = true }
+gpui_platform = { version = "0.3.0", features = ["wayland", "x11"], optional = true }
 memmap2 = "0.9"
-regex = "1.13.2"
-serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
-url = "2.5.9"
+regex = { version = "1.13.2", optional = true }
+serde = { version = "1.0.230", features = ["derive"], optional = true }
+serde_json = { version = "1.0.157", optional = true }
+url = { version = "2.5.9", optional = true }
 
 [dev-dependencies]
 criterion = "0.8.2"
 gpui = { version = "0.3.0", features = ["test-support"] }
+
+[[bin]]
+name = "syslumen"
+path = "src/main.rs"
+required-features = ["gui"]
 
 [[bench]]
 name = "parser"

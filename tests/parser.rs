@@ -244,3 +244,11 @@ fn huge_timestamps_do_not_overflow() {
     assert_eq!(trace.events.len(), 1);
     assert_eq!(trace.stats.unparsed, 0);
 }
+
+#[test]
+fn multibyte_fraction_does_not_panic() {
+    // Found by cargo fuzz: a multibyte character in the fractional seconds.
+    let text = ": .1\u{0}\u{0}\u{0}*.\u{43d}\u{43d}\u{43d}6\u{0}\u{0}\u{0}\u{0}\u{10}";
+    let trace = parse(text);
+    assert_eq!(trace.stats.lines, trace.stats.parsed + trace.stats.unparsed);
+}

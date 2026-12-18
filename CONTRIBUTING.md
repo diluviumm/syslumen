@@ -25,6 +25,35 @@ Keep the parser tolerant: unknown input must be counted, never panic. When you
 touch `src/model/parser.rs`, add a case to `tests/parser.rs` using a real trace
 line (capture one with `strace -f -tt -T -y -o trace.log command`).
 
+## Coverage and fuzzing
+
+Line coverage needs `llvm-tools-preview` and `cargo-llvm-cov`:
+
+```sh
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked
+cargo llvm-cov --summary-only
+```
+
+Baseline: 54.9% of lines overall, 89% in `src/model/parser.rs` (UI code is
+mostly exercised by the GPUI smoke tests).
+
+`tests/property.rs` feeds the parser line soup, arbitrary Unicode and
+unfinished/resumed pairs; it runs on stable as part of `cargo test`.
+
+Fuzzing needs nightly and `cargo-fuzz`:
+
+```sh
+rustup toolchain install nightly
+cargo install cargo-fuzz --locked
+cargo +nightly fuzz run parse -- -runs=100000
+```
+
+The `parse` target checks that parsing never panics and that every span stays
+inside the text on a character boundary. It already found a panic in the
+timestamp parser on a multibyte fraction, now covered by
+`multibyte_fraction_does_not_panic` in `tests/parser.rs`.
+
 ## Style
 
 - English for code, comments, UI text and documentation.

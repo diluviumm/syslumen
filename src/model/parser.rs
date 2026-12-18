@@ -569,8 +569,8 @@ fn looks_like_timestamp(s: &str) -> bool {
 
 fn parse_timestamp(s: &str) -> Option<u64> {
     let (whole, frac) = s.split_once('.').unwrap_or((s, ""));
-    let mut frac = frac.to_owned();
-    frac.truncate(9);
+    // Take characters, not bytes: the input may contain multibyte text.
+    let mut frac: String = frac.chars().take(9).collect();
     while frac.len() < 9 {
         frac.push('0');
     }
