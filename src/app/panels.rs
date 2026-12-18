@@ -492,7 +492,7 @@ impl SyslumenApp {
                             ))
                             .child(section(
                                 "Filtering",
-                                "The text box matches the syscall name, its arguments (including file paths) or the thread id. errors only keeps calls that returned -1. The duration chip hides calls faster than the chosen threshold.",
+                                "The text box matches the syscall name, its arguments (including file paths) or the thread id. Use fields: pid:1234, syscall:openat, path:/etc, errno:ENOENT, and a leading - to exclude (e.g. -read). errors only keeps calls that returned -1. The duration chip hides calls faster than the chosen threshold.",
                             ))
                             .child(section(
                                 "Keyboard",
@@ -940,7 +940,12 @@ impl SyslumenApp {
             .into_any_element()
     }
 
-    pub(super) fn render_summary(&self) -> AnyElement {
+    pub(super) fn render_summary(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tip = self.tip("Click to show only this syscall in the events table.", cx);
         let max_count = self
             .summary
             .by_name
@@ -982,14 +987,32 @@ impl SyslumenApp {
                 .child(div().w(px(80.)).text_right().child("total time"))
                 .child(div().w(px(50.)).text_right().child("errors")),
         );
-        for agg in self.summary.by_name.iter().take(40) {
+        for (index, agg) in self.summary.by_name.iter().take(40).enumerate() {
             let frac = agg.count as f32 / max_count;
+            let name = agg.name.clone();
             rows = rows.child(
                 div()
+                    .id(("summary-row", index))
                     .flex()
                     .items_center()
                     .gap_2()
                     .text_xs()
+                    .rounded_sm()
+                    .px_1()
+                    .hover(|style| style.bg(rgb(0x161d26)))
+                    .tooltip(Self::tooltip_builder(tip.clone()))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.query = name.clone();
+                                this.apply_filter();
+                                this.tab = Tab::Events;
+                                cx.notify();
+                            });
+                        }
+                    })
                     .child(div().w(px(140.)).truncate().child(agg.name.clone()))
                     .child(
                         div()

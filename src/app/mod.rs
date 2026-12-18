@@ -923,16 +923,8 @@ impl SyslumenApp {
             if min_duration > 0 && event.dur_ns.unwrap_or(0) < min_duration {
                 continue;
             }
-            if !query.is_empty() {
-                let name = event.name.as_str(text);
-                let args = event.args.as_str(text);
-                let pid_hit = query
-                    .parse::<u32>()
-                    .map(|pid| pid == event.pid)
-                    .unwrap_or(false);
-                if !contains_ci(name, &query) && !contains_ci(args, &query) && !pid_hit {
-                    continue;
-                }
+            if !query.is_empty() && !matches_query(event, text, &query) {
+                continue;
             }
             visible.push(index as u32);
             lanes.entry(event.pid).or_default().push(index as u32);
@@ -1568,7 +1560,7 @@ impl Render for SyslumenApp {
                 panes.into_any_element()
             }
             Tab::Timeline => self.render_timeline(entity.clone(), cx),
-            Tab::Summary => self.render_summary(),
+            Tab::Summary => self.render_summary(entity.clone(), cx),
             Tab::Diff => self.render_diff(entity.clone(), cx),
         };
 
@@ -1763,6 +1755,43 @@ fn csv_escape(value: &str) -> String {
     } else {
         value
     }
+}
+
+/// Matches one event against a filter query.
+///
+/// Terms are separated by spaces and must all match. A term is a plain
+/// substring (syscall name, args or exact pid), a field filter
+/// (`pid:`, `syscall:`, `path:`, `errno:`) or negated with a leading `-`.
+fn matches_query(event: &Event, text: &str, query: &str) -> bool {
+    for term in query.split_whitespace() {
+        let (negate, term) = match term.strip_prefix('-') {
+            Some(rest) => (true, rest),
+            None => (false, term),
+        };
+        if term.is_empty() {
+            continue;
+        }
+        let matched = if let Some((key, value)) = term.split_once(':') {
+            match key {
+                "pid" | "tid" | "thread" => event.pid.to_string().contains(value),
+                "syscall" | "name" => contains_ci(event.name.as_str(text), value),
+                "path" | "arg" | "args" => contains_ci(event.args.as_str(text), value),
+                "errno" | "error" => contains_ci(&SyslumenApp::ret_text(event, text), value),
+                _ => {
+                    contains_ci(event.name.as_str(text), term)
+                        || contains_ci(event.args.as_str(text), term)
+                }
+            }
+        } else {
+            contains_ci(event.name.as_str(text), term)
+                || contains_ci(event.args.as_str(text), term)
+                || term.parse::<u32>().is_ok_and(|pid| pid == event.pid)
+        };
+        if matched == negate {
+            return false;
+        }
+    }
+    true
 }
 
 fn contains_ci(haystack: &str, needle_lower: &str) -> bool {
@@ -2415,8 +2444,8 @@ impl Drop for SyslumenApp {
 mod tests {
     use super::{
         ACCENT, BG, ERROR_TEXT, ExportFormat, MUTED, PANEL, SELECTED, SortColumn, SyslumenApp,
-        TEXT, Tab, contains_ci, csv_escape, json_escape, markdown_escape, timeline_window,
-        write_export,
+        TEXT, Tab, contains_ci, csv_escape, json_escape, markdown_escape, matches_query,
+        timeline_window, write_export,
     };
 
     #[test]
@@ -2570,6 +2599,57 @@ mod tests {
         .unwrap();
         let markdown = String::from_utf8(markdown).unwrap();
         assert!(markdown.contains("| openat |"));
+    }
+
+    #[gpui::test]
+    fn keyboard_shortcuts_update_state(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("e").unwrap());
+        window
+            .update(cx, |app, _, _| assert!(app.errors_only))
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("2").unwrap());
+        window
+            .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Timeline))
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("1").unwrap());
+        window
+            .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
+            .unwrap();
+    }
+
+    #[test]
+    fn field_and_negated_filters() {
+        let trace = syslumen::model::parse(
+            "1234 10:00:00.000000 openat(AT_FDCWD, \"/etc/passwd\", O_RDONLY) = 3 <0.000004>\n1234 10:00:00.000010 read(3, \"x\", 1) = -1 ENOENT (No such file or directory) <0.000002>\n",
+        );
+        let text = trace.text.as_str();
+        let open = &trace.events[0];
+        let read = &trace.events[1];
+
+        assert!(matches_query(open, text, "openat"));
+        assert!(matches_query(open, text, "pid:1234"));
+        assert!(!matches_query(open, text, "pid:9999"));
+        assert!(matches_query(open, text, "syscall:open"));
+        assert!(matches_query(open, text, "path:etc"));
+        assert!(!matches_query(read, text, "path:etc"));
+        assert!(matches_query(read, text, "errno:enoent"));
+        assert!(!matches_query(open, text, "-openat"));
+        assert!(matches_query(open, text, "openat -read"));
+        assert!(!matches_query(open, text, "openat -AT_FDCWD"));
     }
 
     #[test]

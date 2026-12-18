@@ -16,6 +16,9 @@ All notable changes to Syslumen are documented here. The format follows
 - README badges and a `cargo audit` step in CI.
 - Every filter action has a keyboard shortcut (`e`, `d`, `x`, `f`, `o`, `s`, `h`);
   tabs and header buttons are Tab-focusable with a focus ring and Enter/Space activation.
+- Field filters (`pid:`, `syscall:`, `path:`, `errno:`) and `-term` exclusion.
+- Clicking a summary row filters the events table by that syscall.
+- GPUI keystroke interaction test.
 
 ### Changed
 
