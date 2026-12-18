@@ -6,6 +6,18 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Table column widths can be dragged from the header edges and are remembered
+  in the settings.
+- A GitHub Actions workflow builds and publishes the release assets for every
+  `v*` tag.
+
+### Fixed
+
+- Unit tests use a temporary config file, so running them never changes the
+  user's real settings.
+
 ## [0.5.9] - 2026-12-18
 
 ### Added

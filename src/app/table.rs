@@ -4,6 +4,7 @@ impl SyslumenApp {
     #[allow(clippy::too_many_arguments)]
     fn sort_header(
         entity: Entity<Self>,
+        cx: &mut Context<Self>,
         tip: Entity<TooltipView>,
         id: &'static str,
         label: &'static str,
@@ -53,7 +54,30 @@ impl SyslumenApp {
         if right {
             cell = cell.text_right();
         }
-        cell.child(format!("{label}{marker}"))
+        let index = match column {
+            SortColumn::Time => 0,
+            SortColumn::Pid => 1,
+            SortColumn::Syscall => 2,
+            SortColumn::Result => 3,
+            SortColumn::Duration => 4,
+        };
+        cell.relative().child(format!("{label}{marker}")).child(
+            div()
+                .id(("resize", index as u32))
+                .absolute()
+                .right_0()
+                .top_0()
+                .h_full()
+                .w(px(6.))
+                .hover(|style| style.bg(rgb(palette().accent)))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                        this.resizing = Some((index, event.position.x.as_f32()));
+                        cx.notify();
+                    }),
+                ),
+        )
     }
 
     pub(super) fn render_events(
@@ -66,6 +90,7 @@ impl SyslumenApp {
     ) -> AnyElement {
         let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
         let row_height = self.settings.density.row_height();
+        let widths = self.settings.column_widths;
         let has_rows = !self.visible.is_empty();
         let bookmarks = self.bookmarks.clone();
         let notes = self.notes.clone();
@@ -97,32 +122,35 @@ impl SyslumenApp {
             .border_color(rgb(border()))
             .child(Self::sort_header(
                 entity.clone(),
+                cx,
                 time_tip,
                 "col-time",
                 "time",
                 SortColumn::Time,
                 sort,
-                88.0,
+                widths[0],
                 false,
             ))
             .child(Self::sort_header(
                 entity.clone(),
+                cx,
                 pid_tip,
                 "col-pid",
                 "pid",
                 SortColumn::Pid,
                 sort,
-                52.0,
+                widths[1],
                 false,
             ))
             .child(Self::sort_header(
                 entity.clone(),
+                cx,
                 syscall_tip,
                 "col-syscall",
                 "syscall",
                 SortColumn::Syscall,
                 sort,
-                120.0,
+                widths[2],
                 false,
             ))
             .child(
@@ -136,22 +164,24 @@ impl SyslumenApp {
             )
             .child(Self::sort_header(
                 entity.clone(),
+                cx,
                 result_tip,
                 "col-result",
                 "result",
                 SortColumn::Result,
                 sort,
-                90.0,
+                widths[3],
                 false,
             ))
             .child(Self::sort_header(
                 entity.clone(),
+                cx,
                 duration_tip,
                 "col-duration",
                 "duration",
                 SortColumn::Duration,
                 sort,
-                72.0,
+                widths[4],
                 true,
             ));
 
@@ -217,22 +247,24 @@ impl SyslumenApp {
                             })
                             .child(
                                 div()
-                                    .w(px(88.))
+                                    .w(px(widths[0]))
                                     .flex_shrink_0()
                                     .child(Self::format_time(event.t_ns)),
                             )
                             .child(
                                 div()
-                                    .w(px(52.))
+                                    .w(px(widths[1]))
                                     .flex_shrink_0()
                                     .child(event.pid.to_string()),
                             )
-                            .child(div().w(px(120.)).flex_shrink_0().truncate().child(format!(
-                                "{}{}{}",
-                                if is_bookmarked { "★ " } else { "" },
-                                if is_noted { "✎ " } else { "" },
-                                event.name.as_str(text)
-                            )))
+                            .child(div().w(px(widths[2])).flex_shrink_0().truncate().child(
+                                format!(
+                                    "{}{}{}",
+                                    if is_bookmarked { "★ " } else { "" },
+                                    if is_noted { "✎ " } else { "" },
+                                    event.name.as_str(text)
+                                ),
+                            ))
                             .child(
                                 div()
                                     .flex_1()
@@ -242,14 +274,14 @@ impl SyslumenApp {
                             )
                             .child(
                                 div()
-                                    .w(px(90.))
+                                    .w(px(widths[3]))
                                     .flex_shrink_0()
                                     .truncate()
                                     .child(Self::ret_text(event, text)),
                             )
                             .child(
                                 div()
-                                    .w(px(72.))
+                                    .w(px(widths[4]))
                                     .flex_shrink_0()
                                     .text_right()
                                     .child(Self::format_dur(event.dur_ns)),

@@ -10,8 +10,8 @@ use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Div, Entity, ExternalPaths,
     FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    Pixels, Point, Render, ScrollStrategy, SharedString, UniformListScrollHandle, Window, canvas,
-    div, fill, point, prelude::*, px, rgb, rgba, size, uniform_list,
+    MouseUpEvent, Pixels, Point, Render, ScrollStrategy, SharedString, UniformListScrollHandle,
+    Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size, uniform_list,
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
@@ -225,6 +225,7 @@ pub struct SyslumenApp {
     errno_counts: Vec<(String, usize)>,
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
     hovered: Option<usize>,
+    resizing: Option<(usize, f32)>,
     window_title: SharedString,
     status: Option<(SharedString, u64)>,
     status_generation: u64,
@@ -306,6 +307,7 @@ impl SyslumenApp {
             errno_counts: Vec::new(),
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
             hovered: None,
+            resizing: None,
             window_title: "Syslumen".into(),
             status: None,
             status_generation: 0,
@@ -1154,6 +1156,49 @@ impl SyslumenApp {
         self.nearest_event(time)
     }
 
+    fn set_column_width(&mut self, index: usize, width: f32) {
+        if let Some(slot) = self.settings.column_widths.get_mut(index) {
+            *slot = width.clamp(40.0, 400.0);
+        }
+    }
+
+    fn resize_by(&mut self, index: usize, delta: f32) {
+        let current = self
+            .settings
+            .column_widths
+            .get(index)
+            .copied()
+            .unwrap_or(0.0);
+        self.set_column_width(index, current + delta);
+    }
+
+    fn on_root_mouse_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((index, last_x)) = self.resizing else {
+            return;
+        };
+        let x = event.position.x.as_f32();
+        self.resize_by(index, x - last_x);
+        self.resizing = Some((index, x));
+        cx.notify();
+    }
+
+    fn on_root_mouse_up(
+        &mut self,
+        _event: &MouseUpEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.resizing.take().is_some() {
+            self.settings.save();
+            cx.notify();
+        }
+    }
+
     fn on_timeline_move(
         &mut self,
         event: &MouseMoveEvent,
@@ -1967,6 +2012,8 @@ impl Render for SyslumenApp {
         div()
             .id("root")
             .track_focus(&root_focus)
+            .on_mouse_move(cx.listener(Self::on_root_mouse_move))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_root_mouse_up))
             .relative()
             .flex()
             .flex_col()
@@ -2701,6 +2748,24 @@ mod tests {
         cx.dispatch_keystroke(handle, gpui::Keystroke::parse("escape").unwrap());
         window
             .update(cx, |app, _, _| assert!(!app.show_settings))
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn resizes_columns_within_limits(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                app.settings.column_widths[0] = 100.0;
+                app.resize_by(0, 20.0);
+                assert_eq!(app.settings.column_widths[0], 120.0);
+                app.resize_by(0, -10_000.0);
+                assert_eq!(app.settings.column_widths[0], 40.0);
+                app.resize_by(0, 10_000.0);
+                assert_eq!(app.settings.column_widths[0], 400.0);
+            })
             .unwrap();
     }
 

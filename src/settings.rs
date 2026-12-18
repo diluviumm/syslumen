@@ -61,6 +61,8 @@ pub struct Settings {
     pub window_width: f32,
     pub window_height: f32,
     pub theme: Theme,
+    /// Widths of the time, pid, syscall, result and duration columns.
+    pub column_widths: [f32; 5],
 }
 
 impl Default for Settings {
@@ -79,6 +81,7 @@ impl Default for Settings {
             window_width: 1400.0,
             window_height: 900.0,
             theme: Theme::Dark,
+            column_widths: [88.0, 52.0, 120.0, 90.0, 72.0],
         }
     }
 }
@@ -132,10 +135,23 @@ pub struct SavedFilter {
 
 impl Settings {
     pub fn path() -> Option<PathBuf> {
-        let base = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-        Some(base.join("syslumen").join("config.json"))
+        // Unit tests must never touch the real user config.
+        #[cfg(test)]
+        {
+            Some(
+                std::env::temp_dir()
+                    .join(format!("syslumen-test-config-{}.json", std::process::id())),
+            )
+        }
+        #[cfg(not(test))]
+        {
+            let base = std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .or_else(|| {
+                    std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config"))
+                })?;
+            Some(base.join("syslumen").join("config.json"))
+        }
     }
 
     pub fn load() -> Self {
@@ -202,6 +218,7 @@ mod tests {
             window_width: 1200.0,
             window_height: 800.0,
             theme: Theme::Light,
+            column_widths: [100.0, 60.0, 130.0, 95.0, 80.0],
             saved_filters: vec![SavedFilter {
                 label: "openat + errors".to_owned(),
                 query: "openat".to_owned(),
@@ -223,6 +240,7 @@ mod tests {
         assert_eq!(back.window_width, 1200.0);
         assert_eq!(back.window_height, 800.0);
         assert_eq!(back.theme, Theme::Light);
+        assert_eq!(back.column_widths, [100.0, 60.0, 130.0, 95.0, 80.0]);
         assert_eq!(back.saved_filters.len(), 1);
         assert_eq!(back.saved_filters[0].query, "openat");
         assert!(back.saved_filters[0].errors_only);
