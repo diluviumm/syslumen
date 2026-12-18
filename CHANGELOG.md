@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.8] - 2026-12-18
+
 ### Added
 
 - p95 latency per syscall in the Summary tab (approximate, from a log2
