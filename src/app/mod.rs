@@ -64,6 +64,35 @@ fn accent() -> u32 {
 /// Above this size the app asks before opening.
 const MEMORY_WARNING_BYTES: u64 = 1_500_000_000;
 
+/// Global shortcuts: action id, default key and the label shown in Settings.
+const SHORTCUTS: &[(&str, &str, &str)] = &[
+    ("search", "/", "Focus the filter"),
+    ("help", "?", "Open help"),
+    ("bookmark", "b", "Bookmark the selected event"),
+    ("note", "n", "Focus the note field"),
+    ("copy", "y", "Copy the selected line"),
+    ("errors", "e", "Toggle errors only"),
+    ("duration", "d", "Cycle the minimum duration"),
+    ("bookmarks_only", "x", "Toggle bookmarks only"),
+    ("notes_only", "i", "Toggle notes only"),
+    ("follow", "f", "Follow the trace"),
+    ("open", "o", "Open a trace"),
+    ("settings", "s", "Open settings"),
+];
+
+/// Keys the app always uses, so they cannot be assigned to a shortcut.
+const RESERVED_KEYS: &[&str] = &[
+    "escape", "enter", "up", "down", "left", "right", "home", "end", "j", "k", "1", "2", "3", "4",
+];
+
+fn default_key(action: &str) -> &'static str {
+    SHORTCUTS
+        .iter()
+        .find(|(id, _, _)| *id == action)
+        .map(|(_, key, _)| *key)
+        .unwrap_or("")
+}
+
 const MIN_DURATIONS: [u64; 5] = [0, 10_000, 100_000, 1_000_000, 10_000_000];
 const MAX_DRAWN_BLOCKS: usize = 4000;
 static TOOLTIP_DELAY_MS: AtomicU64 = AtomicU64::new(600);
@@ -227,6 +256,7 @@ pub struct SyslumenApp {
     hovered: Option<usize>,
     resizing: Option<(usize, f32)>,
     show_export_menu: bool,
+    capturing_shortcut: Option<&'static str>,
     window_title: SharedString,
     status: Option<(SharedString, u64)>,
     status_generation: u64,
@@ -310,6 +340,7 @@ impl SyslumenApp {
             hovered: None,
             resizing: None,
             show_export_menu: false,
+            capturing_shortcut: None,
             window_title: "Syslumen".into(),
             status: None,
             status_generation: 0,
@@ -1389,6 +1420,11 @@ impl SyslumenApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A shortcut being recorded takes the next key.
+        if let Some(action) = self.capturing_shortcut {
+            self.capture_key(action, event, cx);
+            return;
+        }
         // An open modal owns the keyboard: only Escape does something.
         if self.show_help || self.show_settings || self.show_export_menu {
             if event.keystroke.key.as_str() == "escape" {
@@ -1431,59 +1467,6 @@ impl SyslumenApp {
                 self.tab = Tab::Diff;
                 cx.notify();
             }
-            "/" => window.focus(&self.focus, cx),
-            "?" => {
-                self.show_help = !self.show_help;
-                cx.notify();
-            }
-            "b" => {
-                if let Some(index) = self.selected {
-                    self.toggle_bookmark(index, cx);
-                }
-            }
-            "n" => {
-                if self.selected.is_some() {
-                    window.focus(&self.note_focus, cx);
-                }
-            }
-            "y" => {
-                if let Some(index) = self.selected {
-                    let raw = self.trace.events[index]
-                        .raw
-                        .as_str(self.trace.text.as_str())
-                        .to_owned();
-                    cx.write_to_clipboard(ClipboardItem::new_string(raw));
-                    self.copied = true;
-                    cx.notify();
-                }
-            }
-            "e" => {
-                self.errors_only = !self.errors_only;
-                self.apply_filter();
-                cx.notify();
-            }
-            "d" => {
-                self.min_duration_index = (self.min_duration_index + 1) % MIN_DURATIONS.len();
-                self.apply_filter();
-                cx.notify();
-            }
-            "x" => {
-                self.bookmarked_only = !self.bookmarked_only;
-                self.apply_filter();
-                cx.notify();
-            }
-            "f" => self.toggle_follow(cx),
-            "o" => self.pick_file(cx),
-            "s" => {
-                self.show_settings = !self.show_settings;
-                self.show_help = false;
-                cx.notify();
-            }
-            "h" => {
-                self.show_help = !self.show_help;
-                self.show_settings = false;
-                cx.notify();
-            }
             "escape" => {
                 if self.selected.is_some() {
                     self.selected = None;
@@ -1494,8 +1477,112 @@ impl SyslumenApp {
                 }
                 cx.notify();
             }
+            _ => {
+                if let Some(action) = self.action_for(typed) {
+                    self.perform_action(action, window, cx);
+                }
+            }
+        }
+    }
+
+    fn key_for(&self, action: &str) -> String {
+        self.settings
+            .keymap
+            .get(action)
+            .cloned()
+            .unwrap_or_else(|| default_key(action).to_owned())
+    }
+
+    fn action_for(&self, key: &str) -> Option<&'static str> {
+        SHORTCUTS
+            .iter()
+            .map(|(id, _, _)| *id)
+            .find(|id| self.key_for(id) == key)
+    }
+
+    fn perform_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match action {
+            "search" => window.focus(&self.focus, cx),
+            "help" => {
+                self.show_help = !self.show_help;
+                self.show_settings = false;
+                cx.notify();
+            }
+            "bookmark" => {
+                if let Some(index) = self.selected {
+                    self.toggle_bookmark(index, cx);
+                }
+            }
+            "note" => {
+                if self.selected.is_some() {
+                    window.focus(&self.note_focus, cx);
+                }
+            }
+            "copy" => {
+                if let Some(index) = self.selected {
+                    let raw = self.trace.events[index]
+                        .raw
+                        .as_str(self.trace.text.as_str())
+                        .to_owned();
+                    cx.write_to_clipboard(ClipboardItem::new_string(raw));
+                    self.copied = true;
+                    cx.notify();
+                }
+            }
+            "errors" => {
+                self.errors_only = !self.errors_only;
+                self.apply_filter();
+                cx.notify();
+            }
+            "duration" => {
+                self.min_duration_index = (self.min_duration_index + 1) % MIN_DURATIONS.len();
+                self.apply_filter();
+                cx.notify();
+            }
+            "bookmarks_only" => {
+                self.bookmarked_only = !self.bookmarked_only;
+                self.apply_filter();
+                cx.notify();
+            }
+            "notes_only" => {
+                self.notes_only = !self.notes_only;
+                self.apply_filter();
+                cx.notify();
+            }
+            "follow" => self.toggle_follow(cx),
+            "open" => self.pick_file(cx),
+            "settings" => {
+                self.show_settings = !self.show_settings;
+                self.show_help = false;
+                cx.notify();
+            }
             _ => {}
         }
+    }
+
+    fn capture_key(&mut self, action: &'static str, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let key = event
+            .keystroke
+            .key_char
+            .clone()
+            .unwrap_or_else(|| event.keystroke.key.clone());
+        if key == "escape" {
+            self.capturing_shortcut = None;
+            cx.notify();
+            return;
+        }
+        if RESERVED_KEYS.contains(&key.as_str()) {
+            return;
+        }
+        for (id, _, _) in SHORTCUTS {
+            if *id != action && self.key_for(id) == key {
+                self.settings.keymap.remove(*id);
+            }
+        }
+        self.settings.keymap.insert(action.to_owned(), key);
+        self.settings.save();
+        self.capturing_shortcut = None;
+        cx.notify();
     }
 
     fn on_search_key_down(
@@ -1931,7 +2018,6 @@ impl Render for SyslumenApp {
         let filter_bar = self.render_filter_bar(entity.clone(), window, cx);
 
         let tab_bar = self.render_tabs(entity.clone(), cx);
-        let footer = self.render_footer();
 
         let content: AnyElement = match active_tab {
             Tab::Events => {
@@ -2072,7 +2158,6 @@ impl Render for SyslumenApp {
             .children(confirm_bar)
             .children(error_banner)
             .child(body)
-            .child(footer)
             .children(if self.show_help {
                 Some(self.render_help(entity.clone()))
             } else {
@@ -2506,6 +2591,27 @@ mod tests {
     }
 
     #[gpui::test]
+    fn renders_overlays(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        for overlay in 0..3 {
+            window
+                .update(cx, |app, _, _| {
+                    app.show_help = overlay == 0;
+                    app.show_settings = overlay == 1;
+                    app.show_export_menu = overlay == 2;
+                })
+                .unwrap();
+            cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        }
+    }
+
+    #[gpui::test]
     fn renders_every_tab(cx: &mut gpui::TestAppContext) {
         use gpui::AppContext as _;
         let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
@@ -2763,6 +2869,64 @@ mod tests {
                 let expected = app.trace.events[3].raw.as_str(app.trace.text.as_str());
                 let copied = cx.read_from_clipboard().and_then(|item| item.text());
                 assert_eq!(copied.as_deref(), Some(expected));
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn shortcuts_can_be_rebound(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| {
+                window.focus(&app.root_focus, cx);
+                app.settings
+                    .keymap
+                    .insert("errors".to_owned(), "q".to_owned());
+            })
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("e").unwrap());
+        window
+            .update(cx, |app, _, _| assert!(!app.errors_only))
+            .unwrap();
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("q").unwrap());
+        window
+            .update(cx, |app, _, _| assert!(app.errors_only))
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn captures_a_new_shortcut(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| {
+                window.focus(&app.root_focus, cx);
+                app.show_settings = true;
+                app.capturing_shortcut = Some("errors");
+            })
+            .unwrap();
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("q").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!(
+                    app.settings.keymap.get("errors").map(String::as_str),
+                    Some("q")
+                );
+                assert!(app.capturing_shortcut.is_none());
             })
             .unwrap();
     }

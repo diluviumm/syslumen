@@ -236,41 +236,6 @@ impl SyslumenApp {
         tab_bar.into_any_element()
     }
 
-    pub(super) fn render_footer(&self) -> AnyElement {
-        let guide = |key: &'static str, text: &'static str| {
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .text_xs()
-                .text_color(rgb(muted()))
-                .child(
-                    div()
-                        .px_1()
-                        .rounded_sm()
-                        .bg(rgb(panel()))
-                        .border_1()
-                        .border_color(rgb(border()))
-                        .child(key),
-                )
-                .child(text)
-        };
-        let footer = div()
-            .flex()
-            .items_center()
-            .gap_4()
-            .px_3()
-            .py_1()
-            .border_t_1()
-            .border_color(rgb(border()))
-            .child(guide("drop", "open a trace"))
-            .child(guide("click", "select event"))
-            .child(guide("type", "filter"))
-            .child(guide("esc", "clear"))
-            .child(guide("?", "help"));
-        footer.into_any_element()
-    }
-
     pub(super) fn render_filter_bar(
         &mut self,
         entity: Entity<Self>,

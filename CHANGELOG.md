@@ -6,6 +6,12 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The footer shortcut hints are gone. Settings -> Keyboard shortcuts lists every
+  global shortcut and lets you rebind it: click a key, press any key (Esc
+  cancels, reserved keys are ignored).
+
 ## [0.5.11] - 2026-12-18
 
 ### Added

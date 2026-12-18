@@ -511,7 +511,7 @@ impl SyslumenApp {
                             ))
                             .child(section(
                                 "Keyboard",
-                                "j / k or arrow keys: move between events. 1 2 3 4: switch tabs. /: focus the filter. e: errors only. d: duration. x: bookmarks only. f: follow. o: open. s: settings. b: bookmark. n: note. ? or h: this help. esc: close.",
+                                "j / k or arrow keys: move between events. 1 2 3 4: switch tabs. esc: close. Everything else is configurable in Settings -> Keyboard shortcuts; the defaults are / filter, ? help, e errors, d duration, x bookmarks, i notes, f follow, o open, s settings, b bookmark, n note and y copy.",
                             ))
                             .child(section(
                                 "Reading a row",
@@ -733,6 +733,9 @@ impl SyslumenApp {
                             .flex_col()
                             .gap_4()
                             .p_4()
+                            .flex_1()
+                            .id("settings-scroll")
+                            .overflow_y_scroll()
                             .child(section(
                                 "Export format",
                                 div()
@@ -847,6 +850,71 @@ impl SyslumenApp {
                                         |this| {
                                             this.settings.theme = Theme::HighContrast;
                                             theme::set_theme(Theme::HighContrast);
+                                        },
+                                    )),
+                            ))
+                            .child(section(
+                                "Keyboard shortcuts",
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(div().text_xs().text_color(rgb(muted())).child(
+                                        "Click a key and press any key to change it. Esc cancels; reserved keys (arrows, Enter, Esc, 1-4, j/k) are ignored.",
+                                    ))
+                                    .children(SHORTCUTS.iter().enumerate().map(
+                                        |(position, (action, _, label))| {
+                                            let action_id = *action;
+                                            let key = self.key_for(action);
+                                            let capturing =
+                                                self.capturing_shortcut == Some(action_id);
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_2()
+                                                .text_xs()
+                                                .child(div().flex_1().child(*label))
+                                                .child(
+                                                    div()
+                                                        .id(("key", position as u32))
+                                                        .px_2()
+                                                        .py_1()
+                                                        .rounded_md()
+                                                        .border_1()
+                                                        .border_color(rgb(if capturing {
+                                                            accent()
+                                                        } else {
+                                                            border()
+                                                        }))
+                                                        .bg(rgb(if capturing {
+                                                            palette().accent_bg
+                                                        } else {
+                                                            panel()
+                                                        }))
+                                                        .text_color(rgb(if capturing {
+                                                            accent()
+                                                        } else {
+                                                            text()
+                                                        }))
+                                                        .hover(|style| {
+                                                            style.bg(rgb(palette().hover))
+                                                        })
+                                                        .on_click({
+                                                            let entity = entity.clone();
+                                                            move |_, _, cx| {
+                                                                entity.update(cx, |this, cx| {
+                                                                    this.capturing_shortcut =
+                                                                        Some(action_id);
+                                                                    cx.notify();
+                                                                });
+                                                            }
+                                                        })
+                                                        .child(if capturing {
+                                                            "press a key...".to_owned()
+                                                        } else {
+                                                            key
+                                                        }),
+                                                )
                                         },
                                     )),
                             ))
