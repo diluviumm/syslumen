@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
 ### Added
 
 - Published on crates.io: `cargo install syslumen`.
