@@ -38,6 +38,53 @@ pub enum Ret {
     Unknown,
 }
 
+/// A short human description for a Linux errno name.
+pub fn errno_description(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "EPERM" => "Operation not permitted",
+        "ENOENT" => "No such file or directory",
+        "ESRCH" => "No such process",
+        "EINTR" => "Interrupted system call",
+        "EIO" => "Input/output error",
+        "ENXIO" => "No such device or address",
+        "E2BIG" => "Argument list too long",
+        "ENOEXEC" => "Exec format error",
+        "EBADF" => "Bad file descriptor",
+        "ECHILD" => "No child processes",
+        "EAGAIN" => "Resource temporarily unavailable",
+        "ENOMEM" => "Cannot allocate memory",
+        "EACCES" => "Permission denied",
+        "EFAULT" => "Bad address",
+        "EBUSY" => "Device or resource busy",
+        "EEXIST" => "File exists",
+        "EXDEV" => "Invalid cross-device link",
+        "ENODEV" => "No such device",
+        "ENOTDIR" => "Not a directory",
+        "EISDIR" => "Is a directory",
+        "EINVAL" => "Invalid argument",
+        "ENFILE" => "Too many open files in system",
+        "EMFILE" => "Too many open files",
+        "ENOTTY" => "Inappropriate ioctl for device",
+        "EFBIG" => "File too large",
+        "ENOSPC" => "No space left on device",
+        "ESPIPE" => "Illegal seek",
+        "EROFS" => "Read-only file system",
+        "EPIPE" => "Broken pipe",
+        "ERANGE" => "Numerical result out of range",
+        "EDEADLK" => "Resource deadlock avoided",
+        "ENAMETOOLONG" => "File name too long",
+        "ENOSYS" => "Function not implemented",
+        "ENOTEMPTY" => "Directory not empty",
+        "ELOOP" => "Too many levels of symbolic links",
+        "ETIMEDOUT" => "Connection timed out",
+        "ECONNREFUSED" => "Connection refused",
+        "ECONNRESET" => "Connection reset by peer",
+        "EADDRINUSE" => "Address already in use",
+        "EHOSTUNREACH" => "No route to host",
+        _ => return None,
+    })
+}
+
 /// What a parsed line represents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
@@ -141,4 +188,19 @@ pub struct Trace {
     pub text: TraceText,
     pub events: Vec<Event>,
     pub stats: ParseStats,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::errno_description;
+
+    #[test]
+    fn describes_common_errnos() {
+        assert_eq!(
+            errno_description("ENOENT"),
+            Some("No such file or directory")
+        );
+        assert_eq!(errno_description("EACCES"), Some("Permission denied"));
+        assert_eq!(errno_description("NOT_AN_ERRNO"), None);
+    }
 }

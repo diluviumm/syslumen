@@ -15,6 +15,7 @@ use gpui::{
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
+    errno_description,
 };
 
 mod chrome;

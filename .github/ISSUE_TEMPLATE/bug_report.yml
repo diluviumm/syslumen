@@ -1,0 +1,41 @@
+name: Bug report
+description: Something crashed, misbehaved or looked wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. A few raw trace lines or a minimal trace file help a lot.
+  - type: input
+    id: version
+    attributes:
+      label: Syslumen version
+      description: Output of `syslumen --version`.
+      placeholder: syslumen 0.5.3
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you get instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. run `syslumen trace.log`
+        2. filter `openat`
+        3. press `e`
+  - type: textarea
+    id: trace
+    attributes:
+      label: Trace snippet (optional)
+      description: Paste a few lines of the trace, or attach the file.
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop and GPU
+      placeholder: Wayland, Vulkan, AMD

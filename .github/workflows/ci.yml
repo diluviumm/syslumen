@@ -36,3 +36,12 @@ jobs:
           cargo audit
       - name: Release build
         run: cargo build --release
+
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100
+      - name: Build the library without the GUI
+        run: cargo build --no-default-features --lib

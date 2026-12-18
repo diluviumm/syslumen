@@ -6,6 +6,14 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Errno names in the detail pane carry a short description (for example
+  `ENOENT - No such file or directory`).
+- SECURITY.md, CODE_OF_CONDUCT.md, issue and pull request templates, and a
+  ROADMAP.
+- An MSRV job in CI that builds the library on Rust 1.100.
+
 ## [0.5.3] - 2026-12-18
 
 ### Added

@@ -146,7 +146,16 @@ impl SyslumenApp {
                 .child(Self::kv("Thread", event.pid.to_string()))
                 .child(Self::kv("Time", Self::format_time(event.t_ns)))
                 .child(Self::kv("Duration", Self::format_dur(event.dur_ns)))
-                .child(Self::kv("Result", Self::ret_text(event, text)))
+                .child(Self::kv(
+                    "Result",
+                    match &event.ret {
+                        Ret::Errno(span) => match errno_description(span.as_str(text)) {
+                            Some(hint) => format!("-1 {} ({hint})", span.as_str(text)),
+                            None => Self::ret_text(event, text),
+                        },
+                        _ => Self::ret_text(event, text),
+                    },
+                ))
                 .child(Self::kv("Flags", flags))
                 .child(div().text_xs().text_color(rgb(muted())).child("Arguments"))
                 .child(div().text_xs().child(args))
