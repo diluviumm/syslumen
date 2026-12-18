@@ -2463,6 +2463,52 @@ mod tests {
     }
 
     #[test]
+    fn export_format_snapshot() {
+        let trace = syslumen::model::parse("1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000002>\n");
+        let indices = [0u32];
+
+        let mut csv = Vec::new();
+        write_export(&mut csv, ExportFormat::Csv, "t.log", &trace, &indices).unwrap();
+        assert_eq!(
+            String::from_utf8(csv).unwrap(),
+            r#"time,pid,syscall,args,result,duration_ns,raw
+10:00:00.000,1,read,"3, ""x"", 1",1,2000,"1 10:00:00.000000 read(3, ""x"", 1) = 1 <0.000002>"
+"#
+        );
+
+        let mut json = Vec::new();
+        write_export(&mut json, ExportFormat::Json, "t.log", &trace, &indices).unwrap();
+        assert_eq!(
+            String::from_utf8(json).unwrap(),
+            r#"[
+  {"time":"10:00:00.000","pid":1,"syscall":"read","args":"3, \"x\", 1","result":"1","duration_ns":2000,"raw":"1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000002>"}
+]
+"#
+        );
+
+        let mut markdown = Vec::new();
+        write_export(
+            &mut markdown,
+            ExportFormat::Markdown,
+            "t.log",
+            &trace,
+            &indices,
+        )
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(markdown).unwrap(),
+            r#"# t.log
+
+1 of 1 events visible
+
+| time | pid | syscall | args | result | duration |
+|---|---|---|---|---|---|
+| 10:00:00.000 | 1 | read | 3, "x", 1 | 1 | 2.0 us |
+"#
+        );
+    }
+
+    #[test]
     fn export_writes_every_format() {
         let trace = syslumen::model::parse(
             "1 10:00:00.000000 openat(AT_FDCWD, \"/a,b<&>\", O_RDONLY) = 3 <0.000004>\n",
