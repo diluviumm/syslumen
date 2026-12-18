@@ -6,6 +6,16 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A `home` button returns to the welcome screen.
+- The `Export` button opens a menu to pick CSV, JSON, Markdown or HTML for that
+  export (the format in Settings stays the default).
+
+### Fixed
+
+- Typing in the note field no longer triggers the global keyboard shortcuts.
+
 ## [0.5.10] - 2026-12-18
 
 ### Added

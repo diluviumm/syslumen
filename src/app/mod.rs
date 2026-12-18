@@ -226,6 +226,7 @@ pub struct SyslumenApp {
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
     hovered: Option<usize>,
     resizing: Option<(usize, f32)>,
+    show_export_menu: bool,
     window_title: SharedString,
     status: Option<(SharedString, u64)>,
     status_generation: u64,
@@ -308,6 +309,7 @@ impl SyslumenApp {
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
             hovered: None,
             resizing: None,
+            show_export_menu: false,
             window_title: "Syslumen".into(),
             status: None,
             status_generation: 0,
@@ -714,6 +716,37 @@ impl SyslumenApp {
             self.selected = None;
         }
         self.apply_filter();
+    }
+
+    /// Leaves the trace view and shows the welcome screen again.
+    fn go_home(&mut self, cx: &mut Context<Self>) {
+        self.follow = false;
+        self.follow_generation += 1;
+        self.follow_path = None;
+        self.loaded = false;
+        self.loading = false;
+        self.error = None;
+        self.label = "no trace open".into();
+        self.trace = Arc::new(Trace {
+            text: TraceText::Owned(String::new()),
+            events: Vec::new(),
+            stats: Default::default(),
+        });
+        self.summary = Summary::default();
+        self.slowest.clear();
+        self.errno_counts.clear();
+        self.selected = None;
+        self.query.clear();
+        self.errors_only = false;
+        self.bookmarked_only = false;
+        self.notes_only = false;
+        self.min_duration_index = 0;
+        self.time_range = None;
+        self.sort = None;
+        self.zoom = 1.0;
+        self.pan = 0.5;
+        self.apply_filter();
+        cx.notify();
     }
 
     fn toggle_bookmark(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -1156,6 +1189,12 @@ impl SyslumenApp {
         self.nearest_event(time)
     }
 
+    fn set_export_format(&mut self, format: ExportFormat) {
+        self.settings.export_format = format;
+        self.settings.save();
+        self.show_export_menu = false;
+    }
+
     fn set_column_width(&mut self, index: usize, width: f32) {
         if let Some(slot) = self.settings.column_widths.get_mut(index) {
             *slot = width.clamp(40.0, 400.0);
@@ -1351,15 +1390,19 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) {
         // An open modal owns the keyboard: only Escape does something.
-        if self.show_help || self.show_settings {
+        if self.show_help || self.show_settings || self.show_export_menu {
             if event.keystroke.key.as_str() == "escape" {
                 self.show_help = false;
                 self.show_settings = false;
+                self.show_export_menu = false;
                 cx.notify();
             }
             return;
         }
-        if self.focus.is_focused(window) || self.command_focus.is_focused(window) {
+        if self.focus.is_focused(window)
+            || self.command_focus.is_focused(window)
+            || self.note_focus.is_focused(window)
+        {
             return;
         }
         let keystroke = &event.keystroke;
@@ -2040,6 +2083,11 @@ impl Render for SyslumenApp {
             } else {
                 None
             })
+            .children(if self.show_export_menu {
+                Some(self.render_export_menu(entity.clone()))
+            } else {
+                None
+            })
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 if !paths.paths().is_empty() {
                     this.open_paths(paths.paths(), cx);
@@ -2715,6 +2763,67 @@ mod tests {
                 let expected = app.trace.events[3].raw.as_str(app.trace.text.as_str());
                 let copied = cx.read_from_clipboard().and_then(|item| item.text());
                 assert_eq!(copied.as_deref(), Some(expected));
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn export_menu_sets_the_format(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                app.show_export_menu = true;
+                app.set_export_format(ExportFormat::Html);
+                assert_eq!(app.settings.export_format, ExportFormat::Html);
+                assert!(!app.show_export_menu);
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn go_home_clears_the_trace(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, cx| {
+                assert!(app.loaded);
+                app.go_home(cx);
+                assert!(!app.loaded);
+                assert!(app.trace.events.is_empty());
+                assert!(app.visible.is_empty());
+                assert!(app.summary.by_name.is_empty());
+                assert_eq!(app.label, "no trace open");
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn note_input_does_not_trigger_shortcuts(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| {
+                app.selected = Some(0);
+                window.focus(&app.note_focus, cx);
+            })
+            .unwrap();
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("e").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                assert!(
+                    !app.errors_only,
+                    "typing in the note must not toggle filters"
+                )
             })
             .unwrap();
     }

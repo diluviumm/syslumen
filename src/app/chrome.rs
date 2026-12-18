@@ -18,6 +18,7 @@ impl SyslumenApp {
             cx,
         );
         let tip_help = self.tip("Open help: concepts, colors, filters and shortcuts.", cx);
+        let tip_home = self.tip("Back to the home screen.", cx);
         let header = div()
             .flex()
             .items_center()
@@ -42,6 +43,26 @@ impl SyslumenApp {
                             .text_xs()
                             .text_color(rgb(accent()))
                             .child(message.clone())
+                    }))
+                    .children(self.loaded.then(|| {
+                        div()
+                            .id("home")
+                            .px_2()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .bg(rgb(panel()))
+                            .text_xs()
+                            .text_color(rgb(muted()))
+                            .hover(|style| style.bg(rgb(palette().hover)))
+                            .tooltip(Self::tooltip_builder(tip_home))
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| this.go_home(cx));
+                                }
+                            })
+                            .child("home")
                     })),
             )
             .child(
@@ -265,7 +286,6 @@ impl SyslumenApp {
         let notes_only = self.notes_only;
         let note_count = self.notes.len();
         let time_range = self.time_range;
-        let export_label = format!("Export {}", self.settings.export_format.label());
         let min_duration = MIN_DURATIONS[self.min_duration_index];
         let has_filter = !query.is_empty() || errors_only || min_duration > 0;
         let saved_filters = self.settings.saved_filters.clone();
@@ -610,16 +630,18 @@ impl SyslumenApp {
                         let entity = entity.clone();
                         move |_, _, cx| {
                             entity.update(cx, |this, cx| {
-                                this.export_visible(cx);
+                                this.show_export_menu = true;
+                                cx.notify();
                             });
                         }
                     })
-                    .child(export_label)
+                    .child("Export")
                     .tab_stop(true)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.export_visible(cx);
+                            this.show_export_menu = true;
+                            cx.notify();
                         }
                     })),
             )

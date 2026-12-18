@@ -534,6 +534,100 @@ impl SyslumenApp {
             .into_any_element()
     }
 
+    pub(super) fn render_export_menu(&self, entity: Entity<Self>) -> AnyElement {
+        let current = self.settings.export_format;
+        let count = self.visible.len();
+        let format_button = |id: &'static str, format: ExportFormat, entity: Entity<Self>| {
+            div()
+                .id(id)
+                .flex_1()
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(if format == current {
+                    accent()
+                } else {
+                    border()
+                }))
+                .bg(rgb(if format == current {
+                    palette().accent_bg
+                } else {
+                    panel()
+                }))
+                .text_color(rgb(if format == current { accent() } else { text() }))
+                .hover(|style| style.bg(rgb(palette().hover)))
+                .on_click({
+                    let entity = entity.clone();
+                    move |_, _, cx| {
+                        entity.update(cx, |this, cx| {
+                            this.set_export_format(format);
+                            this.export_visible(cx);
+                            cx.notify();
+                        });
+                    }
+                })
+                .child(format.label())
+        };
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .bg(rgba(0x000000cc))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .w(px(460.))
+                    .rounded_lg()
+                    .bg(rgb(panel()))
+                    .border_1()
+                    .border_color(rgb(border()))
+                    .shadow_lg()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .child(div().text_sm().child("Export visible events"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(muted()))
+                            .child(format!("{count} events will be written.")),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .child(format_button(
+                                "export-csv",
+                                ExportFormat::Csv,
+                                entity.clone(),
+                            ))
+                            .child(format_button(
+                                "export-json",
+                                ExportFormat::Json,
+                                entity.clone(),
+                            ))
+                            .child(format_button(
+                                "export-md",
+                                ExportFormat::Markdown,
+                                entity.clone(),
+                            ))
+                            .child(format_button("export-html", ExportFormat::Html, entity)),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(muted()))
+                            .child("Esc to cancel"),
+                    ),
+            )
+            .into_any_element()
+    }
+
     pub(super) fn render_settings(&self, entity: Entity<Self>) -> AnyElement {
         let section = |title: &'static str, body: Div| {
             div()
