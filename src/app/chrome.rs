@@ -417,7 +417,7 @@ impl SyslumenApp {
                             });
                         }
                     })
-                    .text_color(rgb(warning()))
+                    .text_color(rgb(palette().warning))
                     .child(if min_duration == 0 {
                         "any duration".to_owned()
                     } else {
