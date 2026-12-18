@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-18
+
 ### Added
 
 - `y` copies the selected raw trace line to the clipboard.
