@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- High-contrast theme as a third palette (Settings -> Theme).
+- Parser test for epoch (`-ttt`) timestamps and `-yy` fd annotations.
+
 ## [0.5.6] - 2026-12-18
 
 ### Added

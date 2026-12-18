@@ -99,11 +99,42 @@ pub(super) static LIGHT: Palette = Palette {
     cat_lock: 0xb42318,
 };
 
+pub(super) static HIGH_CONTRAST: Palette = Palette {
+    bg: 0x000000,
+    row_alt: 0x0a0a0a,
+    panel: 0x000000,
+    surface: 0x111111,
+    canvas: 0x000000,
+    border: 0xffffff,
+    border_strong: 0xffffff,
+    text: 0xffffff,
+    text_strong: 0xffffff,
+    muted: 0xd6d6d6,
+    muted_dim: 0xb0b0b0,
+    accent: 0x00ff9c,
+    accent_soft: 0x9dffd0,
+    accent_bg: 0x00331f,
+    accent_hover: 0x005533,
+    hover: 0x222222,
+    selected: 0x333300,
+    error_text: 0xff8080,
+    error_bg: 0x330000,
+    error_border: 0xff0000,
+    warning: 0xffcc00,
+    warning_bg: 0x332a00,
+    warning_border: 0xffaa00,
+    cat_file: 0x66ccff,
+    cat_net: 0x66ffff,
+    cat_mem: 0xcc99ff,
+    cat_lock: 0xff9999,
+};
+
 static ACTIVE: AtomicU8 = AtomicU8::new(0);
 
 pub(super) fn palette() -> &'static Palette {
     match ACTIVE.load(Ordering::Relaxed) {
         1 => &LIGHT,
+        2 => &HIGH_CONTRAST,
         _ => &DARK,
     }
 }
@@ -113,6 +144,7 @@ pub(super) fn set_theme(theme: Theme) {
         match theme {
             Theme::Dark => 0,
             Theme::Light => 1,
+            Theme::HighContrast => 2,
         },
         Ordering::Relaxed,
     );

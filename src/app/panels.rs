@@ -744,6 +744,16 @@ impl SyslumenApp {
                                             this.settings.theme = Theme::Light;
                                             theme::set_theme(Theme::Light);
                                         },
+                                    ))
+                                    .child(chip(
+                                        "theme-high-contrast",
+                                        Theme::HighContrast.label(),
+                                        theme_choice == Theme::HighContrast,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.theme = Theme::HighContrast;
+                                            theme::set_theme(Theme::HighContrast);
+                                        },
                                     )),
                             ))
                             .child(section(

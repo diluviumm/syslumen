@@ -279,3 +279,16 @@ fn folds_strace_stack_lines_into_the_previous_event() {
     let second = trace.events[1].raw.as_str(trace.text.as_str());
     assert!(!second.contains("[0x7f00]"), "{second:?}");
 }
+
+#[test]
+fn parses_epoch_timestamps_and_yy_fd_details() {
+    let text = "1234 1700000000.123456 openat(AT_FDCWD, \"/etc/hostname\", O_RDONLY) = 3</etc/hostname> <0.000010>\n1234 1700000000.123500 socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) = 4<TCP:[127.0.0.1:5000]> <0.000004>\n";
+    let trace = parse(text);
+    assert_eq!(trace.events.len(), 2);
+    assert_eq!(trace.events[0].t_ns, 1_700_000_000_123_456_000);
+    // -yy annotations on the result stay in the raw line; the parsed result keeps the number.
+    let raw = |index: usize| trace.events[index].raw.as_str(trace.text.as_str());
+    assert!(raw(0).contains("= 3</etc/hostname>"));
+    assert!(raw(1).contains("TCP:[127.0.0.1:5000]"));
+    assert_eq!(trace.events[1].ret, syslumen::model::Ret::Int(4));
+}

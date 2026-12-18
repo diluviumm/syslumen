@@ -32,6 +32,7 @@ pub enum Theme {
     #[default]
     Dark,
     Light,
+    HighContrast,
 }
 
 impl Theme {
@@ -39,6 +40,7 @@ impl Theme {
         match self {
             Self::Dark => "Dark",
             Self::Light => "Light",
+            Self::HighContrast => "High contrast",
         }
     }
 }

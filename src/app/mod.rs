@@ -2344,6 +2344,7 @@ mod tests {
         for (name, palette) in [
             ("dark", &super::theme::DARK),
             ("light", &super::theme::LIGHT),
+            ("high contrast", &super::theme::HIGH_CONTRAST),
         ] {
             for (foreground, background, label) in [
                 (palette.text, palette.bg, "text on bg"),
