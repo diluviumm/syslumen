@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- CSV, JSON and Markdown exports are streamed to the file from the background
+  executor instead of being built as one large string on the UI thread.
+
 ## [0.3.1] - 2026-12-18
 
 ### Added

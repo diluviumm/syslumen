@@ -465,14 +465,12 @@ impl SyslumenApp {
 
     fn export_visible(&mut self, cx: &mut Context<Self>) {
         let format = self.settings.export_format;
-        let content = match format {
-            ExportFormat::Csv => self.visible_csv(),
-            ExportFormat::Json => self.visible_json(),
-            ExportFormat::Markdown => self.visible_markdown(),
-        };
+        let label = self.label.to_string();
+        let trace = self.trace.clone();
+        let indices = self.visible.clone();
         cx.spawn(async move |this, cx| {
             let mut chosen = None;
-            let mut error = None;
+            let mut error: Option<AppError> = None;
             match SelectedFiles::save_file()
                 .title("Export visible events")
                 .accept_label("Save")
@@ -490,42 +488,40 @@ impl SyslumenApp {
                             .and_then(|uri| url::Url::parse(uri.as_str()).ok())
                             .and_then(|url| url.to_file_path().ok());
                     }
-                    Err(err) => error = Self::portal_error(&err),
+                    Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
                 },
-                Err(err) => error = Self::portal_error(&err),
+                Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
             }
-            if let Some(path) = &chosen
-                && let Err(err) = std::fs::write(path, content.as_bytes())
-            {
-                error = Some(format!("Could not write {}: {err}", path.display()));
+            if let Some(path) = &chosen {
+                let write_path = path.clone();
+                let label = label.clone();
+                let trace = trace.clone();
+                let indices = indices.clone();
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let file = std::fs::File::create(&write_path)?;
+                        let mut out = std::io::BufWriter::new(file);
+                        write_export(&mut out, format, &label, &trace, &indices)?;
+                        std::io::Write::flush(&mut out)
+                    })
+                    .await;
+                if let Err(err) = result {
+                    error = Some(AppError::File {
+                        action: "Could not write",
+                        path: path.display().to_string(),
+                        message: err.to_string(),
+                    });
+                }
             }
             let _ = this.update(cx, |this, cx| {
                 if let Some(message) = error {
-                    this.error = Some(AppError::Portal(message));
+                    this.error = Some(message);
                     cx.notify();
                 }
             });
         })
         .detach();
-    }
-
-    fn visible_csv(&self) -> String {
-        let text = self.trace.text.as_str();
-        let mut out = String::from("time,pid,syscall,args,result,duration_ns,raw\n");
-        for &index in self.visible.iter() {
-            let event = &self.trace.events[index as usize];
-            out.push_str(&format!(
-                "{},{},{},{},{},{},{}\n",
-                Self::format_time(event.t_ns),
-                event.pid,
-                event.name.as_str(text),
-                csv_escape(event.args.as_str(text)),
-                csv_escape(&Self::ret_text(event, text)),
-                event.dur_ns.unwrap_or(0),
-                csv_escape(event.raw.as_str(text)),
-            ));
-        }
-        out
     }
 
     fn update_trace(&mut self, trace: Trace) {
@@ -887,52 +883,6 @@ impl SyslumenApp {
             }
         })
         .detach();
-    }
-
-    fn visible_json(&self) -> String {
-        let text = self.trace.text.as_str();
-        let mut out = String::from("[");
-        for (position, &index) in self.visible.iter().enumerate() {
-            let event = &self.trace.events[index as usize];
-            if position > 0 {
-                out.push(',');
-            }
-            out.push_str(&format!(
-                "\n  {{\"time\":\"{}\",\"pid\":{},\"syscall\":\"{}\",\"args\":\"{}\",\"result\":\"{}\",\"duration_ns\":{},\"raw\":\"{}\"}}",
-                Self::format_time(event.t_ns),
-                event.pid,
-                json_escape(event.name.as_str(text)),
-                json_escape(event.args.as_str(text)),
-                json_escape(&Self::ret_text(event, text)),
-                event.dur_ns.unwrap_or(0),
-                json_escape(event.raw.as_str(text)),
-            ));
-        }
-        out.push_str("\n]\n");
-        out
-    }
-
-    fn visible_markdown(&self) -> String {
-        let text = self.trace.text.as_str();
-        let mut out = format!(
-            "# {}\n\n{} of {} events visible\n\n| time | pid | syscall | args | result | duration |\n|---|---|---|---|---|---|\n",
-            self.label,
-            self.visible.len(),
-            self.trace.events.len()
-        );
-        for &index in self.visible.iter() {
-            let event = &self.trace.events[index as usize];
-            out.push_str(&format!(
-                "| {} | {} | {} | {} | {} | {} |\n",
-                Self::format_time(event.t_ns),
-                event.pid,
-                markdown_escape(event.name.as_str(text)),
-                markdown_escape(event.args.as_str(text)),
-                markdown_escape(&Self::ret_text(event, text)),
-                Self::format_dur(event.dur_ns),
-            ));
-        }
-        out
     }
 
     fn apply_filter(&mut self) {
@@ -1632,6 +1582,78 @@ fn markdown_escape(value: &str) -> String {
     value.replace('|', "\\|").replace(['\n', '\r'], " ")
 }
 
+fn write_export(
+    out: &mut impl std::io::Write,
+    format: ExportFormat,
+    label: &str,
+    trace: &Trace,
+    indices: &[u32],
+) -> std::io::Result<()> {
+    let text = trace.text.as_str();
+    match format {
+        ExportFormat::Csv => {
+            writeln!(out, "time,pid,syscall,args,result,duration_ns,raw")?;
+            for &index in indices {
+                let event = &trace.events[index as usize];
+                writeln!(
+                    out,
+                    "{},{},{},{},{},{},{}",
+                    SyslumenApp::format_time(event.t_ns),
+                    event.pid,
+                    event.name.as_str(text),
+                    csv_escape(event.args.as_str(text)),
+                    csv_escape(&SyslumenApp::ret_text(event, text)),
+                    event.dur_ns.unwrap_or(0),
+                    csv_escape(event.raw.as_str(text)),
+                )?;
+            }
+        }
+        ExportFormat::Json => {
+            write!(out, "[")?;
+            for (position, &index) in indices.iter().enumerate() {
+                let event = &trace.events[index as usize];
+                if position > 0 {
+                    write!(out, ",")?;
+                }
+                write!(
+                    out,
+                    "\n  {{\"time\":\"{}\",\"pid\":{},\"syscall\":\"{}\",\"args\":\"{}\",\"result\":\"{}\",\"duration_ns\":{},\"raw\":\"{}\"}}",
+                    SyslumenApp::format_time(event.t_ns),
+                    event.pid,
+                    json_escape(event.name.as_str(text)),
+                    json_escape(event.args.as_str(text)),
+                    json_escape(&SyslumenApp::ret_text(event, text)),
+                    event.dur_ns.unwrap_or(0),
+                    json_escape(event.raw.as_str(text)),
+                )?;
+            }
+            writeln!(out, "\n]")?;
+        }
+        ExportFormat::Markdown => {
+            writeln!(
+                out,
+                "# {label}\n\n{} of {} events visible\n\n| time | pid | syscall | args | result | duration |\n|---|---|---|---|---|---|",
+                indices.len(),
+                trace.events.len()
+            )?;
+            for &index in indices {
+                let event = &trace.events[index as usize];
+                writeln!(
+                    out,
+                    "| {} | {} | {} | {} | {} | {} |",
+                    SyslumenApp::format_time(event.t_ns),
+                    event.pid,
+                    markdown_escape(event.name.as_str(text)),
+                    markdown_escape(event.args.as_str(text)),
+                    markdown_escape(&SyslumenApp::ret_text(event, text)),
+                    SyslumenApp::format_dur(event.dur_ns),
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn csv_escape(value: &str) -> String {
     let value = match value.chars().next() {
         Some('=' | '+' | '-' | '@' | '\t' | '\r') => format!("'{value}"),
@@ -2270,8 +2292,9 @@ impl SyslumenApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCENT, BG, ERROR_TEXT, MUTED, PANEL, SELECTED, SortColumn, SyslumenApp, TEXT, Tab,
-        contains_ci, csv_escape, json_escape, markdown_escape, timeline_window,
+        ACCENT, BG, ERROR_TEXT, ExportFormat, MUTED, PANEL, SELECTED, SortColumn, SyslumenApp,
+        TEXT, Tab, contains_ci, csv_escape, json_escape, markdown_escape, timeline_window,
+        write_export,
     };
 
     #[test]
@@ -2371,11 +2394,54 @@ mod tests {
                     .collect();
                 assert!(durations.windows(2).all(|pair| pair[0] >= pair[1]));
 
-                let csv = app.visible_csv();
+                let mut csv = Vec::new();
+                write_export(
+                    &mut csv,
+                    ExportFormat::Csv,
+                    "demo.log",
+                    &app.trace,
+                    &app.visible,
+                )
+                .unwrap();
+                let csv = String::from_utf8(csv).unwrap();
                 assert!(csv.starts_with("time,pid,syscall,args,result,duration_ns,raw\n"));
                 assert_eq!(csv.lines().count(), app.visible.len() + 1);
             })
             .unwrap();
+    }
+
+    #[test]
+    fn export_writes_every_format() {
+        let trace = syslumen::model::parse(
+            "1 10:00:00.000000 openat(AT_FDCWD, \"/a,b\", O_RDONLY) = 3 <0.000004>\n",
+        );
+        let indices = [0u32];
+
+        let mut csv = Vec::new();
+        write_export(&mut csv, ExportFormat::Csv, "t.log", &trace, &indices).unwrap();
+        let csv = String::from_utf8(csv).unwrap();
+        assert!(csv.starts_with("time,pid,syscall,args,result,duration_ns,raw\n"));
+        assert!(csv.contains("openat"));
+        assert_eq!(csv.lines().count(), 2);
+
+        let mut json = Vec::new();
+        write_export(&mut json, ExportFormat::Json, "t.log", &trace, &indices).unwrap();
+        let json = String::from_utf8(json).unwrap();
+        assert!(json.trim_start().starts_with('['));
+        assert!(json.trim_end().ends_with(']'));
+        assert!(json.contains("\"syscall\":\"openat\""));
+
+        let mut markdown = Vec::new();
+        write_export(
+            &mut markdown,
+            ExportFormat::Markdown,
+            "t.log",
+            &trace,
+            &indices,
+        )
+        .unwrap();
+        let markdown = String::from_utf8(markdown).unwrap();
+        assert!(markdown.contains("| openat |"));
     }
 
     #[test]
