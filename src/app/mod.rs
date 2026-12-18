@@ -2179,9 +2179,8 @@ impl Drop for SyslumenApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        ExportFormat, QueryMatcher, SortColumn, SyslumenApp, Tab, accent, bg, contains_ci,
-        csv_escape, error_text, json_escape, markdown_escape, muted, panel, selected, text,
-        timeline_window, write_export,
+        ExportFormat, QueryMatcher, SortColumn, SyslumenApp, Tab, contains_ci, csv_escape,
+        json_escape, markdown_escape, timeline_window, write_export,
     };
 
     #[test]
