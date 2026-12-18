@@ -42,6 +42,17 @@ mostly exercised by the GPUI smoke tests).
 `tests/property.rs` feeds the parser line soup, arbitrary Unicode and
 unfinished/resumed pairs; it runs on stable as part of `cargo test`.
 
+Miri (nightly) checks the model for undefined behavior. The memory-mapped
+tests are skipped because Miri does not implement `mmap`:
+
+```sh
+rustup +nightly component add miri
+cargo +nightly miri setup
+cargo +nightly miri test --lib --no-default-features
+MIRIFLAGS=-Zmiri-disable-isolation cargo +nightly miri test --test parser \
+  --no-default-features -- --skip parse_file --skip parses_a_file --skip rejects_files
+```
+
 Mutation testing for one module (needs `cargo-mutants`; the GUI is skipped so
 each mutant builds in about a second, and the scratch space must stay off the
 small `/tmp` tmpfs):
