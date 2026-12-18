@@ -1106,6 +1106,33 @@ impl SyslumenApp {
                     window.focus(&self.note_focus, cx);
                 }
             }
+            "e" => {
+                self.errors_only = !self.errors_only;
+                self.apply_filter();
+                cx.notify();
+            }
+            "d" => {
+                self.min_duration_index = (self.min_duration_index + 1) % MIN_DURATIONS.len();
+                self.apply_filter();
+                cx.notify();
+            }
+            "x" => {
+                self.bookmarked_only = !self.bookmarked_only;
+                self.apply_filter();
+                cx.notify();
+            }
+            "f" => self.toggle_follow(cx),
+            "o" => self.pick_file(cx),
+            "s" => {
+                self.show_settings = !self.show_settings;
+                self.show_help = false;
+                cx.notify();
+            }
+            "h" => {
+                self.show_help = !self.show_help;
+                self.show_settings = false;
+                cx.notify();
+            }
             "escape" => {
                 if self.show_help {
                     self.show_help = false;
@@ -1292,6 +1319,28 @@ impl SyslumenApp {
             .child(div().flex_1().child(value))
     }
 
+    /// Makes a control reachable with Tab and activatable with Enter or Space.
+    fn activate(
+        el: gpui::Stateful<Div>,
+        entity: Entity<Self>,
+        action: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+    ) -> gpui::Stateful<Div> {
+        el.tab_stop(true)
+            .focus(|style| style.border_color(rgb(ACCENT)))
+            .on_key_down({
+                let entity = entity.clone();
+                move |event: &KeyDownEvent, _window, cx| {
+                    let key = event.keystroke.key.as_str();
+                    if key == "enter" || key == "space" {
+                        entity.update(cx, |this, cx| {
+                            action(this, cx);
+                            cx.notify();
+                        });
+                    }
+                }
+            })
+    }
+
     fn tab_button(
         entity: Entity<Self>,
         id: &'static str,
@@ -1300,32 +1349,37 @@ impl SyslumenApp {
         active: Tab,
         tip: Entity<TooltipView>,
     ) -> impl IntoElement {
-        div()
-            .id(id)
-            .px_3()
-            .py_1()
-            .rounded_md()
-            .bg(rgb(if tab == active { PANEL } else { BG }))
-            .text_color(rgb(if tab == active { TEXT } else { MUTED }))
-            .hover(|style| style.bg(rgb(0x161d26)))
-            .tooltip(Self::tooltip_builder(tip))
-            .tooltip_show_delay(Self::tooltip_delay())
-            .on_click(move |_, _, cx| {
-                entity.update(cx, |this, cx| {
-                    this.tab = tab;
-                    cx.notify();
-                });
-            })
-            .child(label)
-            .role(Role::Tab)
-            .aria_selected(tab == active)
-            .aria_label(format!("{label} tab"))
-            .aria_keyshortcuts(match tab {
-                Tab::Events => "1",
-                Tab::Timeline => "2",
-                Tab::Summary => "3",
-                Tab::Diff => "4",
-            })
+        let key_entity = entity.clone();
+        Self::activate(
+            div()
+                .id(id)
+                .px_3()
+                .py_1()
+                .rounded_md()
+                .bg(rgb(if tab == active { PANEL } else { BG }))
+                .text_color(rgb(if tab == active { TEXT } else { MUTED }))
+                .hover(|style| style.bg(rgb(0x161d26)))
+                .tooltip(Self::tooltip_builder(tip))
+                .tooltip_show_delay(Self::tooltip_delay())
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        this.tab = tab;
+                        cx.notify();
+                    });
+                })
+                .child(label)
+                .role(Role::Tab)
+                .aria_selected(tab == active)
+                .aria_label(format!("{label} tab"))
+                .aria_keyshortcuts(match tab {
+                    Tab::Events => "1",
+                    Tab::Timeline => "2",
+                    Tab::Summary => "3",
+                    Tab::Diff => "4",
+                }),
+            key_entity,
+            move |this, _cx| this.tab = tab,
+        )
     }
 
     fn control_button(
@@ -1781,7 +1835,7 @@ impl SyslumenApp {
                             stats.unparsed
                         ))
                     }))
-                    .child(
+                    .child(Self::activate(
                         div()
                             .id("open-file")
                             .px_2()
@@ -1804,8 +1858,10 @@ impl SyslumenApp {
                             .child("Open...")
                             .role(Role::Button)
                             .aria_label("Open a trace file"),
-                    )
-                    .child(
+                        entity.clone(),
+                        |this, cx| this.pick_file(cx),
+                    ))
+                    .child(Self::activate(
                         div()
                             .id("settings-button")
                             .px_2()
@@ -1830,8 +1886,13 @@ impl SyslumenApp {
                             .child("settings")
                             .role(Role::Button)
                             .aria_label("Open settings"),
-                    )
-                    .child(
+                        entity.clone(),
+                        |this, _cx| {
+                            this.show_settings = !this.show_settings;
+                            this.show_help = false;
+                        },
+                    ))
+                    .child(Self::activate(
                         div()
                             .id("help-button")
                             .px_2()
@@ -1857,7 +1918,12 @@ impl SyslumenApp {
                             .role(Role::Button)
                             .aria_label("Open help")
                             .aria_keyshortcuts("?"),
-                    ),
+                        entity.clone(),
+                        |this, _cx| {
+                            this.show_help = !this.show_help;
+                            this.show_settings = false;
+                        },
+                    )),
             );
         header.into_any_element()
     }

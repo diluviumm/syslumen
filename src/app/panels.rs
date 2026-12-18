@@ -496,7 +496,7 @@ impl SyslumenApp {
                             ))
                             .child(section(
                                 "Keyboard",
-                                "j / k or arrow keys: move between events. 1 2 3 4: switch tabs. /: focus the filter. b: bookmark. n: note. ?: this help. esc: close.",
+                                "j / k or arrow keys: move between events. 1 2 3 4: switch tabs. /: focus the filter. e: errors only. d: duration. x: bookmarks only. f: follow. o: open. s: settings. b: bookmark. n: note. ? or h: this help. esc: close.",
                             ))
                             .child(section(
                                 "Reading a row",

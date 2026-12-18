@@ -14,6 +14,8 @@ All notable changes to Syslumen are documented here. The format follows
 - `--summary --json` prints machine-readable output.
 - `n` focuses the note field; the search, command and note fields expose text-field roles.
 - README badges and a `cargo audit` step in CI.
+- Every filter action has a keyboard shortcut (`e`, `d`, `x`, `f`, `o`, `s`, `h`);
+  tabs and header buttons are Tab-focusable with a focus ring and Enter/Space activation.
 
 ### Changed
 
