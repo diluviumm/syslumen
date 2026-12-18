@@ -6,6 +6,12 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `y` copies the selected raw trace line to the clipboard.
+- `deny.toml`; CI now runs `cargo deny check` (advisories, licenses, banned
+  crates and sources) instead of `cargo audit`.
+
 ## [0.5.5] - 2026-12-18
 
 ### Added

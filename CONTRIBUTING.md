@@ -19,6 +19,7 @@ cargo fmt
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo build --release
+cargo deny check   # advisories, licenses, banned crates and sources
 ```
 
 Keep the parser tolerant: unknown input must be counted, never panic. When you

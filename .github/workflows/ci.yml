@@ -30,10 +30,10 @@ jobs:
         run: |
           cargo build --no-default-features --lib
           cargo test --no-default-features
-      - name: Audit dependencies
+      - name: Dependency policy
         run: |
-          cargo install cargo-audit --locked
-          cargo audit
+          cargo install cargo-deny --locked
+          cargo deny check
       - name: Release build
         run: cargo build --release
 

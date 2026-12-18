@@ -1336,6 +1336,17 @@ impl SyslumenApp {
                     window.focus(&self.note_focus, cx);
                 }
             }
+            "y" => {
+                if let Some(index) = self.selected {
+                    let raw = self.trace.events[index]
+                        .raw
+                        .as_str(self.trace.text.as_str())
+                        .to_owned();
+                    cx.write_to_clipboard(ClipboardItem::new_string(raw));
+                    self.copied = true;
+                    cx.notify();
+                }
+            }
             "e" => {
                 self.errors_only = !self.errors_only;
                 self.apply_filter();
@@ -2561,6 +2572,33 @@ mod tests {
                         .sum::<usize>(),
                     app.trace.events.len()
                 );
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn y_copies_the_selected_event(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| {
+                window.focus(&app.root_focus, cx);
+                app.selected = Some(3);
+            })
+            .unwrap();
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("y").unwrap());
+        window
+            .update(cx, |app, _, cx| {
+                assert!(app.copied);
+                let expected = app.trace.events[3].raw.as_str(app.trace.text.as_str());
+                let copied = cx.read_from_clipboard().and_then(|item| item.text());
+                assert_eq!(copied.as_deref(), Some(expected));
             })
             .unwrap();
     }
