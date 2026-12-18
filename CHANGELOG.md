@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.16] - 2026-12-18
+
 ### Added
 
 - A custom minimum-duration input next to the duration chip.
