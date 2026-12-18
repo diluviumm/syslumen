@@ -20,6 +20,19 @@ impl SyslumenApp {
         let pan = self.pan;
         let (start, end) = timeline_window(zoom, pan, self.t_min, self.t_max);
         let window_span = (end - start).max(1.0);
+        let hover_readout = match self.hovered {
+            Some(index) => {
+                let event = &self.trace.events[index];
+                format!(
+                    "{}  {}  {}",
+                    Self::format_time(event.t_ns),
+                    event.name.as_str(self.trace.text.as_str()),
+                    Self::format_dur(event.dur_ns)
+                )
+            }
+            None => "hover the timeline to inspect an event".to_owned(),
+        };
+
         let controls = div()
             .flex()
             .items_center()
@@ -120,6 +133,7 @@ impl SyslumenApp {
             div()
                 .flex_1()
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::on_timeline_click))
+                .on_mouse_move(cx.listener(Self::on_timeline_move))
                 .child(
                     canvas(
                         |_, _, _| (),
@@ -294,6 +308,14 @@ impl SyslumenApp {
             .flex_1()
             .w_full()
             .child(controls)
+            .child(
+                div()
+                    .px_3()
+                    .pb_1()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child(hover_readout),
+            )
             .child(chart)
             .child(axis)
             .child(legend)

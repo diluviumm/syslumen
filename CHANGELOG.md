@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Hovering the timeline shows the event under the cursor (time, syscall,
+  duration) in a readout line.
+
 ## [0.5.8] - 2026-12-18
 
 ### Added

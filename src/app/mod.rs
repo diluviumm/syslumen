@@ -9,9 +9,9 @@ use accesskit::Role;
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Div, Entity, ExternalPaths,
-    FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, Render,
-    ScrollStrategy, SharedString, UniformListScrollHandle, Window, canvas, div, fill, point,
-    prelude::*, px, rgb, rgba, size, uniform_list,
+    FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Pixels, Point, Render, ScrollStrategy, SharedString, UniformListScrollHandle, Window, canvas,
+    div, fill, point, prelude::*, px, rgb, rgba, size, uniform_list,
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
@@ -224,6 +224,7 @@ pub struct SyslumenApp {
     slowest: Vec<u32>,
     errno_counts: Vec<(String, usize)>,
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
+    hovered: Option<usize>,
     window_title: SharedString,
     status: Option<(SharedString, u64)>,
     status_generation: u64,
@@ -304,6 +305,7 @@ impl SyslumenApp {
             slowest: Vec::new(),
             errno_counts: Vec::new(),
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
+            hovered: None,
             window_title: "Syslumen".into(),
             status: None,
             status_generation: 0,
@@ -1136,6 +1138,33 @@ impl SyslumenApp {
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(index, _)| index)
+    }
+
+    /// Event under a window position on the timeline, if any.
+    fn hovered_at(&self, position: Point<Pixels>) -> Option<usize> {
+        let (left, width, start, end) = self.timeline_geometry.get();
+        if width <= 0.0 {
+            return None;
+        }
+        let x = position.x.as_f32();
+        if x < left || x > left + width {
+            return None;
+        }
+        let time = start + ((x - left) / width) as f64 * (end - start);
+        self.nearest_event(time)
+    }
+
+    fn on_timeline_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let hovered = self.hovered_at(event.position);
+        if hovered != self.hovered {
+            self.hovered = hovered;
+            cx.notify();
+        }
     }
 
     fn on_timeline_click(
@@ -2672,6 +2701,35 @@ mod tests {
         cx.dispatch_keystroke(handle, gpui::Keystroke::parse("escape").unwrap());
         window
             .update(cx, |app, _, _| assert!(!app.show_settings))
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn maps_timeline_position_to_time(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(
+            "1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000002>\n1 10:00:00.000500 write(3, \"x\", 1) = 1 <0.000002>\n",
+        );
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "a.log", Tab::Timeline, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                let t0 = app.trace.events[0].t_ns as f64;
+                app.timeline_geometry
+                    .set((0.0, 100.0, t0, t0 + 1_000_000.0));
+                assert_eq!(
+                    app.hovered_at(gpui::point(gpui::px(0.), gpui::px(10.))),
+                    Some(0)
+                );
+                assert_eq!(
+                    app.hovered_at(gpui::point(gpui::px(50.), gpui::px(10.))),
+                    Some(1)
+                );
+                assert_eq!(
+                    app.hovered_at(gpui::point(gpui::px(101.), gpui::px(10.))),
+                    None
+                );
+            })
             .unwrap();
     }
 
