@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `strace -k` stack lines are folded into the syscall event they belong to
+  instead of counting as unparsed lines.
+
 ## [0.5.1] - 2026-12-18
 
 ### Fixed

@@ -30,7 +30,8 @@ thread, dan ringkasan — bukan dinding teks.
 outputnya teks mentah. Menjawab pertanyaan seperti "kenapa program ini butuh 3
 detik saat start", "file mana yang dibuka berulang-ulang" atau "syscall mana
 yang gagal" berarti grep dan kehilangan konteks. Viewer yang ada umumnya TUI
-terminal atau alat web; Syslumen adalah penjelajah desktop native.
+terminal, halaman browser tempat trace ditempel, atau analizer trace yang
+berat; Syslumen adalah penjelajah desktop native.
 
 ## Fitur
 
