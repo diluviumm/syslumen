@@ -191,6 +191,9 @@ pub struct SyslumenApp {
     compare_label: Option<SharedString>,
     pending_open: Option<(Vec<PathBuf>, u64)>,
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
+    window_title: SharedString,
+    status: Option<(SharedString, u64)>,
+    status_generation: u64,
 }
 
 impl SyslumenApp {
@@ -265,6 +268,9 @@ impl SyslumenApp {
             compare_label: None,
             pending_open: None,
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
+            window_title: "Syslumen".into(),
+            status: None,
+            status_generation: 0,
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
@@ -518,32 +524,39 @@ impl SyslumenApp {
                 },
                 Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
             }
+            let mut written = None;
             if let Some(path) = &chosen {
                 let write_path = path.clone();
                 let label = label.clone();
                 let trace = trace.clone();
-                let indices = indices.clone();
+                let task_indices = indices.clone();
+                let count = indices.len();
                 let result = cx
                     .background_executor()
                     .spawn(async move {
                         let file = std::fs::File::create(&write_path)?;
                         let mut out = std::io::BufWriter::new(file);
-                        write_export(&mut out, format, &label, &trace, &indices)?;
+                        write_export(&mut out, format, &label, &trace, &task_indices)?;
                         std::io::Write::flush(&mut out)
                     })
                     .await;
-                if let Err(err) = result {
-                    error = Some(AppError::File {
-                        action: "Could not write",
-                        path: path.display().to_string(),
-                        message: err.to_string(),
-                    });
+                match result {
+                    Ok(()) => written = Some((path.clone(), count)),
+                    Err(err) => {
+                        error = Some(AppError::File {
+                            action: "Could not write",
+                            path: path.display().to_string(),
+                            message: err.to_string(),
+                        })
+                    }
                 }
             }
             let _ = this.update(cx, |this, cx| {
                 if let Some(message) = error {
                     this.error = Some(message);
                     cx.notify();
+                } else if let Some((path, count)) = written {
+                    this.set_status(format!("Exported {count} events to {}", path.display()), cx);
                 }
             });
         })
@@ -1083,6 +1096,27 @@ impl SyslumenApp {
             self.tab = Tab::Events;
             cx.notify();
         }
+    }
+
+    fn set_status(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.status_generation += 1;
+        let generation = self.status_generation;
+        self.status = Some((message.into(), generation));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(4)).await;
+            let _ = this.update(cx, |this, cx| {
+                if this
+                    .status
+                    .as_ref()
+                    .is_some_and(|(_, id)| *id == generation)
+                {
+                    this.status = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Coalesces settings writes, for example while a window is resized.
@@ -1674,6 +1708,15 @@ impl SyslumenApp {
 impl Render for SyslumenApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.track_window_size(window, cx);
+        let title: SharedString = if self.loaded {
+            format!("Syslumen - {}", self.label).into()
+        } else {
+            "Syslumen".into()
+        };
+        if self.window_title != title {
+            window.set_window_title(title.as_ref());
+            self.window_title = title;
+        }
         let trace = self.trace.clone();
         let visible = self.visible.clone();
         let entity = cx.entity();
@@ -2116,6 +2159,12 @@ impl SyslumenApp {
                         "opening...".to_owned()
                     } else {
                         label.to_string()
+                    }))
+                    .children(self.status.as_ref().map(|(message, _)| {
+                        div()
+                            .text_xs()
+                            .text_color(rgb(ACCENT))
+                            .child(message.clone())
                     })),
             )
             .child(
@@ -2435,6 +2484,15 @@ impl SyslumenApp {
                                 }
                             })
                             .child("x")
+                    }))
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.query.clear();
+                            this.apply_filter();
+                            cx.notify();
+                        }
                     })),
             )
             .child(
@@ -2458,7 +2516,16 @@ impl SyslumenApp {
                             });
                         }
                     })
-                    .child("errors only"),
+                    .child("errors only")
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.errors_only = !this.errors_only;
+                            this.apply_filter();
+                            cx.notify();
+                        }
+                    })),
             )
             .child(
                 div()
@@ -2486,7 +2553,17 @@ impl SyslumenApp {
                         "any duration".to_owned()
                     } else {
                         format!(">= {}", Self::format_dur(Some(min_duration)))
-                    }),
+                    })
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.min_duration_index =
+                                (this.min_duration_index + 1) % MIN_DURATIONS.len();
+                            this.apply_filter();
+                            cx.notify();
+                        }
+                    })),
             )
             .children(has_filter.then(|| {
                 div()
@@ -2531,7 +2608,16 @@ impl SyslumenApp {
                             });
                         }
                     })
-                    .child(format!("bookmarks ({bookmark_count})")),
+                    .child(format!("bookmarks ({bookmark_count})"))
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.bookmarked_only = !this.bookmarked_only;
+                            this.apply_filter();
+                            cx.notify();
+                        }
+                    })),
             )
             .children(time_range.map(|(start, end)| {
                 div()
@@ -2579,7 +2665,16 @@ impl SyslumenApp {
                             });
                         }
                     })
-                    .child(format!("notes ({note_count})")),
+                    .child(format!("notes ({note_count})"))
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.notes_only = !this.notes_only;
+                            this.apply_filter();
+                            cx.notify();
+                        }
+                    })),
             )
             .child(
                 div()
@@ -2600,7 +2695,14 @@ impl SyslumenApp {
                             });
                         }
                     })
-                    .child(if follow { "following" } else { "follow" }),
+                    .child(if follow { "following" } else { "follow" })
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.toggle_follow(cx);
+                        }
+                    })),
             )
             .child(
                 div()
@@ -2622,7 +2724,14 @@ impl SyslumenApp {
                             });
                         }
                     })
-                    .child(export_label),
+                    .child(export_label)
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.export_visible(cx);
+                        }
+                    })),
             )
             .child(
                 div()

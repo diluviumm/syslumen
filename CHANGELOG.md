@@ -6,6 +6,13 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Filter chips are Tab-focusable and activate with Enter or Space.
+- The window title follows the open trace.
+- A short status line confirms an export.
+- `--summary` reads from stdin when no file is given and stdin is piped.
+
 ## [0.4.0] - 2026-12-18
 
 ### Changed

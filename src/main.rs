@@ -15,9 +15,13 @@ fn main() {
     let first = args.next();
 
     if first.as_deref() == Some("--summary") {
-        let Some(path) = args.next() else {
-            eprintln!("usage: syslumen --summary <trace-file>");
-            std::process::exit(2);
+        let path = match args.next() {
+            Some(path) => path,
+            None if !std::io::IsTerminal::is_terminal(&std::io::stdin()) => "-".to_owned(),
+            None => {
+                eprintln!("usage: syslumen --summary <trace-file>");
+                std::process::exit(2);
+            }
         };
         let text = if path == "-" {
             read_stdin()
