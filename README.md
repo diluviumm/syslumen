@@ -1,5 +1,9 @@
 # Syslumen
 
+[![CI](https://github.com/diluviumm/syslumen/actions/workflows/ci.yml/badge.svg)](https://github.com/diluviumm/syslumen/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/syslumen)](https://crates.io/crates/syslumen)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 A native syscall trace explorer for Linux, built with Rust and GPUI. Open an
 `strace` log and read it as a filterable table, a per-thread timeline and a
 summary instead of a wall of text.

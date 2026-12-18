@@ -26,5 +26,9 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Tests
         run: cargo test
+      - name: Audit dependencies
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
       - name: Release build
         run: cargo build --release

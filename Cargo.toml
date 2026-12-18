@@ -27,3 +27,8 @@ gpui = { version = "0.3.0", features = ["test-support"] }
 [[bench]]
 name = "parser"
 harness = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

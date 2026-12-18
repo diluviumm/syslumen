@@ -59,6 +59,10 @@ aggregation):
 |---|---|---|---|
 | 115 MB | 975,000 | 398 ms | 300 MB |
 
+Release profile: `lto = "thin"`, `codegen-units = 1`, `strip = true`. Measured on
+this machine: binary 39.5 MB -> 24.9 MB, parse 100k lines 34.9 -> 31.4 ms,
+summary 3.14 -> 2.70 ms, lane grouping 1.48 -> 0.94 ms.
+
 Micro-benchmarks (`cargo bench --bench parser`, release build):
 
 | Workload | Time |

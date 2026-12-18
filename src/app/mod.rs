@@ -1101,6 +1101,11 @@ impl SyslumenApp {
                     self.toggle_bookmark(index, cx);
                 }
             }
+            "n" => {
+                if self.selected.is_some() {
+                    window.focus(&self.note_focus, cx);
+                }
+            }
             "escape" => {
                 if self.show_help {
                     self.show_help = false;
@@ -2030,6 +2035,9 @@ impl SyslumenApp {
                     .border_1()
                     .border_color(rgb(if focused { ACCENT } else { BORDER }))
                     .track_focus(&focus)
+                    .role(Role::TextInput)
+                    .aria_label("Filter events")
+                    .aria_value(query.clone())
                     .on_key_down(cx.listener(Self::on_search_key_down))
                     .on_click(cx.listener(|this, _, window, cx| {
                         window.focus(&this.focus, cx);

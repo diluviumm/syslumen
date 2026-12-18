@@ -12,6 +12,13 @@ All notable changes to Syslumen are documented here. The format follows
   executor instead of being built as one large string on the UI thread.
 - Window size is remembered; settings writes are debounced and flushed on exit.
 - `--summary --json` prints machine-readable output.
+- `n` focuses the note field; the search, command and note fields expose text-field roles.
+- README badges and a `cargo audit` step in CI.
+
+### Changed
+
+- Release profile with thin LTO, one codegen unit and stripped symbols:
+  binary 39.5 -> 24.9 MB, parse about 10% faster, lane grouping about 37% faster.
 
 ## [0.3.1] - 2026-12-18
 

@@ -163,6 +163,9 @@ impl SyslumenApp {
                         .border_1()
                         .border_color(rgb(BORDER))
                         .track_focus(&self.note_focus)
+                        .role(Role::TextInput)
+                        .aria_label("Note for this event")
+                        .aria_value(self.note_buffer.clone())
                         .on_key_down(cx.listener(Self::on_note_key_down))
                         .on_click(cx.listener(|this, _, window, cx| {
                             window.focus(&this.note_focus, cx);
@@ -306,6 +309,9 @@ impl SyslumenApp {
                             .border_1()
                             .border_color(rgb(BORDER))
                             .track_focus(&self.command_focus)
+                            .role(Role::TextInput)
+                            .aria_label("Command to run under strace")
+                            .aria_value(self.command.clone())
                             .on_key_down(cx.listener(Self::on_command_key_down))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 window.focus(&this.command_focus, cx);
@@ -487,6 +493,10 @@ impl SyslumenApp {
                             .child(section(
                                 "Filtering",
                                 "The text box matches the syscall name, its arguments (including file paths) or the thread id. errors only keeps calls that returned -1. The duration chip hides calls faster than the chosen threshold.",
+                            ))
+                            .child(section(
+                                "Keyboard",
+                                "j / k or arrow keys: move between events. 1 2 3 4: switch tabs. /: focus the filter. b: bookmark. n: note. ?: this help. esc: close.",
                             ))
                             .child(section(
                                 "Reading a row",
