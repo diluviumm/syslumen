@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.10] - 2026-12-18
+
 ### Added
 
 - Table column widths can be dragged from the header edges and are remembered
