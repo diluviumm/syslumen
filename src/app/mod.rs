@@ -28,6 +28,8 @@ const ERROR_TEXT: u32 = 0xff9b9b;
 const ROW_ALT: u32 = 0x10151b;
 const SELECTED: u32 = 0x1b2a3a;
 const ACCENT: u32 = 0x36c692;
+/// Above this size the app asks before opening.
+const MEMORY_WARNING_BYTES: u64 = 1_500_000_000;
 
 const MIN_DURATIONS: [u64; 5] = [0, 10_000, 100_000, 1_000_000, 10_000_000];
 const MAX_DRAWN_BLOCKS: usize = 4000;
@@ -184,6 +186,7 @@ pub struct SyslumenApp {
     note_focus: FocusHandle,
     compare: Option<Arc<Trace>>,
     compare_label: Option<SharedString>,
+    pending_open: Option<(Vec<PathBuf>, u64)>,
 }
 
 impl SyslumenApp {
@@ -256,6 +259,7 @@ impl SyslumenApp {
             note_focus: cx.focus_handle(),
             compare: None,
             compare_label: None,
+            pending_open: None,
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
@@ -320,6 +324,15 @@ impl SyslumenApp {
             cx.notify();
             return;
         }
+        if total_size > MEMORY_WARNING_BYTES {
+            self.pending_open = Some((paths.to_vec(), total_size));
+            cx.notify();
+            return;
+        }
+        self.open_paths_now(paths, cx);
+    }
+
+    fn open_paths_now(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
         let paths = paths.to_vec();
         crate::log::info(format_args!(
             "opening {} file(s): {}",
@@ -1479,6 +1492,42 @@ impl SyslumenApp {
         .detach();
     }
 
+    /// First event where the two traces differ, scanning at most 100k events.
+    fn sequence_divergence(&self) -> Option<(usize, String, String)> {
+        const SCAN_LIMIT: usize = 100_000;
+        let other = self.compare.as_ref()?;
+        let text = self.trace.text.as_str();
+        let other_text = other.text.as_str();
+        let mut index = 0;
+        while index < self.trace.events.len() && index < other.events.len() && index < SCAN_LIMIT {
+            let a = &self.trace.events[index];
+            let b = &other.events[index];
+            if a.name.as_str(text) != b.name.as_str(other_text)
+                || a.args.as_str(text) != b.args.as_str(other_text)
+            {
+                return Some((
+                    index,
+                    format!("{} {}", a.name.as_str(text), a.args.as_str(text)),
+                    format!(
+                        "{} {}",
+                        b.name.as_str(other_text),
+                        b.args.as_str(other_text)
+                    ),
+                ));
+            }
+            index += 1;
+        }
+        if self.trace.events.len() == other.events.len() || index >= SCAN_LIMIT {
+            None
+        } else {
+            Some((
+                index,
+                event_signature(self.trace.events.get(index), text),
+                event_signature(other.events.get(index), other_text),
+            ))
+        }
+    }
+
     fn diff_rows(&self) -> Option<Vec<DiffRow>> {
         let other = self.compare.as_ref()?;
         let other_summary = other.summary();
@@ -1592,6 +1641,66 @@ impl Render for SyslumenApp {
 
         let root_focus = self.root_focus.clone();
 
+        let confirm_bar = self.pending_open.as_ref().map(|(paths, size)| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_1()
+                .bg(rgb(0x2a2515))
+                .border_b_1()
+                .border_color(rgb(0x4a4020))
+                .text_xs()
+                .child(format!(
+                    "{} file(s), {:.1} GB - a trace this large can need several GB of RAM.",
+                    paths.len(),
+                    *size as f64 / 1e9
+                ))
+                .child(
+                    div()
+                        .id("confirm-open")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(ACCENT))
+                        .bg(rgb(0x14301f))
+                        .hover(|style| style.bg(rgb(0x1a4029)))
+                        .on_click({
+                            let entity = entity.clone();
+                            let paths = paths.clone();
+                            move |_, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    this.pending_open = None;
+                                    this.open_paths_now(&paths, cx);
+                                });
+                            }
+                        })
+                        .child("Open anyway"),
+                )
+                .child(
+                    div()
+                        .id("cancel-open")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .hover(|style| style.bg(rgb(0x1b2430)))
+                        .on_click({
+                            let entity = entity.clone();
+                            move |_, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    this.pending_open = None;
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .child("Cancel"),
+                )
+        });
+
         div()
             .id("root")
             .track_focus(&root_focus)
@@ -1607,6 +1716,7 @@ impl Render for SyslumenApp {
                 _ => 13.,
             }))
             .child(header)
+            .children(confirm_bar)
             .children(error_banner)
             .child(body)
             .child(footer)
@@ -1638,6 +1748,13 @@ struct DiffRow {
     other_ns: u64,
     base_errors: usize,
     other_errors: usize,
+}
+
+fn event_signature(event: Option<&Event>, text: &str) -> String {
+    match event {
+        Some(event) => format!("{} {}", event.name.as_str(text), event.args.as_str(text)),
+        None => "<end>".to_owned(),
+    }
 }
 
 fn ret_key(ret: &Ret) -> (u8, i64) {
@@ -2628,6 +2745,48 @@ mod tests {
         cx.dispatch_keystroke(handle, gpui::Keystroke::parse("1").unwrap());
         window
             .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn warns_before_opening_huge_traces(cx: &mut gpui::TestAppContext) {
+        let path = std::env::temp_dir().join(format!("syslumen-huge-{}.log", std::process::id()));
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(1_600_000_000).unwrap();
+        drop(file);
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, cx| {
+                app.open_paths(std::slice::from_ref(&path), cx);
+                assert!(app.pending_open.is_some());
+                assert!(!app.loaded);
+                app.pending_open = None;
+            })
+            .unwrap();
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[gpui::test]
+    fn finds_the_first_sequence_difference(cx: &mut gpui::TestAppContext) {
+        let base = syslumen::model::parse(
+            "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000004>\n1 10:00:00.000010 read(3, \"x\", 1) = 1 <0.000002>\n",
+        );
+        let other = syslumen::model::parse(
+            "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000004>\n1 10:00:00.000010 write(3, \"x\", 1) = 1 <0.000002>\n",
+        );
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(base), "a.log", Tab::Diff, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                app.compare = Some(std::sync::Arc::new(other));
+                let (index, a, b) = app.sequence_divergence().unwrap();
+                assert_eq!(index, 1);
+                assert!(a.starts_with("read"));
+                assert!(b.starts_with("write"));
+            })
             .unwrap();
     }
 

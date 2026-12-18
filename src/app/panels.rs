@@ -848,6 +848,25 @@ impl SyslumenApp {
                     .child("clear"),
             );
 
+        let sequence_note = match self.sequence_divergence() {
+            None => div()
+                .px_3()
+                .py_2()
+                .text_xs()
+                .text_color(rgb(ACCENT))
+                .child("No sequence difference in the first 100k events."),
+            Some((index, a, b)) => div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .px_3()
+                .py_2()
+                .text_xs()
+                .child(format!("First sequence difference at event #{}", index + 1))
+                .child(div().text_color(rgb(MUTED)).child(format!("this:  {a}")))
+                .child(div().text_color(rgb(MUTED)).child(format!("other: {b}"))),
+        };
+
         let table_header = div()
             .flex()
             .items_center()
@@ -935,6 +954,7 @@ impl SyslumenApp {
             .flex_col()
             .size_full()
             .child(header)
+            .child(sequence_note)
             .child(table_header)
             .child(table)
             .into_any_element()

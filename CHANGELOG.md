@@ -19,6 +19,8 @@ All notable changes to Syslumen are documented here. The format follows
 - Field filters (`pid:`, `syscall:`, `path:`, `errno:`) and `-term` exclusion.
 - Clicking a summary row filters the events table by that syscall.
 - GPUI keystroke interaction test.
+- Confirmation before opening traces above 1.5 GB.
+- Diff tab reports the first event where the two traces diverge.
 
 ### Changed
 
