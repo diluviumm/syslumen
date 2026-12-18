@@ -638,19 +638,12 @@ impl SyslumenApp {
                 summary.errors += 1;
             }
             match summary.by_name.iter_mut().find(|agg| agg.name == name) {
-                Some(agg) => {
-                    agg.count += 1;
-                    agg.total_ns += duration;
-                    if failed {
-                        agg.errors += 1;
-                    }
+                Some(agg) => agg.record(duration, failed),
+                None => {
+                    let mut agg = NameAgg::new(name.to_owned());
+                    agg.record(duration, failed);
+                    summary.by_name.push(agg);
                 }
-                None => summary.by_name.push(NameAgg {
-                    name: name.to_owned(),
-                    count: 1,
-                    total_ns: duration,
-                    errors: usize::from(failed),
-                }),
             }
         }
         summary

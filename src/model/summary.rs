@@ -4,12 +4,70 @@ use std::collections::HashMap;
 
 use super::event::{EventKind, Ret, Trace};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Buckets of a log2 duration histogram; 48 covers every practical trace.
+const HISTOGRAM_BUCKETS: usize = 48;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NameAgg {
     pub name: String,
     pub count: usize,
     pub total_ns: u64,
     pub errors: usize,
+    /// Log2 histogram of durations, for approximate percentiles.
+    histogram: [u32; HISTOGRAM_BUCKETS],
+}
+
+impl Default for NameAgg {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            count: 0,
+            total_ns: 0,
+            errors: 0,
+            histogram: [0; HISTOGRAM_BUCKETS],
+        }
+    }
+}
+
+impl NameAgg {
+    pub fn new(name: String) -> Self {
+        Self {
+            name,
+            ..Self::default()
+        }
+    }
+
+    /// Adds one call to the aggregate.
+    pub fn record(&mut self, duration_ns: u64, failed: bool) {
+        self.count += 1;
+        self.total_ns += duration_ns;
+        if failed {
+            self.errors += 1;
+        }
+        let bucket = if duration_ns == 0 {
+            0
+        } else {
+            ((64 - duration_ns.leading_zeros()) as usize).min(HISTOGRAM_BUCKETS - 1)
+        };
+        self.histogram[bucket] += 1;
+    }
+
+    /// Approximate latency percentile in nanoseconds (lower bound of the
+    /// bucket where the cumulative count reaches `fraction`).
+    pub fn percentile(&self, fraction: f64) -> u64 {
+        if self.count == 0 {
+            return 0;
+        }
+        let target = ((self.count as f64) * fraction).ceil().max(1.0) as usize;
+        let mut seen = 0usize;
+        for (bucket, &count) in self.histogram.iter().enumerate() {
+            seen += count as usize;
+            if seen >= target {
+                return if bucket == 0 { 0 } else { 1u64 << (bucket - 1) };
+            }
+        }
+        0
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -27,15 +85,13 @@ impl Trace {
                 continue;
             }
             let name = event.name.as_str(self.text.as_str());
-            let agg = map.entry(name).or_insert_with(|| NameAgg {
-                name: name.to_owned(),
-                ..NameAgg::default()
-            });
-            agg.count += 1;
-            agg.total_ns += event.dur_ns.unwrap_or(0);
-            if matches!(&event.ret, Ret::Errno(_)) {
-                agg.errors += 1;
-            }
+            let agg = map
+                .entry(name)
+                .or_insert_with(|| NameAgg::new(name.to_owned()));
+            agg.record(
+                event.dur_ns.unwrap_or(0),
+                matches!(&event.ret, Ret::Errno(_)),
+            );
         }
 
         let mut by_name: Vec<NameAgg> = map.into_values().collect();
@@ -45,5 +101,24 @@ impl Trace {
             errors: by_name.iter().map(|a| a.errors).sum(),
             by_name,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NameAgg;
+
+    #[test]
+    fn percentiles_come_from_the_histogram() {
+        let mut agg = NameAgg::new("read".to_owned());
+        for duration in 1..=1000u64 {
+            agg.record(duration, duration.is_multiple_of(10));
+        }
+        assert_eq!(agg.count, 1000);
+        assert_eq!(agg.errors, 100);
+        assert!((256..=512).contains(&agg.percentile(0.5)));
+        assert!((512..=1024).contains(&agg.percentile(0.95)));
+        assert!((512..=1024).contains(&agg.percentile(0.99)));
+        assert_eq!(NameAgg::default().percentile(0.5), 0);
     }
 }

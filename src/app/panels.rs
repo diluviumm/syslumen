@@ -1059,7 +1059,7 @@ impl SyslumenApp {
                 .pb_2()
                 .child(div().text_sm().child("Syscalls ranked by number of calls"))
                 .child(div().text_xs().text_color(rgb(muted())).child(
-                    "Time is the sum of the syscall durations. Errors are calls that returned -1.",
+                    "Time is the sum of the syscall durations, p95 is approximate (log2 buckets). Errors are calls that returned -1.",
                 )),
         );
         rows = rows.child(div().pt_3().text_sm().child("Slowest calls"));
@@ -1155,6 +1155,7 @@ impl SyslumenApp {
                 .child(div().w(px(180.)).child("share"))
                 .child(div().w(px(60.)).text_right().child("calls"))
                 .child(div().w(px(80.)).text_right().child("total time"))
+                .child(div().w(px(70.)).text_right().child("p95"))
                 .child(div().w(px(50.)).text_right().child("errors")),
         );
         for (index, agg) in self.summary.by_name.iter().take(40).enumerate() {
@@ -1204,6 +1205,13 @@ impl SyslumenApp {
                             .w(px(80.))
                             .text_right()
                             .child(Self::format_dur(Some(agg.total_ns))),
+                    )
+                    .child(
+                        div()
+                            .w(px(70.))
+                            .text_right()
+                            .text_color(rgb(muted()))
+                            .child(Self::format_dur(Some(agg.percentile(0.95)))),
                     )
                     .child(
                         div()
