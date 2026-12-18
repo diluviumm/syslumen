@@ -140,7 +140,7 @@ impl SyslumenApp {
                 SortColumn::Pid,
                 sort,
                 widths[1],
-                false,
+                true,
             ))
             .child(Self::sort_header(
                 entity.clone(),
@@ -171,7 +171,7 @@ impl SyslumenApp {
                 SortColumn::Result,
                 sort,
                 widths[3],
-                false,
+                true,
             ))
             .child(Self::sort_header(
                 entity.clone(),
@@ -258,6 +258,7 @@ impl SyslumenApp {
                                 div()
                                     .w(px(widths[1]))
                                     .flex_shrink_0()
+                                    .text_right()
                                     .child(event.pid.to_string()),
                             )
                             .child(div().w(px(widths[2])).flex_shrink_0().truncate().child(
@@ -279,6 +280,7 @@ impl SyslumenApp {
                                 div()
                                     .w(px(widths[3]))
                                     .flex_shrink_0()
+                                    .text_right()
                                     .truncate()
                                     .child(Self::ret_text(event, text)),
                             )

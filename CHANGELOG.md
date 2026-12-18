@@ -6,6 +6,18 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The header drops the product name, puts `home` first and shows events,
+  syscalls, errors and unparsed as colored pills.
+- Header buttons are colored by meaning (open blue, settings purple, help green).
+- The pid and result columns are right aligned, matching duration.
+- The Settings window is capped to the screen and its content scrolls.
+
+### Removed
+
+- The export format section in Settings; the Export menu picks the format.
+
 ## [0.5.14] - 2026-12-18
 
 ### Changed

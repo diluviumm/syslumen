@@ -33,7 +33,27 @@ impl SyslumenApp {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().text_base().child("Syslumen"))
+                    .children(self.loaded.then(|| {
+                        div()
+                            .id("home")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(accent()))
+                            .bg(rgba(tint(accent())))
+                            .text_xs()
+                            .text_color(rgb(accent()))
+                            .hover(|style| style.bg(rgb(palette().accent_hover)))
+                            .tooltip(Self::tooltip_builder(tip_home))
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| this.go_home(cx));
+                                }
+                            })
+                            .child("home")
+                    }))
                     .child(div().text_color(rgb(muted())).child(if self.loading {
                         "opening...".to_owned()
                     } else {
@@ -44,26 +64,6 @@ impl SyslumenApp {
                             .text_xs()
                             .text_color(rgb(accent()))
                             .child(message.clone())
-                    }))
-                    .children(self.loaded.then(|| {
-                        div()
-                            .id("home")
-                            .px_2()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(rgb(border()))
-                            .bg(rgb(panel()))
-                            .text_xs()
-                            .text_color(rgb(muted()))
-                            .hover(|style| style.bg(rgb(palette().hover)))
-                            .tooltip(Self::tooltip_builder(tip_home))
-                            .on_click({
-                                let entity = entity.clone();
-                                move |_, _, cx| {
-                                    entity.update(cx, |this, cx| this.go_home(cx));
-                                }
-                            })
-                            .child("home")
                     })),
             )
             .child(
@@ -72,13 +72,35 @@ impl SyslumenApp {
                     .items_center()
                     .gap_3()
                     .children(self.loaded.then(|| {
-                        div().text_xs().text_color(rgb(muted())).child(format!(
-                            "{} events  |  {} syscalls  |  {} errors  |  {} unparsed",
-                            trace.events.len(),
-                            summary.syscalls,
-                            summary.errors,
-                            stats.unparsed
-                        ))
+                        let stat = |value: String, label: &'static str, color: u32| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgba(tint(color)))
+                                .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(rgb(color)))
+                                .child(div().text_xs().text_color(rgb(text())).child(value))
+                                .child(div().text_xs().text_color(rgb(muted())).child(label))
+                        };
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(stat(trace.events.len().to_string(), "events", accent()))
+                            .child(stat(
+                                summary.syscalls.to_string(),
+                                "syscalls",
+                                palette().cat_file,
+                            ))
+                            .child(stat(summary.errors.to_string(), "errors", error_text()))
+                            .child(stat(
+                                stats.unparsed.to_string(),
+                                "unparsed",
+                                palette().warning,
+                            ))
                     }))
                     .child(Self::activate(
                         div()
@@ -87,7 +109,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(border()))
+                            .border_color(rgb(palette().cat_file))
+                            .bg(rgba(tint(palette().cat_file)))
+                            .text_color(rgb(palette().cat_file))
                             .text_xs()
                             .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(tip_open.clone()))
@@ -114,7 +138,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(border()))
+                            .border_color(rgb(palette().cat_mem))
+                            .bg(rgba(tint(palette().cat_mem)))
+                            .text_color(rgb(palette().cat_mem))
                             .text_xs()
                             .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(tip_settings))
@@ -146,7 +172,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(border()))
+                            .border_color(rgb(accent()))
+                            .bg(rgba(tint(accent())))
+                            .text_color(rgb(accent()))
                             .text_xs()
                             .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(tip_help))

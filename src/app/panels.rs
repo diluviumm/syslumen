@@ -684,7 +684,6 @@ impl SyslumenApp {
         let density = self.settings.density;
         let theme_choice = self.settings.theme;
         let font_size = self.settings.font_size;
-        let export_format = self.settings.export_format;
         let delay = self.settings.tooltip_delay_ms;
         let restore = self.settings.restore_last;
         let path = Settings::path()
@@ -697,12 +696,14 @@ impl SyslumenApp {
             .left_0()
             .size_full()
             .bg(rgba(0x000000cc))
+            .p_4()
             .flex()
             .items_center()
             .justify_center()
             .child(
                 div()
-                    .w(px(560.))
+                    .w(px(620.))
+                    .max_h_full()
                     .rounded_lg()
                     .bg(rgb(palette().panel))
                     .border_1()
@@ -751,40 +752,6 @@ impl SyslumenApp {
                             .flex_1()
                             .id("settings-scroll")
                             .overflow_y_scroll()
-                            .child(section(
-                                "Export format",
-                                div()
-                                    .flex()
-                                    .gap_2()
-                                    .child(chip(
-                                        "export-csv",
-                                        ExportFormat::Csv.label(),
-                                        export_format == ExportFormat::Csv,
-                                        entity.clone(),
-                                        |this| this.settings.export_format = ExportFormat::Csv,
-                                    ))
-                                    .child(chip(
-                                        "export-json",
-                                        ExportFormat::Json.label(),
-                                        export_format == ExportFormat::Json,
-                                        entity.clone(),
-                                        |this| this.settings.export_format = ExportFormat::Json,
-                                    ))
-                                    .child(chip(
-                                        "export-md",
-                                        ExportFormat::Markdown.label(),
-                                        export_format == ExportFormat::Markdown,
-                                        entity.clone(),
-                                        |this| this.settings.export_format = ExportFormat::Markdown,
-                                    ))
-                                    .child(chip(
-                                        "export-html",
-                                        ExportFormat::Html.label(),
-                                        export_format == ExportFormat::Html,
-                                        entity.clone(),
-                                        |this| this.settings.export_format = ExportFormat::Html,
-                                    )),
-                            ))
                             .child(section(
                                 "Text size",
                                 div()
