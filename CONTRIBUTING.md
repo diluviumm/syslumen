@@ -42,6 +42,16 @@ mostly exercised by the GPUI smoke tests).
 `tests/property.rs` feeds the parser line soup, arbitrary Unicode and
 unfinished/resumed pairs; it runs on stable as part of `cargo test`.
 
+Mutation testing for one module (needs `cargo-mutants`; the GUI is skipped so
+each mutant builds in about a second, and the scratch space must stay off the
+small `/tmp` tmpfs):
+
+```sh
+cargo install cargo-mutants --locked
+TMPDIR=~/.cache/mutants cargo mutants --file src/model/summary.rs \
+  --no-default-features --copy-target false
+```
+
 Fuzzing needs nightly and `cargo-fuzz`:
 
 ```sh

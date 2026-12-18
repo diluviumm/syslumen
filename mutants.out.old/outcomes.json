@@ -1,0 +1,1918 @@
+{
+  "outcomes": [
+    {
+      "scenario": "Baseline",
+      "summary": "Success",
+      "log_path": "log/baseline.log",
+      "diff_path": null,
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 83.41132517,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 1.268440719,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:42:9: replace NameAgg::record with ()",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 42,
+              "column": 9
+            },
+            "end": {
+              "line": 52,
+              "column": 37
+            }
+          },
+          "replacement": "()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_42_col_9.log",
+      "diff_path": "diff/src__model__summary.rs_line_42_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.055957505,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.455089798,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:42:20: replace += with -= in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 42,
+              "column": 20
+            },
+            "end": {
+              "line": 42,
+              "column": 22
+            }
+          },
+          "replacement": "-=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_42_col_20.log",
+      "diff_path": "diff/src__model__summary.rs_line_42_col_20.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.058226768,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.507083256,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:42:20: replace += with *= in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 42,
+              "column": 20
+            },
+            "end": {
+              "line": 42,
+              "column": 22
+            }
+          },
+          "replacement": "*=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_42_col_20_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_42_col_20_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.964795951,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.503683315,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:43:23: replace += with -= in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 43,
+              "column": 23
+            },
+            "end": {
+              "line": 43,
+              "column": 25
+            }
+          },
+          "replacement": "-=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_43_col_23.log",
+      "diff_path": "diff/src__model__summary.rs_line_43_col_23.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.05901593,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.504278906,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:43:23: replace += with *= in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 43,
+              "column": 23
+            },
+            "end": {
+              "line": 43,
+              "column": 25
+            }
+          },
+          "replacement": "*=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_43_col_23_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_43_col_23_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.956509461,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.50418758,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:45:25: replace += with -= in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 45,
+              "column": 25
+            },
+            "end": {
+              "line": 45,
+              "column": 27
+            }
+          },
+          "replacement": "-=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_45_col_25.log",
+      "diff_path": "diff/src__model__summary.rs_line_45_col_25.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.907126892,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.453636723,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:45:25: replace += with *= in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 45,
+              "column": 25
+            },
+            "end": {
+              "line": 45,
+              "column": 27
+            }
+          },
+          "replacement": "*=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_45_col_25_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_45_col_25_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.959391919,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.457029758,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:47:37: replace == with != in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 47,
+              "column": 37
+            },
+            "end": {
+              "line": 47,
+              "column": 39
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_47_col_37.log",
+      "diff_path": "diff/src__model__summary.rs_line_47_col_37.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.055432319,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.503037529,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:50:18: replace - with + in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 50,
+              "column": 18
+            },
+            "end": {
+              "line": 50,
+              "column": 19
+            }
+          },
+          "replacement": "+",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_50_col_18.log",
+      "diff_path": "diff/src__model__summary.rs_line_50_col_18.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.104512387,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.503453196,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:50:18: replace - with / in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 50,
+              "column": 18
+            },
+            "end": {
+              "line": 50,
+              "column": 19
+            }
+          },
+          "replacement": "/",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_50_col_18_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_50_col_18_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.057200337,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.507183705,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:50:81: replace - with + in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 50,
+              "column": 81
+            },
+            "end": {
+              "line": 50,
+              "column": 82
+            }
+          },
+          "replacement": "+",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "MissedMutant",
+      "log_path": "log/src__model__summary.rs_line_50_col_81.log",
+      "diff_path": "diff/src__model__summary.rs_line_50_col_81.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.0549275,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.814860423,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:50:81: replace - with / in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 50,
+              "column": 81
+            },
+            "end": {
+              "line": 50,
+              "column": 82
+            }
+          },
+          "replacement": "/",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "MissedMutant",
+      "log_path": "log/src__model__summary.rs_line_50_col_81_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_50_col_81_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.060078641,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.604613527,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:52:32: replace += with -= in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 52,
+              "column": 32
+            },
+            "end": {
+              "line": 52,
+              "column": 34
+            }
+          },
+          "replacement": "-=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_52_col_32.log",
+      "diff_path": "diff/src__model__summary.rs_line_52_col_32.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.008248242,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.458567434,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:52:32: replace += with *= in NameAgg::record",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::record",
+            "return_type": "",
+            "span": {
+              "start": {
+                "line": 40,
+                "column": 5
+              },
+              "end": {
+                "line": 53,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 52,
+              "column": 32
+            },
+            "end": {
+              "line": 52,
+              "column": 34
+            }
+          },
+          "replacement": "*=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_52_col_32_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_52_col_32_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.157635496,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.452266791,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:58:9: replace NameAgg::percentile -> u64 with 0",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 58,
+              "column": 9
+            },
+            "end": {
+              "line": 69,
+              "column": 10
+            }
+          },
+          "replacement": "0",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_58_col_9.log",
+      "diff_path": "diff/src__model__summary.rs_line_58_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.357471342,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.504290477,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:58:9: replace NameAgg::percentile -> u64 with 1",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 58,
+              "column": 9
+            },
+            "end": {
+              "line": 69,
+              "column": 10
+            }
+          },
+          "replacement": "1",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_58_col_9_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_58_col_9_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.11158968,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.504984425,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:58:23: replace == with != in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 58,
+              "column": 23
+            },
+            "end": {
+              "line": 58,
+              "column": 25
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_58_col_23.log",
+      "diff_path": "diff/src__model__summary.rs_line_58_col_23.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.218761126,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.506080478,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:61:43: replace * with + in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 61,
+              "column": 43
+            },
+            "end": {
+              "line": 61,
+              "column": 44
+            }
+          },
+          "replacement": "+",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_61_col_43.log",
+      "diff_path": "diff/src__model__summary.rs_line_61_col_43.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.909062684,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.506497476,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:61:43: replace * with / in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 61,
+              "column": 43
+            },
+            "end": {
+              "line": 61,
+              "column": 44
+            }
+          },
+          "replacement": "/",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_61_col_43_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_61_col_43_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.956043093,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.453200245,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:64:18: replace += with -= in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 64,
+              "column": 18
+            },
+            "end": {
+              "line": 64,
+              "column": 20
+            }
+          },
+          "replacement": "-=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_64_col_18.log",
+      "diff_path": "diff/src__model__summary.rs_line_64_col_18.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.95440612,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.453859136,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:64:18: replace += with *= in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 64,
+              "column": 18
+            },
+            "end": {
+              "line": 64,
+              "column": 20
+            }
+          },
+          "replacement": "*=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_64_col_18_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_64_col_18_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.962095319,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.461815526,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:65:21: replace >= with < in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 65,
+              "column": 21
+            },
+            "end": {
+              "line": 65,
+              "column": 23
+            }
+          },
+          "replacement": "<",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_65_col_21.log",
+      "diff_path": "diff/src__model__summary.rs_line_65_col_21.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.957154894,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.454330691,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:66:34: replace == with != in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 66,
+              "column": 34
+            },
+            "end": {
+              "line": 66,
+              "column": 36
+            }
+          },
+          "replacement": "!=",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_66_col_34.log",
+      "diff_path": "diff/src__model__summary.rs_line_66_col_34.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.95500377,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.453619511,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:66:57: replace << with >> in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 66,
+              "column": 57
+            },
+            "end": {
+              "line": 66,
+              "column": 59
+            }
+          },
+          "replacement": ">>",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_66_col_57.log",
+      "diff_path": "diff/src__model__summary.rs_line_66_col_57.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.954396441,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.457268415,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:66:68: replace - with + in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 66,
+              "column": 68
+            },
+            "end": {
+              "line": 66,
+              "column": 69
+            }
+          },
+          "replacement": "+",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_66_col_68.log",
+      "diff_path": "diff/src__model__summary.rs_line_66_col_68.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 0.855723591,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.453119701,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:66:68: replace - with / in NameAgg::percentile",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "NameAgg::percentile",
+            "return_type": "-> u64",
+            "span": {
+              "start": {
+                "line": 55,
+                "column": 5
+              },
+              "end": {
+                "line": 70,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 66,
+              "column": 68
+            },
+            "end": {
+              "line": 66,
+              "column": 69
+            }
+          },
+          "replacement": "/",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_66_col_68_001.log",
+      "diff_path": "diff/src__model__summary.rs_line_66_col_68_001.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.00458751,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.45228336,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:82:9: replace Trace::summary -> Summary with Default::default()",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "Trace::summary",
+            "return_type": "-> Summary",
+            "span": {
+              "start": {
+                "line": 81,
+                "column": 5
+              },
+              "end": {
+                "line": 104,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 82,
+              "column": 9
+            },
+            "end": {
+              "line": 103,
+              "column": 10
+            }
+          },
+          "replacement": "Default::default()",
+          "genre": "FnValue"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_82_col_9.log",
+      "diff_path": "diff/src__model__summary.rs_line_82_col_9.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.455862225,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.452554132,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    },
+    {
+      "scenario": {
+        "Mutant": {
+          "name": "src/model/summary.rs:84:27: replace != with == in Trace::summary",
+          "package": "syslumen",
+          "file": "src/model/summary.rs",
+          "function": {
+            "function_name": "Trace::summary",
+            "return_type": "-> Summary",
+            "span": {
+              "start": {
+                "line": 81,
+                "column": 5
+              },
+              "end": {
+                "line": 104,
+                "column": 6
+              }
+            }
+          },
+          "span": {
+            "start": {
+              "line": 84,
+              "column": 27
+            },
+            "end": {
+              "line": 84,
+              "column": 29
+            }
+          },
+          "replacement": "==",
+          "genre": "BinaryOperator"
+        }
+      },
+      "summary": "CaughtMutant",
+      "log_path": "log/src__model__summary.rs_line_84_col_27.log",
+      "diff_path": "diff/src__model__summary.rs_line_84_col_27.diff",
+      "phase_results": [
+        {
+          "phase": "Build",
+          "duration": 1.209398679,
+          "process_status": "Success",
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--no-run",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        },
+        {
+          "phase": "Test",
+          "duration": 0.452225585,
+          "process_status": {
+            "Failure": 101
+          },
+          "argv": [
+            "/home/mael/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "--verbose",
+            "--package=syslumen@0.5.9",
+            "--no-default-features"
+          ]
+        }
+      ]
+    }
+  ],
+  "total_mutants": 28,
+  "missed": 2,
+  "caught": 26,
+  "timeout": 0,
+  "unviable": 0,
+  "success": 0,
+  "start_time": "2026-12-18T09:48:37.48751614Z",
+  "end_time": "2026-12-18T09:50:46.653724878Z",
+  "cargo_mutants_version": "27.1.0"
+}

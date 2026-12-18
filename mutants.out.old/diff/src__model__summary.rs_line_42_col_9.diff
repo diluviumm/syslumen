@@ -1,0 +1,31 @@
+--- src/model/summary.rs
++++ replace NameAgg::record with ()
+@@ -34,27 +34,17 @@
+         Self {
+             name,
+             ..Self::default()
+         }
+     }
+ 
+     /// Adds one call to the aggregate.
+     pub fn record(&mut self, duration_ns: u64, failed: bool) {
+-        self.count += 1;
+-        self.total_ns += duration_ns;
+-        if failed {
+-            self.errors += 1;
+-        }
+-        let bucket = if duration_ns == 0 {
+-            0
+-        } else {
+-            ((64 - duration_ns.leading_zeros()) as usize).min(HISTOGRAM_BUCKETS - 1)
+-        };
+-        self.histogram[bucket] += 1;
++        () /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Approximate latency percentile in nanoseconds (lower bound of the
+     /// bucket where the cumulative count reaches `fraction`).
+     pub fn percentile(&self, fraction: f64) -> u64 {
+         if self.count == 0 {
+             return 0;
+         }

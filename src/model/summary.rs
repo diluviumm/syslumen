@@ -116,9 +116,16 @@ mod tests {
         }
         assert_eq!(agg.count, 1000);
         assert_eq!(agg.errors, 100);
-        assert!((256..=512).contains(&agg.percentile(0.5)));
-        assert!((512..=1024).contains(&agg.percentile(0.95)));
-        assert!((512..=1024).contains(&agg.percentile(0.99)));
+        // Buckets: [1], [2,3], [4,7], ... so the lower bound is exact.
+        assert_eq!(agg.percentile(0.5), 256);
+        assert_eq!(agg.percentile(0.95), 512);
+        assert_eq!(agg.percentile(0.99), 512);
         assert_eq!(NameAgg::default().percentile(0.5), 0);
+
+        // An absurd duration must be clamped, not index past the histogram.
+        let mut huge = NameAgg::new("huge".to_owned());
+        huge.record(u64::MAX, false);
+        assert_eq!(huge.count, 1);
+        assert!(huge.percentile(0.5) > 0);
     }
 }

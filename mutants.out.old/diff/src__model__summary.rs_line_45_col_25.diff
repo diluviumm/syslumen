@@ -1,0 +1,21 @@
+--- src/model/summary.rs
++++ replace += with -= in NameAgg::record
+@@ -37,17 +37,17 @@
+         }
+     }
+ 
+     /// Adds one call to the aggregate.
+     pub fn record(&mut self, duration_ns: u64, failed: bool) {
+         self.count += 1;
+         self.total_ns += duration_ns;
+         if failed {
+-            self.errors += 1;
++            self.errors -= /* ~ changed by cargo-mutants ~ */ 1;
+         }
+         let bucket = if duration_ns == 0 {
+             0
+         } else {
+             ((64 - duration_ns.leading_zeros()) as usize).min(HISTOGRAM_BUCKETS - 1)
+         };
+         self.histogram[bucket] += 1;
+     }

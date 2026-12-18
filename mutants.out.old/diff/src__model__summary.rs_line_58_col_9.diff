@@ -1,0 +1,32 @@
+--- src/model/summary.rs
++++ replace NameAgg::percentile -> u64 with 0
+@@ -50,28 +50,17 @@
+             ((64 - duration_ns.leading_zeros()) as usize).min(HISTOGRAM_BUCKETS - 1)
+         };
+         self.histogram[bucket] += 1;
+     }
+ 
+     /// Approximate latency percentile in nanoseconds (lower bound of the
+     /// bucket where the cumulative count reaches `fraction`).
+     pub fn percentile(&self, fraction: f64) -> u64 {
+-        if self.count == 0 {
+-            return 0;
+-        }
+-        let target = ((self.count as f64) * fraction).ceil().max(1.0) as usize;
+-        let mut seen = 0usize;
+-        for (bucket, &count) in self.histogram.iter().enumerate() {
+-            seen += count as usize;
+-            if seen >= target {
+-                return if bucket == 0 { 0 } else { 1u64 << (bucket - 1) };
+-            }
+-        }
+-        0
++        0 /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ #[derive(Clone, Debug, Default, PartialEq, Eq)]
+ pub struct Summary {
+     pub syscalls: usize,
+     pub errors: usize,
+     pub by_name: Vec<NameAgg>,
