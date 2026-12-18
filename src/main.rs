@@ -27,7 +27,13 @@ fn main() {
                 std::process::exit(1);
             })
         };
-        match print_summary(&text) {
+        let json = args.next().as_deref() == Some("--json");
+        let result = if json {
+            print_summary_json(&text)
+        } else {
+            print_summary(&text)
+        };
+        match result {
             Ok(()) => {}
             Err(err) if err.kind() == std::io::ErrorKind::BrokenPipe => {}
             Err(err) => {
@@ -169,6 +175,7 @@ fn main() {
         None => (None, "no trace open".to_owned()),
     };
 
+    let startup = settings::Settings::load();
     application().run(move |cx: &mut App| {
         cx.open_window(
             WindowOptions {
@@ -180,7 +187,7 @@ fn main() {
                 }),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
-                    size(px(1400.), px(900.)),
+                    size(px(startup.window_width), px(startup.window_height)),
                     cx,
                 ))),
                 ..Default::default()
@@ -218,6 +225,7 @@ Options:
   --follow              reload the trace when the file grows
   --run <COMMAND>       run a command under strace and open its trace
   --summary <FILE>      print a terminal summary and exit
+                        add --json for machine-readable output
   -h, --help            show this help
   -V, --version         show the version
 
@@ -298,6 +306,37 @@ fn print_summary(text: &str) -> std::io::Result<()> {
             agg.name
         )?;
     }
+    Ok(())
+}
+
+fn print_summary_json(text: &str) -> std::io::Result<()> {
+    let trace = parse(text);
+    let summary = trace.summary();
+    let by_name: Vec<serde_json::Value> = summary
+        .by_name
+        .iter()
+        .map(|agg| {
+            serde_json::json!({
+                "name": agg.name.as_str(),
+                "count": agg.count,
+                "total_ns": agg.total_ns,
+                "errors": agg.errors,
+            })
+        })
+        .collect();
+    let value = serde_json::json!({
+        "lines": trace.stats.lines,
+        "parsed": trace.stats.parsed,
+        "unparsed": trace.stats.unparsed,
+        "events": trace.events.len(),
+        "syscalls": summary.syscalls,
+        "errors": summary.errors,
+        "by_name": by_name,
+    });
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    serde_json::to_writer_pretty(&mut out, &value)?;
+    writeln!(out)?;
     Ok(())
 }
 

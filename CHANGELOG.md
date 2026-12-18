@@ -10,6 +10,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 - CSV, JSON and Markdown exports are streamed to the file from the background
   executor instead of being built as one large string on the UI thread.
+- Window size is remembered; settings writes are debounced and flushed on exit.
+- `--summary --json` prints machine-readable output.
 
 ## [0.3.1] - 2026-12-18
 

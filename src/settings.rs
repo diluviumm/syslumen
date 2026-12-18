@@ -39,6 +39,8 @@ pub struct Settings {
     pub notes: HashMap<String, HashMap<usize, String>>,
     pub font_size: u8,
     pub export_format: ExportFormat,
+    pub window_width: f32,
+    pub window_height: f32,
 }
 
 impl Default for Settings {
@@ -54,6 +56,8 @@ impl Default for Settings {
             notes: HashMap::new(),
             font_size: 1,
             export_format: ExportFormat::Csv,
+            window_width: 1400.0,
+            window_height: 900.0,
         }
     }
 }
@@ -170,6 +174,8 @@ mod tests {
             )]),
             font_size: 2,
             export_format: ExportFormat::Json,
+            window_width: 1200.0,
+            window_height: 800.0,
             saved_filters: vec![SavedFilter {
                 label: "openat + errors".to_owned(),
                 query: "openat".to_owned(),
@@ -188,6 +194,8 @@ mod tests {
         assert_eq!(back.notes["/tmp/trace.log"][&7], "slow call");
         assert_eq!(back.font_size, 2);
         assert_eq!(back.export_format, ExportFormat::Json);
+        assert_eq!(back.window_width, 1200.0);
+        assert_eq!(back.window_height, 800.0);
         assert_eq!(back.saved_filters.len(), 1);
         assert_eq!(back.saved_filters[0].query, "openat");
         assert!(back.saved_filters[0].errors_only);

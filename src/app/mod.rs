@@ -146,6 +146,9 @@ pub struct SyslumenApp {
     show_help: bool,
     show_settings: bool,
     settings: Settings,
+    last_window: (f32, f32),
+    settings_generation: u64,
+    settings_pending: bool,
     tooltips: HashMap<&'static str, Entity<TooltipView>>,
     selected: Option<usize>,
     query: String,
@@ -203,6 +206,8 @@ impl SyslumenApp {
         let summary = trace.summary();
         let t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
         let t_max = trace.events.iter().map(|e| e.t_ns).max().unwrap_or(1);
+        let settings = Settings::load();
+        let last_window = (settings.window_width, settings.window_height);
         let mut this = Self {
             trace: Arc::new(trace),
             label: label.into(),
@@ -212,7 +217,10 @@ impl SyslumenApp {
             error: None,
             show_help: false,
             show_settings: false,
-            settings: Settings::load(),
+            settings,
+            last_window,
+            settings_generation: 0,
+            settings_pending: false,
             tooltips: HashMap::new(),
             selected: None,
             query: String::new(),
@@ -961,6 +969,37 @@ impl SyslumenApp {
         self.lanes = Arc::new(lanes);
     }
 
+    /// Coalesces settings writes, for example while a window is resized.
+    fn save_settings_soon(&mut self, cx: &mut Context<Self>) {
+        self.settings_generation += 1;
+        self.settings_pending = true;
+        let generation = self.settings_generation;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(400))
+                .await;
+            let _ = this.update(cx, |this, _| {
+                if this.settings_generation == generation {
+                    this.settings_pending = false;
+                    this.settings.save();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn track_window_size(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let bounds = window.bounds().size;
+        let size = (bounds.width.as_f32(), bounds.height.as_f32());
+        if size == self.last_window {
+            return;
+        }
+        self.last_window = size;
+        self.settings.window_width = size.0;
+        self.settings.window_height = size.1;
+        self.save_settings_soon(cx);
+    }
+
     /// Coalesces keystrokes so a large trace is filtered once, not per key.
     fn schedule_filter(&mut self, cx: &mut Context<Self>) {
         self.filter_generation += 1;
@@ -1423,6 +1462,7 @@ impl SyslumenApp {
 
 impl Render for SyslumenApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.track_window_size(window, cx);
         let trace = self.trace.clone();
         let visible = self.visible.clone();
         let entity = cx.entity();
@@ -2289,6 +2329,14 @@ impl SyslumenApp {
     }
 }
 
+impl Drop for SyslumenApp {
+    fn drop(&mut self) {
+        if self.settings_pending {
+            self.settings.save();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -2370,7 +2418,7 @@ mod tests {
         }
 
         window
-            .update(cx, |app, _, _| {
+            .update(cx, |app, window, _| {
                 app.query = "openat".to_owned();
                 app.apply_filter();
                 assert!(!app.visible.is_empty());
@@ -2406,6 +2454,12 @@ mod tests {
                 let csv = String::from_utf8(csv).unwrap();
                 assert!(csv.starts_with("time,pid,syscall,args,result,duration_ns,raw\n"));
                 assert_eq!(csv.lines().count(), app.visible.len() + 1);
+                // The test window has a different size; do not persist it.
+                assert_eq!(
+                    app.settings.window_width,
+                    window.bounds().size.width.as_f32()
+                );
+                app.settings_pending = false;
             })
             .unwrap();
     }

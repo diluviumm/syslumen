@@ -46,3 +46,16 @@ fn summary_reads_stdin() {
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout).contains("events=1"));
 }
+
+#[test]
+fn summary_json_is_valid() {
+    let output = Command::new(env!("CARGO_BIN_EXE_syslumen"))
+        .args(["--summary", "samples/demo.log", "--json"])
+        .output()
+        .expect("syslumen binary runs");
+    assert!(output.status.success());
+    let value: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("stdout is valid JSON");
+    assert!(value["events"].as_u64().unwrap() > 0);
+    assert!(!value["by_name"].as_array().unwrap().is_empty());
+}
