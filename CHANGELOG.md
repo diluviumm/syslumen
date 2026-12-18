@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.12] - 2026-12-18
+
 ### Changed
 
 - The filter chips carry semantic colors (errors red, duration amber, bookmarks
