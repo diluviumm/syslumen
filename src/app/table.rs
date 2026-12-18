@@ -227,6 +227,9 @@ impl SyslumenApp {
                             .border_color(rgb(palette().surface))
                             .bg(rgb(background))
                             .id(("row", event_index))
+                            // Roving tab index: only the selected row is in the tab order.
+                            .tab_stop(is_selected)
+                            .focus(|style| style.border_color(rgb(accent())))
                             .hover(|style| style.bg(rgb(palette().surface)))
                             .tooltip(Self::tooltip_builder(row_tip.clone()))
                             .tooltip_show_delay(Self::tooltip_delay())

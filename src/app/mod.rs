@@ -1762,9 +1762,10 @@ impl SyslumenApp {
     fn activate(
         el: gpui::Stateful<Div>,
         entity: Entity<Self>,
+        focusable: bool,
         action: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) -> gpui::Stateful<Div> {
-        el.tab_stop(true)
+        el.tab_stop(focusable)
             .focus(|style| style.border_color(rgb(accent())))
             .on_key_down({
                 let entity = entity.clone();
@@ -1787,6 +1788,7 @@ impl SyslumenApp {
         tab: Tab,
         active: Tab,
         tip: Entity<TooltipView>,
+        focusable: bool,
     ) -> impl IntoElement {
         let key_entity = entity.clone();
         Self::activate(
@@ -1817,6 +1819,7 @@ impl SyslumenApp {
                     Tab::Diff => "4",
                 }),
             key_entity,
+            focusable,
             move |this, _cx| this.tab = tab,
         )
     }

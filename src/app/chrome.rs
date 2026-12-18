@@ -12,6 +12,7 @@ impl SyslumenApp {
         let trace = self.trace.clone();
         let summary = self.summary.clone();
         let stats = trace.stats;
+        let modal = self.show_help || self.show_settings || self.show_export_menu;
         let tip_open = self.tip("Open a trace file from disk.", cx);
         let tip_settings = self.tip(
             "Settings: row density, tooltip delay and restoring the last trace.",
@@ -103,6 +104,7 @@ impl SyslumenApp {
                             .role(Role::Button)
                             .aria_label("Open a trace file"),
                         entity.clone(),
+                        !modal,
                         |this, cx| this.pick_file(cx),
                     ))
                     .child(Self::activate(
@@ -131,6 +133,7 @@ impl SyslumenApp {
                             .role(Role::Button)
                             .aria_label("Open settings"),
                         entity.clone(),
+                        !modal,
                         |this, _cx| {
                             this.show_settings = !this.show_settings;
                             this.show_help = false;
@@ -163,6 +166,7 @@ impl SyslumenApp {
                             .aria_label("Open help")
                             .aria_keyshortcuts("?"),
                         entity.clone(),
+                        !modal,
                         |this, _cx| {
                             this.show_help = !this.show_help;
                             this.show_settings = false;
@@ -176,6 +180,7 @@ impl SyslumenApp {
         entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let modal = self.show_help || self.show_settings || self.show_export_menu;
         let active_tab = self.tab;
         let tip_events = self.tip(
             "Table of every syscall: time, thread, syscall, arguments, result, duration.",
@@ -208,6 +213,7 @@ impl SyslumenApp {
                 Tab::Events,
                 active_tab,
                 tip_events,
+                !modal,
             ))
             .child(Self::tab_button(
                 entity.clone(),
@@ -216,6 +222,7 @@ impl SyslumenApp {
                 Tab::Timeline,
                 active_tab,
                 tip_timeline,
+                !modal,
             ))
             .child(Self::tab_button(
                 entity.clone(),
@@ -224,6 +231,7 @@ impl SyslumenApp {
                 Tab::Summary,
                 active_tab,
                 tip_summary,
+                !modal,
             ))
             .child(Self::tab_button(
                 entity.clone(),
@@ -232,6 +240,7 @@ impl SyslumenApp {
                 Tab::Diff,
                 active_tab,
                 tip_diff,
+                !modal,
             ));
         tab_bar.into_any_element()
     }
@@ -242,6 +251,7 @@ impl SyslumenApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let modal = self.show_help || self.show_settings || self.show_export_menu;
         let trace = self.trace.clone();
         let query = self.query.clone();
         let errors_only = self.errors_only;
@@ -344,7 +354,7 @@ impl SyslumenApp {
                             })
                             .child("x")
                     }))
-                    .tab_stop(true)
+                    .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -381,7 +391,7 @@ impl SyslumenApp {
                     })
                     .text_color(rgb(error_text()))
                     .child("errors only")
-                    .tab_stop(true)
+                    .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -423,7 +433,7 @@ impl SyslumenApp {
                     } else {
                         format!(">= {}", Self::format_dur(Some(min_duration)))
                     })
-                    .tab_stop(true)
+                    .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -483,7 +493,7 @@ impl SyslumenApp {
                     })
                     .text_color(rgb(palette().cat_mem))
                     .child(format!("bookmarks ({bookmark_count})"))
-                    .tab_stop(true)
+                    .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -545,7 +555,7 @@ impl SyslumenApp {
                     })
                     .text_color(rgb(palette().cat_net))
                     .child(format!("notes ({note_count})"))
-                    .tab_stop(true)
+                    .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -580,7 +590,7 @@ impl SyslumenApp {
                     })
                     .text_color(rgb(accent()))
                     .child(if follow { "following" } else { "follow" })
-                    .tab_stop(true)
+                    .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -610,7 +620,7 @@ impl SyslumenApp {
                         }
                     })
                     .child("Export")
-                    .tab_stop(true)
+                    .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {

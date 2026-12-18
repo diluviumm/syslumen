@@ -6,6 +6,13 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Focus is trapped in an open modal: background tabs, buttons and chips leave
+  the tab order.
+- The event table uses a roving tab index: only the selected row is in the tab
+  order and it shows a focus ring.
+
 ## [0.5.12] - 2026-12-18
 
 ### Changed
