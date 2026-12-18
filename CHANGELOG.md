@@ -6,6 +6,12 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.14] - 2026-12-18
+
+### Changed
+
+- Settings chips are keyboard reachable, so Tab cycles inside the modal.
+
 ## [0.5.13] - 2026-12-18
 
 ### Changed

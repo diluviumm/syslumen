@@ -642,6 +642,7 @@ impl SyslumenApp {
                     active: bool,
                     entity: Entity<Self>,
                     apply: fn(&mut Self)| {
+            let key_entity = entity.clone();
             div()
                 .id(id)
                 .px_3()
@@ -656,12 +657,26 @@ impl SyslumenApp {
                     text()
                 }))
                 .hover(|style| style.bg(rgb(palette().hover)))
+                .tab_stop(true)
+                .focus(|style| style.border_color(rgb(accent())))
                 .on_click(move |_, _, cx| {
                     entity.update(cx, |this, cx| {
                         apply(this);
                         this.settings.save();
                         cx.notify();
                     });
+                })
+                .on_key_down({
+                    let entity = key_entity;
+                    move |event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            entity.update(cx, |this, cx| {
+                                apply(this);
+                                this.settings.save();
+                                cx.notify();
+                            });
+                        }
+                    }
                 })
                 .child(label)
         };
