@@ -6,6 +6,17 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An open modal now owns the keyboard: shortcuts no longer change state behind
+  it and Escape always closes it.
+
+### Changed
+
+- The GUI is an optional `gui` feature (enabled by default), so the library
+  builds and tests without GPUI; docs.rs documents the library only.
+- CI builds and tests the library without the GUI.
+
 ### Added
 
 - Light theme, switchable in Settings; every color now comes from one palette.

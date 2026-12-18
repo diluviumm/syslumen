@@ -1243,6 +1243,15 @@ impl SyslumenApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // An open modal owns the keyboard: only Escape does something.
+        if self.show_help || self.show_settings {
+            if event.keystroke.key.as_str() == "escape" {
+                self.show_help = false;
+                self.show_settings = false;
+                cx.notify();
+            }
+            return;
+        }
         if self.focus.is_focused(window) || self.command_focus.is_focused(window) {
             return;
         }
@@ -1315,11 +1324,7 @@ impl SyslumenApp {
                 cx.notify();
             }
             "escape" => {
-                if self.show_help {
-                    self.show_help = false;
-                } else if self.show_settings {
-                    self.show_settings = false;
-                } else if self.selected.is_some() {
+                if self.selected.is_some() {
                     self.selected = None;
                     self.copied = false;
                 } else if !self.query.is_empty() {
@@ -2228,6 +2233,21 @@ mod tests {
                 (palette.accent, palette.bg, "accent on bg"),
                 (palette.accent, palette.panel, "accent on panel"),
                 (palette.warning, palette.warning_bg, "warning on warning bg"),
+                (palette.text, palette.selected, "text on selected"),
+                (palette.text, palette.surface, "text on surface"),
+                (palette.muted, palette.row_alt, "muted on row alt"),
+                (palette.muted, palette.canvas, "muted on canvas"),
+                (palette.warning, palette.bg, "warning on bg"),
+                (palette.error_text, palette.selected, "error on selected"),
+                (
+                    palette.accent_soft,
+                    palette.accent_bg,
+                    "accent text on accent bg",
+                ),
+                (palette.cat_file, palette.bg, "file category on bg"),
+                (palette.cat_net, palette.bg, "net category on bg"),
+                (palette.cat_mem, palette.bg, "memory category on bg"),
+                (palette.cat_lock, palette.bg, "lock category on bg"),
             ] {
                 let value = ratio(foreground, background);
                 assert!(
@@ -2408,6 +2428,38 @@ mod tests {
                     app.trace.events.len()
                 );
             })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn modals_swallow_shortcuts(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("s").unwrap());
+        window
+            .update(cx, |app, _, _| assert!(app.show_settings))
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("e").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                assert!(!app.errors_only, "an open modal must swallow shortcuts")
+            })
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("escape").unwrap());
+        window
+            .update(cx, |app, _, _| assert!(!app.show_settings))
             .unwrap();
     }
 

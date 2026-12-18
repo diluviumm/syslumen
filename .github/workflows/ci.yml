@@ -26,6 +26,10 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Tests
         run: cargo test
+      - name: Library without the GUI
+        run: |
+          cargo build --no-default-features --lib
+          cargo test --no-default-features
       - name: Audit dependencies
         run: |
           cargo install cargo-audit --locked

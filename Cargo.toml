@@ -39,9 +39,17 @@ url = { version = "2.5.9", optional = true }
 criterion = "0.8.2"
 gpui = { version = "0.3.0", features = ["test-support"] }
 
+[package.metadata.docs.rs]
+# docs.rs documents the library API; the GUI needs a display server.
+no-default-features = true
+
 [[bin]]
 name = "syslumen"
 path = "src/main.rs"
+required-features = ["gui"]
+
+[[test]]
+name = "cli"
 required-features = ["gui"]
 
 [[bench]]

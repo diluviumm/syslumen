@@ -62,8 +62,8 @@ terminal atau alat web; Syslumen adalah penjelajah desktop native.
 - Catatan per event, disimpan per trace, dengan filter notes-only.
 - Dialog buka/ekspor lewat portal desktop; ekspor CSV, JSON atau Markdown dari
   event yang terfilter.
-- Settings (kepadatan baris, ukuran teks, delay tooltip, format ekspor, ukuran
-  jendela, bookmark, catatan, saved filter, recent files) disimpan di
+- Settings (tema, kepadatan baris, ukuran teks, delay tooltip, format ekspor,
+  ukuran jendela, bookmark, catatan, saved filter, recent files) disimpan di
   `~/.config/syslumen/config.json`.
 - Tooltip di setiap kontrol dan panel bantuan di dalam aplikasi.
 - Parser toleran: baris tak dikenal dihitung, bukan fatal.
