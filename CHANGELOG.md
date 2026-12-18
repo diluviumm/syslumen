@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.15] - 2026-12-18
+
 ### Changed
 
 - The header drops the product name, puts `home` first and shows events,
