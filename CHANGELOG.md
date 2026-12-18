@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-18
+
 ### Added
 
 - Errno names in the detail pane carry a short description (for example
