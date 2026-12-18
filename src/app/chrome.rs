@@ -1,0 +1,684 @@
+//! Window chrome: header, tabs, footer and the filter bar.
+
+use super::*;
+
+impl SyslumenApp {
+    pub(super) fn render_header(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let label = self.label.clone();
+        let trace = self.trace.clone();
+        let summary = self.summary.clone();
+        let stats = trace.stats;
+        let tip_open = self.tip("Open a trace file from disk.", cx);
+        let tip_settings = self.tip(
+            "Settings: row density, tooltip delay and restoring the last trace.",
+            cx,
+        );
+        let tip_help = self.tip("Open help: concepts, colors, filters and shortcuts.", cx);
+        let header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .px_3()
+            .py_2()
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().text_base().child("Syslumen"))
+                    .child(div().text_color(rgb(MUTED)).child(if self.loading {
+                        "opening...".to_owned()
+                    } else {
+                        label.to_string()
+                    }))
+                    .children(self.status.as_ref().map(|(message, _)| {
+                        div()
+                            .text_xs()
+                            .text_color(rgb(ACCENT))
+                            .child(message.clone())
+                    })),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .children(self.loaded.then(|| {
+                        div().text_xs().text_color(rgb(MUTED)).child(format!(
+                            "{} events  |  {} syscalls  |  {} errors  |  {} unparsed",
+                            trace.events.len(),
+                            summary.syscalls,
+                            summary.errors,
+                            stats.unparsed
+                        ))
+                    }))
+                    .child(Self::activate(
+                        div()
+                            .id("open-file")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(tip_open.clone()))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.pick_file(cx);
+                                    });
+                                }
+                            })
+                            .child("Open...")
+                            .role(Role::Button)
+                            .aria_label("Open a trace file"),
+                        entity.clone(),
+                        |this, cx| this.pick_file(cx),
+                    ))
+                    .child(Self::activate(
+                        div()
+                            .id("settings-button")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(tip_settings))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.show_settings = !this.show_settings;
+                                        this.show_help = false;
+                                        cx.notify();
+                                    });
+                                }
+                            })
+                            .child("settings")
+                            .role(Role::Button)
+                            .aria_label("Open settings"),
+                        entity.clone(),
+                        |this, _cx| {
+                            this.show_settings = !this.show_settings;
+                            this.show_help = false;
+                        },
+                    ))
+                    .child(Self::activate(
+                        div()
+                            .id("help-button")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(BORDER))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(tip_help))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.show_help = !this.show_help;
+                                        this.show_settings = false;
+                                        cx.notify();
+                                    });
+                                }
+                            })
+                            .child("? help")
+                            .role(Role::Button)
+                            .aria_label("Open help")
+                            .aria_keyshortcuts("?"),
+                        entity.clone(),
+                        |this, _cx| {
+                            this.show_help = !this.show_help;
+                            this.show_settings = false;
+                        },
+                    )),
+            );
+        header.into_any_element()
+    }
+    pub(super) fn render_tabs(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let active_tab = self.tab;
+        let tip_events = self.tip(
+            "Table of every syscall: time, thread, syscall, arguments, result, duration.",
+            cx,
+        );
+        let tip_timeline = self.tip(
+            "Syscalls over time, one lane per thread. Use the zoom controls.",
+            cx,
+        );
+        let tip_summary = self.tip(
+            "Syscalls ranked by how often they run and how much time they take.",
+            cx,
+        );
+        let tip_diff = self.tip(
+            "Compare the open trace against a second one, syscall by syscall.",
+            cx,
+        );
+        let tab_bar = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_3()
+            .py_1()
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-events",
+                "Events",
+                Tab::Events,
+                active_tab,
+                tip_events,
+            ))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-timeline",
+                "Timeline",
+                Tab::Timeline,
+                active_tab,
+                tip_timeline,
+            ))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-summary",
+                "Summary",
+                Tab::Summary,
+                active_tab,
+                tip_summary,
+            ))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-diff",
+                "Diff",
+                Tab::Diff,
+                active_tab,
+                tip_diff,
+            ));
+        tab_bar.into_any_element()
+    }
+
+    pub(super) fn render_footer(&self) -> AnyElement {
+        let guide = |key: &'static str, text: &'static str| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .text_xs()
+                .text_color(rgb(MUTED))
+                .child(
+                    div()
+                        .px_1()
+                        .rounded_sm()
+                        .bg(rgb(PANEL))
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .child(key),
+                )
+                .child(text)
+        };
+        let footer = div()
+            .flex()
+            .items_center()
+            .gap_4()
+            .px_3()
+            .py_1()
+            .border_t_1()
+            .border_color(rgb(BORDER))
+            .child(guide("drop", "open a trace"))
+            .child(guide("click", "select event"))
+            .child(guide("type", "filter"))
+            .child(guide("esc", "clear"))
+            .child(guide("?", "help"));
+        footer.into_any_element()
+    }
+
+    pub(super) fn render_filter_bar(
+        &mut self,
+        entity: Entity<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let trace = self.trace.clone();
+        let query = self.query.clone();
+        let errors_only = self.errors_only;
+        let follow = self.follow;
+        let bookmarked_only = self.bookmarked_only;
+        let bookmark_count = self.bookmarks.len();
+        let notes_only = self.notes_only;
+        let note_count = self.notes.len();
+        let time_range = self.time_range;
+        let export_label = format!("Export {}", self.settings.export_format.label());
+        let min_duration = MIN_DURATIONS[self.min_duration_index];
+        let has_filter = !query.is_empty() || errors_only || min_duration > 0;
+        let saved_filters = self.settings.saved_filters.clone();
+        let visible_count = self.visible.len();
+        let focused = self.focus.is_focused(window);
+        let focus = self.focus.clone();
+        let tip_search = self.tip(
+            "Filter events by syscall name, file path, or thread id. Type to narrow the table.",
+            cx,
+        );
+        let tip_errors = self.tip("Show only syscalls that returned an error.", cx);
+        let tip_duration = self.tip(
+            "Hide fast syscalls. Click to cycle: any, 10 us, 100 us, 1 ms, 10 ms.",
+            cx,
+        );
+        let tip_clear = self.tip("Clear the filter text.", cx);
+        let tip_export = self.tip("Save the filtered events as a CSV file.", cx);
+        let tip_save_filter = self.tip("Save the current filter so it can be reused.", cx);
+        let tip_saved_filter = self.tip("Apply this saved filter.", cx);
+        let tip_delete_filter = self.tip("Remove this saved filter.", cx);
+        let tip_notes = self.tip(
+            "Show only events that have a note. Add notes in the detail pane.",
+            cx,
+        );
+        let tip_bookmarks = self.tip(
+            "Show only bookmarked events. Press b or use the star button to bookmark one.",
+            cx,
+        );
+        let tip_follow = self.tip(
+            "Reload the trace automatically as the file grows (like tail -f).",
+            cx,
+        );
+        let filter_bar = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_1()
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(
+                div()
+                    .id("search")
+                    .tooltip(Self::tooltip_builder(tip_search))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .flex()
+                    .items_center()
+                    .w(px(380.))
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .bg(rgb(PANEL))
+                    .border_1()
+                    .border_color(rgb(if focused { ACCENT } else { BORDER }))
+                    .track_focus(&focus)
+                    .role(Role::TextInput)
+                    .aria_label("Filter events")
+                    .aria_value(query.clone())
+                    .on_key_down(cx.listener(Self::on_search_key_down))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        window.focus(&this.focus, cx);
+                    }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_color(rgb(if query.is_empty() { MUTED } else { TEXT }))
+                            .child(if query.is_empty() {
+                                "filter: syscall, path, pid...".to_owned()
+                            } else {
+                                format!("{query}|")
+                            }),
+                    )
+                    .children((!query.is_empty()).then(|| {
+                        div()
+                            .id("clear-filter")
+                            .px_1()
+                            .rounded_sm()
+                            .text_color(rgb(MUTED))
+                            .hover(|style| style.bg(rgb(0x1b2430)))
+                            .tooltip(Self::tooltip_builder(tip_clear))
+                            .tooltip_show_delay(Self::tooltip_delay())
+                            .on_click({
+                                let entity = entity.clone();
+                                move |_, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.query.clear();
+                                        this.apply_filter();
+                                        cx.notify();
+                                    });
+                                }
+                            })
+                            .child("x")
+                    }))
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.query.clear();
+                            this.apply_filter();
+                            cx.notify();
+                        }
+                    })),
+            )
+            .child(
+                div()
+                    .id("errors-chip")
+                    .tooltip(Self::tooltip_builder(tip_errors))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if errors_only { ACCENT } else { BORDER }))
+                    .bg(rgb(if errors_only { 0x14301f } else { PANEL }))
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.errors_only = !this.errors_only;
+                                this.apply_filter();
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child("errors only")
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.errors_only = !this.errors_only;
+                            this.apply_filter();
+                            cx.notify();
+                        }
+                    })),
+            )
+            .child(
+                div()
+                    .id("duration-chip")
+                    .tooltip(Self::tooltip_builder(tip_duration))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if min_duration > 0 { ACCENT } else { BORDER }))
+                    .bg(rgb(if min_duration > 0 { 0x14301f } else { PANEL }))
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.min_duration_index =
+                                    (this.min_duration_index + 1) % MIN_DURATIONS.len();
+                                this.apply_filter();
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(if min_duration == 0 {
+                        "any duration".to_owned()
+                    } else {
+                        format!(">= {}", Self::format_dur(Some(min_duration)))
+                    })
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.min_duration_index =
+                                (this.min_duration_index + 1) % MIN_DURATIONS.len();
+                            this.apply_filter();
+                            cx.notify();
+                        }
+                    })),
+            )
+            .children(has_filter.then(|| {
+                div()
+                    .id("save-filter")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .bg(rgb(PANEL))
+                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .tooltip(Self::tooltip_builder(tip_save_filter))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.save_current_filter(cx);
+                            });
+                        }
+                    })
+                    .child("+ save filter")
+            }))
+            .child(
+                div()
+                    .id("bookmark-chip")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if bookmarked_only { ACCENT } else { BORDER }))
+                    .bg(rgb(if bookmarked_only { 0x14301f } else { PANEL }))
+                    .tooltip(Self::tooltip_builder(tip_bookmarks))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.bookmarked_only = !this.bookmarked_only;
+                                this.apply_filter();
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(format!("bookmarks ({bookmark_count})"))
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.bookmarked_only = !this.bookmarked_only;
+                            this.apply_filter();
+                            cx.notify();
+                        }
+                    })),
+            )
+            .children(time_range.map(|(start, end)| {
+                div()
+                    .id("time-range-chip")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(ACCENT))
+                    .bg(rgb(0x14301f))
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.time_range = None;
+                                this.apply_filter();
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(format!(
+                        "{} - {}  x",
+                        Self::format_time(start),
+                        Self::format_time(end)
+                    ))
+            }))
+            .child(
+                div()
+                    .id("notes-chip")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if notes_only { ACCENT } else { BORDER }))
+                    .bg(rgb(if notes_only { 0x14301f } else { PANEL }))
+                    .tooltip(Self::tooltip_builder(tip_notes))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.notes_only = !this.notes_only;
+                                this.apply_filter();
+                                cx.notify();
+                            });
+                        }
+                    })
+                    .child(format!("notes ({note_count})"))
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.notes_only = !this.notes_only;
+                            this.apply_filter();
+                            cx.notify();
+                        }
+                    })),
+            )
+            .child(
+                div()
+                    .id("follow-chip")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if follow { ACCENT } else { BORDER }))
+                    .bg(rgb(if follow { 0x14301f } else { PANEL }))
+                    .tooltip(Self::tooltip_builder(tip_follow))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.toggle_follow(cx);
+                            });
+                        }
+                    })
+                    .child(if follow { "following" } else { "follow" })
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.toggle_follow(cx);
+                        }
+                    })),
+            )
+            .child(
+                div()
+                    .id("export")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .bg(rgb(PANEL))
+                    .hover(|style| style.bg(rgb(0x1b2430)))
+                    .tooltip(Self::tooltip_builder(tip_export))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .on_click({
+                        let entity = entity.clone();
+                        move |_, _, cx| {
+                            entity.update(cx, |this, cx| {
+                                this.export_visible(cx);
+                            });
+                        }
+                    })
+                    .child(export_label)
+                    .tab_stop(true)
+                    .focus(|style| style.border_color(rgb(ACCENT)))
+                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.export_visible(cx);
+                        }
+                    })),
+            )
+            .child(
+                div()
+                    .text_color(rgb(MUTED))
+                    .child(format!("{visible_count} / {} events", trace.events.len())),
+            );
+
+        let saved_row = (!saved_filters.is_empty()).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_1()
+                .border_b_1()
+                .border_color(rgb(BORDER))
+                .text_xs()
+                .child(div().text_color(rgb(MUTED)).child("saved:"))
+                .children(saved_filters.iter().enumerate().map(|(index, saved)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(BORDER))
+                        .bg(rgb(PANEL))
+                        .child(
+                            div()
+                                .id(("saved-filter", index))
+                                .px_1()
+                                .rounded_sm()
+                                .hover(|style| style.bg(rgb(0x1b2430)))
+                                .tooltip(Self::tooltip_builder(tip_saved_filter.clone()))
+                                .tooltip_show_delay(Self::tooltip_delay())
+                                .on_click({
+                                    let entity = entity.clone();
+                                    move |_, _, cx| {
+                                        entity.update(cx, |this, cx| {
+                                            this.apply_saved_filter(index, cx);
+                                        });
+                                    }
+                                })
+                                .child(saved.label.clone()),
+                        )
+                        .child(
+                            div()
+                                .id(("delete-filter", index))
+                                .px_1()
+                                .rounded_sm()
+                                .text_color(rgb(MUTED))
+                                .hover(|style| style.bg(rgb(0x2a1518)).text_color(rgb(ERROR_TEXT)))
+                                .tooltip(Self::tooltip_builder(tip_delete_filter.clone()))
+                                .tooltip_show_delay(Self::tooltip_delay())
+                                .on_click({
+                                    let entity = entity.clone();
+                                    move |_, _, cx| {
+                                        entity.update(cx, |this, cx| {
+                                            this.delete_saved_filter(index, cx);
+                                        });
+                                    }
+                                })
+                                .child("x"),
+                        )
+                }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .child(filter_bar)
+            .children(saved_row)
+            .into_any_element()
+    }
+}
