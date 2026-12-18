@@ -21,6 +21,8 @@ All notable changes to Syslumen are documented here. The format follows
 - GPUI keystroke interaction test.
 - Confirmation before opening traces above 1.5 GB.
 - Diff tab reports the first event where the two traces diverge.
+- Following a growing trace updates the summary and visible list incrementally
+  instead of rebuilding them from every event.
 
 ### Changed
 

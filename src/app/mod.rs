@@ -13,7 +13,9 @@ use gpui::{
     UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size,
     uniform_list,
 };
-use syslumen::model::{AppendState, Event, EventFlags, EventKind, Ret, Summary, Trace, TraceText};
+use syslumen::model::{
+    AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
+};
 
 mod panels;
 mod table;
@@ -133,6 +135,7 @@ impl SortColumn {
     }
 }
 
+#[derive(Clone)]
 struct Lane {
     pid: u32,
     events: Vec<u32>,
@@ -545,6 +548,72 @@ impl SyslumenApp {
         .detach();
     }
 
+    /// True when the visible list can simply grow instead of being rebuilt.
+    fn can_extend_visible(&self) -> bool {
+        self.query.is_empty()
+            && !self.errors_only
+            && !self.bookmarked_only
+            && !self.notes_only
+            && self.time_range.is_none()
+            && MIN_DURATIONS[self.min_duration_index] == 0
+            && self.sort.is_none()
+    }
+
+    fn extend_visible(&mut self, first_new: usize) {
+        let trace = &self.trace;
+        let visible = Arc::make_mut(&mut self.visible);
+        let lanes = Arc::make_mut(&mut self.lanes);
+        for (offset, event) in trace.events[first_new..].iter().enumerate() {
+            let index = first_new + offset;
+            visible.push(index as u32);
+            match lanes.iter_mut().find(|lane| lane.pid == event.pid) {
+                Some(lane) => lane.events.push(index as u32),
+                None => lanes.push(Lane {
+                    pid: event.pid,
+                    events: vec![index as u32],
+                }),
+            }
+        }
+    }
+
+    /// Adds the new events to the summary instead of recomputing it from all.
+    fn extend_summary(&mut self, first_new: usize) {
+        let mut summary = self.summary.clone();
+        let events = &self.trace.events[first_new..];
+        let text = self.trace.text.as_str();
+        for event in events {
+            if event.kind != EventKind::Syscall {
+                continue;
+            }
+            let name = event.name.as_str(text);
+            let failed = matches!(&event.ret, Ret::Errno(_));
+            let duration = event.dur_ns.unwrap_or(0);
+            summary.syscalls += 1;
+            if failed {
+                summary.errors += 1;
+            }
+            match summary.by_name.iter_mut().find(|agg| agg.name == name) {
+                Some(agg) => {
+                    agg.count += 1;
+                    agg.total_ns += duration;
+                    if failed {
+                        agg.errors += 1;
+                    }
+                }
+                None => summary.by_name.push(NameAgg {
+                    name: name.to_owned(),
+                    count: 1,
+                    total_ns: duration,
+                    errors: usize::from(failed),
+                }),
+            }
+        }
+        summary
+            .by_name
+            .sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+        self.summary = summary;
+    }
+
     fn update_trace(&mut self, trace: Trace) {
         self.summary = trace.summary();
         self.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
@@ -849,8 +918,12 @@ impl SyslumenApp {
                                 {
                                     this.t_max = this.t_max.max(max);
                                 }
-                                this.summary = this.trace.summary();
-                                this.apply_filter();
+                                if this.can_extend_visible() {
+                                    this.extend_visible(events_before);
+                                } else {
+                                    this.apply_filter();
+                                }
+                                this.extend_summary(events_before);
                                 if !this.visible.is_empty() {
                                     this.scroll_handle.scroll_to_item(
                                         this.visible.len() - 1,
@@ -2745,6 +2818,42 @@ mod tests {
         cx.dispatch_keystroke(handle, gpui::Keystroke::parse("1").unwrap());
         window
             .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn incremental_summary_and_visible_match_a_full_rebuild(cx: &mut gpui::TestAppContext) {
+        let first = "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000004>\n";
+        let second = "1 10:00:00.000010 read(3, \"x\", 1) = -1 ENOENT <0.000002>\n";
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(
+                Some(syslumen::model::parse(first)),
+                "a.log",
+                Tab::Events,
+                None,
+                false,
+                None,
+                cx,
+            )
+        });
+        window
+            .update(cx, |app, _, _| {
+                let mut state = super::AppendState::from_trace(&app.trace, first.len());
+                super::Arc::get_mut(&mut app.trace)
+                    .unwrap()
+                    .append(second, &mut state);
+                app.extend_summary(1);
+                assert_eq!(app.summary, app.trace.summary());
+                app.extend_visible(1);
+                assert_eq!(app.visible.len(), app.trace.events.len());
+                assert_eq!(
+                    app.lanes
+                        .iter()
+                        .map(|lane| lane.events.len())
+                        .sum::<usize>(),
+                    app.trace.events.len()
+                );
+            })
             .unwrap();
     }
 
