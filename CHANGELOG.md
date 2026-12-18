@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-18
+
 ### Added
 
 - Filter chips are Tab-focusable and activate with Enter or Space.
