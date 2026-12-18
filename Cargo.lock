@@ -5112,7 +5112,7 @@ dependencies = [
 
 [[package]]
 name = "syslumen"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "accesskit",
  "ashpd 0.13.13",

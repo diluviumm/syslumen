@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-18
+
 ### Added
 
 - The Summary tab lists the ten slowest calls and the errors grouped by errno;
