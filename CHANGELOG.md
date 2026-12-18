@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-18
+
 ### Added
 
 - High-contrast theme as a third palette (Settings -> Theme).
