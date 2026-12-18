@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-18
+
 ### Fixed
 
 - Traces with invalid UTF-8 bytes open with replacement characters instead of
