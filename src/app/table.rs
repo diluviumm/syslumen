@@ -68,8 +68,11 @@ impl SyslumenApp {
                 .right_0()
                 .top_0()
                 .h_full()
-                .w(px(6.))
-                .hover(|style| style.bg(rgb(palette().accent)))
+                .w(px(8.))
+                // Stop the click from also sorting the column.
+                .occlude()
+                .bg(rgba(tint(palette().border)))
+                .hover(|style| style.bg(rgb(accent())))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {

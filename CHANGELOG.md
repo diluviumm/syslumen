@@ -6,6 +6,12 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Column resizing no longer squeezes the args column away: each column is
+  capped by the window width, the drag handle is visible, and dragging does not
+  also sort the column.
+
 ## [0.5.16] - 2026-12-18
 
 ### Added

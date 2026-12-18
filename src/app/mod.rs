@@ -64,6 +64,22 @@ fn accent() -> u32 {
 /// Above this size the app asks before opening.
 const MEMORY_WARNING_BYTES: u64 = 1_500_000_000;
 
+const MIN_COLUMN_WIDTH: f32 = 40.0;
+const MAX_COLUMN_WIDTH: f32 = 400.0;
+
+/// Widest a column may become while still leaving room for the args column.
+fn column_limit(window_width: f32, widths: &[f32; 5], index: usize) -> f32 {
+    const GAPS_AND_PADDING: f32 = 5.0 * 8.0 + 16.0;
+    const ARGS_MIN: f32 = 160.0;
+    let others: f32 = widths
+        .iter()
+        .enumerate()
+        .filter(|(position, _)| *position != index)
+        .map(|(_, width)| *width)
+        .sum();
+    (window_width - GAPS_AND_PADDING - ARGS_MIN - others).max(MIN_COLUMN_WIDTH)
+}
+
 /// Global shortcuts: action id, default key and the label shown in Settings.
 const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("search", "/", "Focus the filter"),
@@ -1252,7 +1268,7 @@ impl SyslumenApp {
 
     fn set_column_width(&mut self, index: usize, width: f32) {
         if let Some(slot) = self.settings.column_widths.get_mut(index) {
-            *slot = width.clamp(40.0, 400.0);
+            *slot = width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
         }
     }
 
@@ -1267,20 +1283,24 @@ impl SyslumenApp {
         self.settings.save();
     }
 
-    fn resize_by(&mut self, index: usize, delta: f32) {
+    fn resize_by(&mut self, index: usize, delta: f32, limit: Option<f32>) {
         let current = self
             .settings
             .column_widths
             .get(index)
             .copied()
             .unwrap_or(0.0);
-        self.set_column_width(index, current + delta);
+        let mut width = current + delta;
+        if let Some(limit) = limit {
+            width = width.min(limit);
+        }
+        self.set_column_width(index, width);
     }
 
     fn on_root_mouse_move(
         &mut self,
         event: &MouseMoveEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if let Some((start_x, start_width)) = self.resizing_pane {
@@ -1293,7 +1313,12 @@ impl SyslumenApp {
             return;
         };
         let x = event.position.x.as_f32();
-        self.resize_by(index, x - last_x);
+        let limit = column_limit(
+            window.bounds().size.width.as_f32(),
+            &self.settings.column_widths,
+            index,
+        );
+        self.resize_by(index, x - last_x, Some(limit));
         self.resizing = Some((index, x));
         cx.notify();
     }
@@ -3156,12 +3181,22 @@ mod tests {
         window
             .update(cx, |app, _, _| {
                 app.settings.column_widths[0] = 100.0;
-                app.resize_by(0, 20.0);
+                app.resize_by(0, 20.0, None);
                 assert_eq!(app.settings.column_widths[0], 120.0);
-                app.resize_by(0, -10_000.0);
+                app.resize_by(0, -10_000.0, None);
                 assert_eq!(app.settings.column_widths[0], 40.0);
-                app.resize_by(0, 10_000.0);
+                app.resize_by(0, 10_000.0, None);
                 assert_eq!(app.settings.column_widths[0], 400.0);
+                // A limit keeps the args column from being squeezed away.
+                app.settings.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+                let limit = super::column_limit(942.0, &app.settings.column_widths, 0);
+                app.resize_by(0, 10_000.0, Some(limit));
+                assert_eq!(app.settings.column_widths[0], limit);
+                let total: f32 = app.settings.column_widths.iter().sum();
+                assert!(total + 160.0 + 56.0 <= 942.0 + 0.01);
+                assert!(
+                    super::column_limit(200.0, &crate::settings::DEFAULT_COLUMN_WIDTHS, 0) >= 40.0
+                );
             })
             .unwrap();
     }
