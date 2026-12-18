@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-18
+
 ### Added
 
 - HTML export: a self-contained report with an in-page filter that can be
