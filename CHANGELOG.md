@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.23] - 2026-12-19
+
 ### Changed
 
 - Buttons share one color role, and the Settings editor now offers only accent,
