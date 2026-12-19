@@ -68,6 +68,7 @@ fn main() {
     let mut filter = String::new();
     let mut errors_only = false;
     let mut min_duration: Option<u64> = None;
+    let mut export: Option<(settings::ExportFormat, String)> = None;
     let mut tab_given = false;
     let mut rest = first.into_iter().chain(args);
     while let Some(arg) = rest.next() {
@@ -108,6 +109,21 @@ fn main() {
                         std::process::exit(2);
                     }
                 }
+            }
+            "--export" => {
+                let (Some(name), Some(path)) = (rest.next(), rest.next()) else {
+                    eprintln!(
+                        "usage: syslumen --export <csv|json|markdown|html|chrome> <FILE> <trace-file>"
+                    );
+                    std::process::exit(2);
+                };
+                let Some(format) = settings::ExportFormat::from_name(&name) else {
+                    eprintln!(
+                        "unknown export format: {name} (expected csv, json, markdown, html or chrome)"
+                    );
+                    std::process::exit(2);
+                };
+                export = Some((format, path));
             }
             "--compare" => {
                 let Some(path) = rest.next() else {
@@ -165,6 +181,40 @@ fn main() {
         }
     }
 
+    if let Some((format, path)) = export {
+        if paths.is_empty() && !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            paths.push("-".to_owned());
+        }
+        if paths.is_empty() {
+            eprintln!(
+                "usage: syslumen --export <csv|json|markdown|html|chrome> <FILE> <trace-file>"
+            );
+            std::process::exit(2);
+        }
+        let (trace, label) = load_trace(&paths);
+        let indices: Vec<u32> = (0..trace.events.len() as u32).collect();
+        let result = (|| -> std::io::Result<()> {
+            if path == "-" {
+                let stdout = std::io::stdout();
+                let mut out = std::io::BufWriter::new(stdout.lock());
+                app::export_trace(&mut out, format, &label, &trace, &indices)
+            } else {
+                let file = std::fs::File::create(&path)?;
+                let mut out = std::io::BufWriter::new(file);
+                app::export_trace(&mut out, format, &label, &trace, &indices)
+            }
+        })();
+        match result {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::BrokenPipe => {}
+            Err(err) => {
+                eprintln!("export to {path} failed: {err}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
     let stdin_source = paths.len() == 1 && paths[0] == "-";
     let single = paths.len() == 1 && !stdin_source;
     let has_run = run.is_some();
@@ -190,51 +240,7 @@ fn main() {
     } else if paths.is_empty() {
         None
     } else {
-        let trace = if stdin_source {
-            syslumen::model::parse(&read_stdin())
-        } else if paths.len() == 1 {
-            syslumen::model::parse_file(std::path::Path::new(&paths[0])).unwrap_or_else(|err| {
-                eprintln!("failed to read {}: {err}", paths[0]);
-                std::process::exit(1);
-            })
-        } else {
-            // Spans are 32-bit, so the merged text must stay under 4 GB.
-            let total_bytes: u64 = paths
-                .iter()
-                .filter_map(|path| std::fs::metadata(path).ok())
-                .map(|meta| meta.len())
-                .sum();
-            if total_bytes > u32::MAX as u64 {
-                eprintln!(
-                    "cannot merge {} files: {:.1} GB is more than the 4 GB span limit",
-                    paths.len(),
-                    total_bytes as f64 / 1e9
-                );
-                std::process::exit(1);
-            }
-            let mut texts = Vec::new();
-            for path in &paths {
-                texts.push(read_text(path).unwrap_or_else(|err| {
-                    eprintln!("failed to read {path}: {err}");
-                    std::process::exit(1);
-                }));
-            }
-            let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-            parse_many(&refs)
-        };
-        let label = if stdin_source {
-            "stdin".to_owned()
-        } else {
-            paths
-                .iter()
-                .filter_map(|path| {
-                    std::path::Path::new(path)
-                        .file_name()
-                        .and_then(|name| name.to_str())
-                })
-                .collect::<Vec<_>>()
-                .join(" + ")
-        };
+        let (trace, label) = load_trace(&paths);
         Some((trace, label))
     };
     let (trace, label) = match opened {
@@ -324,6 +330,9 @@ Options:
   --errors              start with errors only
   --min-duration <US>   hide syscalls faster than US microseconds
   --compare <FILE>      open FILE as the comparison for the Diff tab
+  --export <FORMAT> <FILE>
+                        write the trace as csv | json | markdown | html |
+                        chrome and exit; FILE \"-\" prints to stdout
   --run <COMMAND>       run a command under strace and open its trace
   --summary <FILE>      print a terminal summary and exit
                         add --json for machine-readable output
@@ -376,6 +385,58 @@ fn write_crash_log(path: &std::path::Path, message: &str) {
 fn read_text(path: &str) -> std::io::Result<String> {
     let bytes = std::fs::read(path)?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Loads one trace from files (merged) or stdin, with its display label.
+fn load_trace(paths: &[String]) -> (syslumen::model::Trace, String) {
+    if paths.len() == 1 && paths[0] == "-" {
+        return (syslumen::model::parse(&read_stdin()), "stdin".to_owned());
+    }
+    if paths.len() == 1 {
+        let trace =
+            syslumen::model::parse_file(std::path::Path::new(&paths[0])).unwrap_or_else(|err| {
+                eprintln!("failed to read {}: {err}", paths[0]);
+                std::process::exit(1);
+            });
+        let label = std::path::Path::new(&paths[0])
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&paths[0])
+            .to_owned();
+        return (trace, label);
+    }
+    // Spans are 32-bit, so the merged text must stay under 4 GB.
+    let total_bytes: u64 = paths
+        .iter()
+        .filter_map(|path| std::fs::metadata(path).ok())
+        .map(|meta| meta.len())
+        .sum();
+    if total_bytes > u32::MAX as u64 {
+        eprintln!(
+            "cannot merge {} files: {:.1} GB is more than the 4 GB span limit",
+            paths.len(),
+            total_bytes as f64 / 1e9
+        );
+        std::process::exit(1);
+    }
+    let mut texts = Vec::new();
+    for path in paths {
+        texts.push(read_text(path).unwrap_or_else(|err| {
+            eprintln!("failed to read {path}: {err}");
+            std::process::exit(1);
+        }));
+    }
+    let label = paths
+        .iter()
+        .filter_map(|path| {
+            std::path::Path::new(path)
+                .file_name()
+                .and_then(|name| name.to_str())
+        })
+        .collect::<Vec<_>>()
+        .join(" + ");
+    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+    (parse_many(&refs), label)
 }
 
 fn read_stdin() -> String {

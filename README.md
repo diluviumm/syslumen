@@ -127,6 +127,7 @@ syslumen --filter "openat -ENOENT" --min-duration 100 trace.log
 syslumen --errors trace.log
 syslumen --compare other.log trace.log
 syslumen --run "ls /etc"
+syslumen --export markdown events.md trace.log   # csv | json | markdown | html | chrome
 ```
 
 ### From a pipe or a remote source

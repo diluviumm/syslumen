@@ -11,7 +11,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] bpftrace input format. **[M]**
 - [ ] Attach to a running process (`strace -p`). ****[blocked]**** needs ptrace.
 - [ ] Streaming stdin: follow a pipe while it is still being written. **[M]**
-- `--compare` exists; [ ] `--export <FORMAT> <PATH>` for headless exports. **[S]**
+- `--compare` exists; [x] `--export <FORMAT> <PATH>` for headless exports. **[S]**
 - [ ] Follow mode pauses when the user scrolls up, resumes at the bottom. **[S]**
 - [ ] Reload prompt when the open file changes on disk (outside follow). **[M]**
 - [ ] Per-file source column and toggles when several traces are merged. **[M]**

@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- `--export <FORMAT> <FILE>` writes the trace as CSV, JSON, Markdown, HTML or
+  Chrome trace JSON from the command line and exits (`-` prints to stdout).
 - Settings can be exported to and imported from a JSON file (Settings ->
   Settings file), so a configuration can be backed up or shared.
 - `docs/configuration.md` documents every config field and the palette

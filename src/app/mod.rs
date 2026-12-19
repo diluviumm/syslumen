@@ -49,6 +49,17 @@ use query::*;
 use theme::{palette, parse_palette_overrides, tint};
 use widgets::*;
 
+/// Headless export used by the CLI (`--export <FORMAT> <FILE>`).
+pub(crate) fn export_trace(
+    out: &mut impl std::io::Write,
+    format: ExportFormat,
+    label: &str,
+    trace: &Trace,
+    indices: &[u32],
+) -> std::io::Result<()> {
+    write_export(out, format, label, trace, indices)
+}
+
 fn bg() -> u32 {
     palette().bg
 }

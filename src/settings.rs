@@ -183,6 +183,18 @@ pub enum ExportFormat {
 }
 
 impl ExportFormat {
+    /// Parses the CLI names: csv, json, markdown (md), html, chrome.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "csv" => Some(Self::Csv),
+            "json" => Some(Self::Json),
+            "markdown" | "md" => Some(Self::Markdown),
+            "html" => Some(Self::Html),
+            "chrome" => Some(Self::ChromeTrace),
+            _ => None,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Csv => "CSV",
@@ -411,6 +423,21 @@ mod tests {
         assert_eq!(settings.tooltip_delay_ms, 600);
         assert!(!settings.window.restore_last);
         assert!(settings.saved_filters.is_empty());
+    }
+
+    #[test]
+    fn export_format_names() {
+        for (name, format) in [
+            ("csv", ExportFormat::Csv),
+            ("json", ExportFormat::Json),
+            ("md", ExportFormat::Markdown),
+            ("markdown", ExportFormat::Markdown),
+            ("html", ExportFormat::Html),
+            ("chrome", ExportFormat::ChromeTrace),
+        ] {
+            assert_eq!(ExportFormat::from_name(name), Some(format), "{name}");
+        }
+        assert_eq!(ExportFormat::from_name("nope"), None);
     }
 
     #[test]

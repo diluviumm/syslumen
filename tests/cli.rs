@@ -128,3 +128,50 @@ fn summary_of_a_missing_file_exits() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("failed to read"));
 }
+
+#[test]
+fn export_writes_every_format() {
+    let dir = std::env::temp_dir();
+    for (format, marker) in [
+        ("csv", "time,pid,syscall"),
+        ("json", "\"syscall\""),
+        ("markdown", "| time | pid | syscall"),
+        ("html", "<table id=\"t\">"),
+        ("chrome", "traceEvents"),
+    ] {
+        let path = dir.join(format!(
+            "syslumen-export-{}-{}.out",
+            format,
+            std::process::id()
+        ));
+        let output = run(&[
+            "--export",
+            format,
+            path.to_str().unwrap(),
+            "samples/demo.log",
+        ]);
+        assert!(
+            output.status.success(),
+            "{format}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(text.contains(marker), "{format} output is missing {marker}");
+    }
+}
+
+#[test]
+fn export_to_stdout_and_bad_format() {
+    let output = run(&["--export", "json", "-", "samples/demo.log"]);
+    assert!(output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .trim_start()
+            .starts_with('[')
+    );
+
+    let output = run(&["--export", "nope", "/tmp/x", "samples/demo.log"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown export format"));
+}
