@@ -143,6 +143,7 @@ impl SyslumenApp {
                     this.export_visible(cx);
                 },
             )
+            .aria_label(format!("Export as {}", format.label()))
             .child(format.label())
         };
         div()

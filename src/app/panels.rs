@@ -463,6 +463,7 @@ impl SyslumenApp {
                                     move |this, cx| this.open_paths(&[PathBuf::from(&path)], cx)
                                 },
                             )
+                            .aria_label(format!("Open recent file {path}"))
                             .child(name)
                             .child(
                                 div()
