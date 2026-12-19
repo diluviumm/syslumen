@@ -1,0 +1,70 @@
+# Syslumen audit - open findings
+
+Living list from the review loop. `[x]` shipped, `[ ]` queued, `[?]` needs a
+decision from Mael. Releases are on `diluviumm/syslumen-staging`.
+
+## QA
+
+- [x] 62 tests green (lib, app/UI, CLI, parser, properties, run), clippy 0,
+      fmt clean, `cargo deny check` clean.
+- [ ] No UI test drives a real mouse drag; column and pane resizing are only
+      unit-tested. A GPUI test with `simulate_mouse_down/move/up` would need
+      element bounds, which this gpui build only exposes with the
+      `test-support` feature.
+- [ ] The screenshots under `docs/*.png` predate the header, chip and colour
+      work; regenerate them.
+- [ ] No test covers the Settings modal interactions (chips apply their value).
+
+## Performance
+
+- [x] `palette()` skipped the override lock when nothing is overridden.
+- [ ] `render_filter_bar` clones the trace and re-formats several labels on
+      every keystroke.
+- [ ] Filtering rebuilds `visible` from scratch on each change; incremental
+      filtering would help very large traces.
+- [ ] Large-file path: check memory use on a multi-GB trace (the app warns
+      above 1.5 GB).
+
+## Accessibility
+
+- [x] Roles and labels on rows, inputs and the table; focus trap in modals;
+      roving tab index on rows; keyboard-reachable Settings chips.
+- [ ] The row tab stop follows the selection, but Tab does not move the
+      selection when it enters the table.
+- [ ] Screen-reader announcement when the filter changes the visible count.
+- [ ] Check contrast of the muted text on the light theme (WCAG AA).
+
+## UI / UX
+
+- [x] Header redesigned (no product name, home first, stat pills).
+- [x] Settings capped to the screen, colour editor, shortcut editor.
+- [x] Column drag matches the cursor; args is resizable; reset buttons.
+- [ ] Detail pane: the raw line and arguments can be very long; consider
+      wrapping instead of horizontal squeeze.
+- [ ] Empty states for the timeline and summary tabs.
+- [ ] The welcome screen could list recent files more prominently.
+- [?] Whether the semantic chip colours should return (they are now one
+      `button` colour by request).
+
+## Developer
+
+- [x] One palette (`theme.rs`), one settings struct, one keymap.
+- [ ] `src/app/mod.rs` is ~2700 lines; split state, actions and views further.
+- [ ] `Settings` has ~25 fields; group into sub-structs (window, table, colors).
+- [ ] No `--help`-style docs for the config file; document every field.
+
+## Security / robustness
+
+- [x] No shell execution; paths are opened with std APIs only.
+- [x] Release workflow signs the tag build; install script verifies SHA256SUMS.
+- [ ] Fuzz the parser against truncated strace lines (the property tests cover
+      some invariants only).
+- [ ] Check that a malicious trace file cannot panic the app (truncated UTF-8,
+      absurd durations, huge pids).
+
+## Packaging / docs
+
+- [x] Release workflow builds the tarball, AppImage and `tour.mp4` on every tag.
+- [ ] crates.io is rate limited today (0.5.23 not published yet).
+- [ ] `README.md` and the man page should mention the config file and keymap.
+- [ ] AUR package? `[?]` - only if Mael wants it.

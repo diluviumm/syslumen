@@ -6,6 +6,10 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/audit.md` tracks the open findings of the review loop.
+
 ## [0.5.23] - 2026-12-19
 
 ### Changed
