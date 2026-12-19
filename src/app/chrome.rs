@@ -131,9 +131,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(palette().cat_file))
-                            .bg(rgba(tint(palette().cat_file)))
-                            .text_color(rgb(palette().cat_file))
+                            .border_color(rgb(palette().button))
+                            .bg(rgba(tint(palette().button)))
+                            .text_color(rgb(palette().button))
                             .text_xs()
                             .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(tip_open.clone()))
@@ -160,9 +160,9 @@ impl SyslumenApp {
                             .py_1()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(palette().cat_mem))
-                            .bg(rgba(tint(palette().cat_mem)))
-                            .text_color(rgb(palette().cat_mem))
+                            .border_color(rgb(palette().button))
+                            .bg(rgba(tint(palette().button)))
+                            .text_color(rgb(palette().button))
                             .text_xs()
                             .hover(|style| style.bg(rgb(palette().hover)))
                             .tooltip(Self::tooltip_builder(tip_settings))
@@ -577,7 +577,7 @@ impl SyslumenApp {
                             });
                         }
                     })
-                    .text_color(rgb(palette().cat_mem))
+                    .text_color(rgb(palette().button))
                     .child(format!("bookmarks ({bookmark_count})"))
                     .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))
@@ -639,7 +639,7 @@ impl SyslumenApp {
                             });
                         }
                     })
-                    .text_color(rgb(palette().cat_net))
+                    .text_color(rgb(palette().button))
                     .child(format!("notes ({note_count})"))
                     .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))

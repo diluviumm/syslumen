@@ -25,6 +25,7 @@ pub(super) struct Palette {
     pub accent_soft: u32,
     pub accent_bg: u32,
     pub accent_hover: u32,
+    pub button: u32,
     // states
     pub hover: u32,
     pub selected: u32,
@@ -57,6 +58,7 @@ pub(super) static DARK: Palette = Palette {
     accent_soft: 0x8ff0c3,
     accent_bg: 0x14301f,
     accent_hover: 0x1a4029,
+    button: 0x36c692,
     hover: 0x1b2430,
     selected: 0x1b2a3a,
     error_text: 0xff9b9b,
@@ -87,6 +89,7 @@ pub(super) static LIGHT: Palette = Palette {
     accent_soft: 0x0b5c3c,
     accent_bg: 0xd9f2e6,
     accent_hover: 0xc4ead9,
+    button: 0x0f6b48,
     hover: 0xe9edf2,
     selected: 0xdbe7f6,
     error_text: 0xa52318,
@@ -117,6 +120,7 @@ pub(super) static HIGH_CONTRAST: Palette = Palette {
     accent_soft: 0x9dffd0,
     accent_bg: 0x00331f,
     accent_hover: 0x005533,
+    button: 0xffffff,
     hover: 0x222222,
     selected: 0x333300,
     error_text: 0xff8080,
@@ -175,6 +179,7 @@ palette_roles!(
     accent_soft,
     accent_bg,
     accent_hover,
+    button,
     hover,
     selected,
     error_text,
@@ -188,6 +193,9 @@ palette_roles!(
     cat_mem,
     cat_lock,
 );
+
+/// The roles offered by the Settings editor.
+pub(super) const EDITABLE_ROLES: &[&str] = &["accent", "button", "error_text", "warning"];
 
 /// User color overrides, applied on top of the active theme.
 static OVERRIDES: RwLock<Vec<(String, u32)>> = RwLock::new(Vec::new());

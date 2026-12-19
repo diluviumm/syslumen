@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Buttons share one color role, and the Settings editor now offers only accent,
+  button, error and warning instead of every palette role.
+
 ## [0.5.22] - 2026-12-19
 
 ### Added

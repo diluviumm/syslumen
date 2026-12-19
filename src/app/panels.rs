@@ -76,9 +76,9 @@ impl SyslumenApp {
                                         .py_1()
                                         .rounded_md()
                                         .border_1()
-                                        .border_color(rgb(palette().warning))
+                                        .border_color(rgb(palette().button))
                                         .bg(rgba(tint(palette().warning)))
-                                        .text_color(rgb(palette().warning))
+                                        .text_color(rgb(palette().button))
                                         .text_xs()
                                         .hover(|style| style.bg(rgb(palette().warning_bg)))
                                         .tooltip(Self::tooltip_builder(bookmark_tip))
@@ -100,9 +100,9 @@ impl SyslumenApp {
                                         .py_1()
                                         .rounded_md()
                                         .border_1()
-                                        .border_color(rgb(palette().cat_file))
+                                        .border_color(rgb(palette().button))
                                         .bg(rgba(tint(palette().cat_file)))
-                                        .text_color(rgb(palette().cat_file))
+                                        .text_color(rgb(palette().button))
                                         .text_xs()
                                         .hover(|style| style.bg(rgb(palette().hover)))
                                         .tooltip(Self::tooltip_builder(copy_tip.clone()))
@@ -866,7 +866,7 @@ impl SyslumenApp {
                                             .flex()
                                             .flex_wrap()
                                             .gap_1()
-                                            .children(super::theme::PALETTE_ROLES.iter().enumerate().map(
+                                            .children(super::theme::EDITABLE_ROLES.iter().enumerate().map(
                                                 |(position, role)| {
                                                     let color = palette().get(role).unwrap_or(0);
                                                     let active =
@@ -912,7 +912,7 @@ impl SyslumenApp {
                                             )),
                                     )
                                     .children(self.editing_color.and_then(|index| {
-                                        super::theme::PALETTE_ROLES.get(index).map(|role| {
+                                        super::theme::EDITABLE_ROLES.get(index).map(|role| {
                                             div()
                                                 .flex()
                                                 .flex_wrap()
