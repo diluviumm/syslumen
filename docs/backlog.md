@@ -98,10 +98,7 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Robustness and security
 
-- [ ] Config corruption recovery: keep a backup, reset cleanly. **[S]**
-- [ ] Config file permissions 0600. **[S]**
 - [ ] Fuzz the exporters and the flame/process/fd aggregators. **[S]**
-- [ ] Add `-s 256` to the strace run command for longer argument strings. **[S]**
 - [ ] Clean up the strace temp dir if the process is killed mid-run. **[S]**
 - [ ] HTML export: add a CSP and highlight the in-page filter hits. **[S]**
 - [ ] Pin GitHub Actions by commit SHA. **[S]**
@@ -124,8 +121,6 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Testing
 
-- [ ] Snapshot tests for HTML, JSON and Chrome trace exports. **[S]**
-- [ ] Property test for the diff algorithm (random sequences, valid script).
       **[S]**
 - [ ] Fuzz targets for the exporters and the flame graph. **[S]**
 - [ ] End-to-end follow test: append to a file and assert the table grows.

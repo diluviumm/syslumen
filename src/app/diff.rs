@@ -363,6 +363,82 @@ mod tests {
         assert!(matches!(lines.last(), Some(DiffLine::Equal { len: 1 })));
     }
 
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            let mut x = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            x
+        }
+    }
+
+    fn random_sequence(rng: &mut Rng, alphabet: &[&str], max_len: usize) -> Vec<String> {
+        let len = (rng.next() as usize) % max_len + 1;
+        (0..len)
+            .map(|_| alphabet[(rng.next() as usize) % alphabet.len()].to_owned())
+            .collect()
+    }
+
+    fn lcs_length(a: &[String], b: &[String]) -> usize {
+        let mut table = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+        for i in 1..=a.len() {
+            for j in 1..=b.len() {
+                table[i][j] = if a[i - 1] == b[j - 1] {
+                    table[i - 1][j - 1] + 1
+                } else {
+                    table[i - 1][j].max(table[i][j - 1])
+                };
+            }
+        }
+        table[a.len()][b.len()]
+    }
+
+    #[test]
+    fn random_alignments_are_valid_and_shortest() {
+        let alphabet = ["a", "b", "c", "d"];
+        let mut rng = Rng(0xdead_beef);
+        for _ in 0..200 {
+            let a = random_sequence(&mut rng, &alphabet, 18);
+            let b = random_sequence(&mut rng, &alphabet, 18);
+            let ops = myers(&a, &b, 64).unwrap();
+            let (mut ai, mut bi) = (0usize, 0usize);
+            let (mut base, mut other) = (Vec::new(), Vec::new());
+            let mut edits = 0usize;
+            for op in ops {
+                match op {
+                    Op::Equal(run) => {
+                        for _ in 0..run {
+                            assert_eq!(a[ai], b[bi]);
+                            base.push(ai);
+                            other.push(bi);
+                            ai += 1;
+                            bi += 1;
+                        }
+                    }
+                    Op::Remove(index) => {
+                        assert_eq!(index, ai);
+                        base.push(index);
+                        ai += 1;
+                        edits += 1;
+                    }
+                    Op::Insert(index) => {
+                        assert_eq!(index, bi);
+                        other.push(index);
+                        bi += 1;
+                        edits += 1;
+                    }
+                }
+            }
+            assert_eq!(base, (0..a.len()).collect::<Vec<_>>());
+            assert_eq!(other, (0..b.len()).collect::<Vec<_>>());
+            assert_eq!(edits, a.len() + b.len() - 2 * lcs_length(&a, &b));
+        }
+    }
+
     #[test]
     fn align_gives_up_when_too_different() {
         let a: Vec<String> = (0..50).map(|i| i.to_string()).collect();

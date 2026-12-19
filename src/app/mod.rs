@@ -1257,6 +1257,27 @@ mod tests {
     }
 
     #[test]
+    fn chrome_export_snapshot() {
+        let trace = syslumen::model::parse("1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000002>\n");
+        let mut chrome = Vec::new();
+        write_export(
+            &mut chrome,
+            ExportFormat::ChromeTrace,
+            "t.log",
+            &trace,
+            &[0u32],
+        )
+        .unwrap();
+        assert_eq!(
+            String::from_utf8(chrome).unwrap(),
+            r#"{"traceEvents":[
+  {"name":"read","cat":"syscall","ph":"X","ts":36000000000.000,"dur":2.000,"pid":1,"tid":1,"args":{"result":"1","args":"3, \"x\", 1"}}
+],"displayTimeUnit":"ms","metadata":{"source":"Syslumen"}}
+"#
+        );
+    }
+
+    #[test]
     fn export_writes_every_format() {
         let trace = syslumen::model::parse(
             "1 10:00:00.000000 openat(AT_FDCWD, \"/a,b<&>\", O_RDONLY) = 3 <0.000004>\n",

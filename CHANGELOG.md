@@ -14,6 +14,13 @@ All notable changes to Syslumen are documented here. The format follows
   (bounded to the first 10k), instead of only counting them.
 - `--filter <QUERY>`, `--errors` and `--min-duration <US>` open the GUI with
   that filter already applied.
+
+### Fixed
+
+- A corrupt config file is moved aside (`config.json.broken`) instead of being
+  silently ignored, and the config is written with mode 0600.
+- `run under strace` keeps 256 argument characters (`-s 256`) instead of the
+  strace default of 32.
 - Long paths and argument blobs in the detail pane get soft wrap points, so a
   narrow pane wraps them instead of clipping.
 - Empty states for the timeline and summary tabs.

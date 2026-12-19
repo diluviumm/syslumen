@@ -24,7 +24,7 @@ pub fn trace_command(command: &str) -> std::io::Result<(Trace, ExitStatus)> {
     }
     let log = dir.join("trace.log");
     let output = match std::process::Command::new("strace")
-        .args(["-f", "-tt", "-T", "-y", "-o"])
+        .args(["-f", "-tt", "-T", "-y", "-s", "256", "-o"])
         .arg(&log)
         .arg("sh")
         .arg("-c")

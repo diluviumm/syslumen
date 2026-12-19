@@ -246,10 +246,17 @@ impl Settings {
         let Some(path) = Self::path() else {
             return Self::default();
         };
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Self::default();
+        };
+        match serde_json::from_str(&text) {
+            Ok(settings) => settings,
+            Err(_) => {
+                // Keep the broken file for the user instead of overwriting it.
+                let _ = std::fs::rename(&path, path.with_extension("json.broken"));
+                Self::default()
+            }
+        }
     }
 
     pub fn save(&self) {
@@ -269,7 +276,22 @@ impl Settings {
             return;
         };
         let tmp = path.with_extension("json.tmp");
-        if std::fs::write(&tmp, text).is_ok() {
+        // Notes and bookmarks are private: never leave the file world-readable.
+        #[cfg(unix)]
+        let written = {
+            use std::io::Write as _;
+            use std::os::unix::fs::OpenOptionsExt as _;
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(true)
+                .write(true)
+                .mode(0o600)
+                .open(&tmp)
+                .and_then(|mut file| file.write_all(text.as_bytes()))
+        };
+        #[cfg(not(unix))]
+        let written = std::fs::write(&tmp, text);
+        if written.is_ok() {
             let _ = std::fs::rename(&tmp, path);
         }
     }
@@ -382,6 +404,30 @@ mod tests {
         assert_eq!(settings.tooltip_delay_ms, 600);
         assert!(!settings.window.restore_last);
         assert!(settings.saved_filters.is_empty());
+    }
+
+    #[test]
+    fn recovers_from_a_corrupt_config() {
+        let path = Settings::path().unwrap();
+        std::fs::write(&path, "{not json").unwrap();
+        let settings = Settings::load();
+        assert_eq!(settings.tooltip_delay_ms, 600);
+        assert!(path.with_extension("json.broken").exists());
+        let _ = std::fs::remove_file(path.with_extension("json.broken"));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn written_config_is_private() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let path = Settings::path().unwrap();
+            Settings::default().save();
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+            let _ = std::fs::remove_file(&path);
+        }
     }
 
     #[test]
