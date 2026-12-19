@@ -65,6 +65,9 @@ fn main() {
     let mut paths: Vec<String> = Vec::new();
     let mut run: Option<String> = None;
     let mut compare: Option<String> = None;
+    let mut filter = String::new();
+    let mut errors_only = false;
+    let mut min_duration: Option<u64> = None;
     let mut tab_given = false;
     let mut rest = first.into_iter().chain(args);
     while let Some(arg) = rest.next() {
@@ -85,6 +88,27 @@ fn main() {
                 });
             }
             "--follow" => follow = true,
+            "--filter" => {
+                let Some(query) = rest.next() else {
+                    eprintln!("usage: syslumen --filter <QUERY>");
+                    std::process::exit(2);
+                };
+                filter = query;
+            }
+            "--errors" => errors_only = true,
+            "--min-duration" => {
+                let Some(value) = rest.next() else {
+                    eprintln!("usage: syslumen --min-duration <MICROSECONDS>");
+                    std::process::exit(2);
+                };
+                match value.parse::<u64>() {
+                    Ok(us) => min_duration = Some(us),
+                    Err(_) => {
+                        eprintln!("invalid duration: {value} (expected microseconds)");
+                        std::process::exit(2);
+                    }
+                }
+            }
             "--compare" => {
                 let Some(path) = rest.next() else {
                     eprintln!("usage: syslumen --compare <trace-file>");
@@ -252,6 +276,13 @@ fn main() {
                 let view = cx.new(|cx| {
                     app::SyslumenApp::new(trace, label, tab, sort, follow, source_path, cx)
                 });
+                if !filter.is_empty() || errors_only || min_duration.is_some() {
+                    let filter = filter.clone();
+                    view.update(cx, |app, cx| {
+                        app.set_filter(&filter, errors_only, min_duration);
+                        cx.notify();
+                    });
+                }
                 if let Some((compare_trace, compare_label)) = compare {
                     view.update(cx, |app, cx| {
                         app.set_compare(compare_trace, compare_label);
@@ -289,6 +320,9 @@ Options:
   --sort <COLUMN>       time | pid | syscall | result | duration
                         add :asc or :desc to pick the direction
   --follow              reload the trace when the file grows
+  --filter <QUERY>      start with a filter (same syntax as the search box)
+  --errors              start with errors only
+  --min-duration <US>   hide syscalls faster than US microseconds
   --compare <FILE>      open FILE as the comparison for the Diff tab
   --run <COMMAND>       run a command under strace and open its trace
   --summary <FILE>      print a terminal summary and exit

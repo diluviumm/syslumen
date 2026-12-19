@@ -12,6 +12,8 @@ All notable changes to Syslumen are documented here. The format follows
   override format.
 - The Summary tab lists unparsed lines with the reason each one failed
   (bounded to the first 10k), instead of only counting them.
+- `--filter <QUERY>`, `--errors` and `--min-duration <US>` open the GUI with
+  that filter already applied.
 - Long paths and argument blobs in the detail pane get soft wrap points, so a
   narrow pane wraps them instead of clipping.
 - Empty states for the timeline and summary tabs.

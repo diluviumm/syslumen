@@ -11,7 +11,6 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] bpftrace input format. **[M]**
 - [ ] Attach to a running process (`strace -p`). ****[blocked]**** needs ptrace.
 - [ ] Streaming stdin: follow a pipe while it is still being written. **[M]**
-- [ ] `--filter <QUERY>`, `--errors`, `--min-duration` CLI flags to open filtered. **[S]**
 - `--compare` exists; [ ] `--export <FORMAT> <PATH>` for headless exports. **[S]**
 - [ ] Follow mode pauses when the user scrolls up, resumes at the bottom. **[S]**
 - [ ] Reload prompt when the open file changes on disk (outside follow). **[M]**
@@ -40,7 +39,9 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Table and navigation
 
-- [ ] Next/previous match (`n`/`N`) and match highlight for the filter. **[S]**
+- ~~Next/previous match (`n`/`N`)~~: the table only lists matching events, so
+  it would duplicate `j`/`k`. Rejected; a highlight-only search mode would be
+  the real feature if wanted.
 - [ ] Filter history (back/forward). **[S]**
 - [ ] Column chooser: show, hide and reorder columns. **[M]**
 - [ ] Multi-column sort (secondary key). **[M]**

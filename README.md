@@ -119,8 +119,11 @@ syslumen trace.log
 Open a specific view:
 
 ```sh
-syslumen --tab timeline trace.log   # events | timeline | summary | diff
+syslumen --tab timeline trace.log   # events | timeline | summary | diff | flame
 syslumen --sort duration:desc trace.log
+syslumen --filter "openat -ENOENT" --min-duration 100 trace.log
+syslumen --errors trace.log
+syslumen --compare other.log trace.log
 syslumen --run "ls /etc"
 ```
 

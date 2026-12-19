@@ -36,6 +36,15 @@ Sort by time, pid, syscall, result or duration.
 .B \-\-follow
 Reload the trace when the file grows.
 .TP
+.B \-\-filter \fIQUERY\fR
+Start with a filter, using the same syntax as the search box.
+.TP
+.B \-\-errors
+Start with errors only.
+.TP
+.B \-\-min\-duration \fIUS\fR
+Hide syscalls faster than US microseconds.
+.TP
 .B \-\-compare \fIFILE\fR
 Open FILE as the comparison trace of the Diff tab.
 .TP

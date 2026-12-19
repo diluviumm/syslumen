@@ -496,6 +496,16 @@ impl SyslumenApp {
         .detach();
     }
 
+    /// Applies the filter flags given on the command line.
+    pub fn set_filter(&mut self, query: &str, errors_only: bool, min_duration_us: Option<u64>) {
+        self.query = query.to_owned();
+        self.errors_only |= errors_only;
+        if let Some(us) = min_duration_us {
+            self.custom_duration = Some(us.saturating_mul(1000));
+        }
+        self.apply_filter();
+    }
+
     /// Switches the visible tab.
     pub fn select_tab(&mut self, tab: Tab) {
         self.tab = tab;
@@ -1016,6 +1026,36 @@ mod tests {
                         .iter()
                         .any(|line| matches!(line, super::DiffLine::Removed { .. }))
                 );
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn cli_filter_narrows_the_table(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                let all = app.visible.len();
+                app.set_filter("openat", false, None);
+                assert!(app.visible.len() < all);
+                assert!(app.visible.iter().all(|&index| {
+                    app.trace.events[index as usize]
+                        .name
+                        .as_str(app.trace.text.as_str())
+                        == "openat"
+                }));
+                app.set_filter("", true, None);
+                assert!(app.errors_only);
+                assert!(app.visible.iter().all(|&index| {
+                    app.trace.events[index as usize]
+                        .flags
+                        .contains(super::EventFlags::ERROR)
+                }));
+                app.set_filter("", false, Some(1000));
+                assert_eq!(app.custom_duration, Some(1_000_000));
             })
             .unwrap();
     }
