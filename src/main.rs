@@ -4,7 +4,9 @@ mod settings;
 
 use std::io::Write;
 
-use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size};
+use gpui::{
+    App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size,
+};
 use gpui_platform::application;
 use syslumen::model::{parse, parse_many};
 
@@ -263,6 +265,17 @@ fn main() {
 
     let startup = settings::Settings::load();
     application().run(move |cx: &mut App| {
+        // Restore the last window position too, when one was recorded.
+        let window_size = size(px(startup.window.width), px(startup.window.height));
+        let window_bounds = match (startup.window.x, startup.window.y) {
+            (Some(x), Some(y)) if x.is_finite() && y.is_finite() => {
+                WindowBounds::Windowed(Bounds {
+                    origin: point(px(x), px(y)),
+                    size: window_size,
+                })
+            }
+            _ => WindowBounds::Windowed(Bounds::centered(None, window_size, cx)),
+        };
         cx.open_window(
             WindowOptions {
                 focus: true,
@@ -271,11 +284,7 @@ fn main() {
                     title: Some("Syslumen".into()),
                     ..Default::default()
                 }),
-                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                    None,
-                    size(px(startup.window.width), px(startup.window.height)),
-                    cx,
-                ))),
+                window_bounds: Some(window_bounds),
                 ..Default::default()
             },
             move |window, cx| {

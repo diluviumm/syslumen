@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The window position is restored on launch, not only its size
+  (`window_x` / `window_y` in the config).
 - Follow mode only jumps to the newest event while the list is at the
   bottom: scrolling up pauses the jump, scrolling back resumes it.
 - `g` / `G` jump to the first / last event and page up / page down move 20

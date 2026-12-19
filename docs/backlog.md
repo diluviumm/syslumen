@@ -18,7 +18,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Session restore: reopen the same files, tab and filter on launch. **[M]**
 - [ ] Recent files: remove one, clear all, pin. **[S]**
 - [ ] Drag a file onto an open window: replace, merge or new window choice. **[S]**
-- [ ] Remember window position, not only size. **[S]**
+- [x] Remember window position, not only size. **[S]**
 - [ ] Remember scroll position per file. **[S]**
 - [ ] Auto theme that follows the system preference. **[M]**
 

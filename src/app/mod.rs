@@ -218,7 +218,7 @@ pub struct SyslumenApp {
     show_help: bool,
     show_settings: bool,
     settings: Settings,
-    last_window: (f32, f32),
+    last_window: (f32, f32, f32, f32),
     settings_generation: u64,
     settings_pending: bool,
     tooltips: HashMap<&'static str, Entity<TooltipView>>,
@@ -312,7 +312,12 @@ impl SyslumenApp {
         let settings = Settings::load();
         theme::set_theme(settings.colors.theme);
         theme::set_overrides(parse_palette_overrides(&settings.colors.palette_overrides));
-        let last_window = (settings.window.width, settings.window.height);
+        let last_window = (
+            settings.window.x.unwrap_or_default(),
+            settings.window.y.unwrap_or_default(),
+            settings.window.width,
+            settings.window.height,
+        );
         let mut this = Self {
             trace: Arc::new(trace),
             label: label.into(),

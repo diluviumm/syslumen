@@ -350,14 +350,21 @@ impl SyslumenApp {
     }
 
     pub(super) fn track_window_size(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let bounds = window.bounds().size;
-        let size = (bounds.width.as_f32(), bounds.height.as_f32());
-        if size == self.last_window {
+        let bounds = window.bounds();
+        let now = (
+            bounds.origin.x.as_f32(),
+            bounds.origin.y.as_f32(),
+            bounds.size.width.as_f32(),
+            bounds.size.height.as_f32(),
+        );
+        if now == self.last_window {
             return;
         }
-        self.last_window = size;
-        self.settings.window.width = size.0;
-        self.settings.window.height = size.1;
+        self.last_window = now;
+        self.settings.window.x = Some(now.0);
+        self.settings.window.y = Some(now.1);
+        self.settings.window.width = now.2;
+        self.settings.window.height = now.3;
         self.save_settings_soon(cx);
     }
 }

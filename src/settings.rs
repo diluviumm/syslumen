@@ -85,6 +85,11 @@ pub struct WindowSettings {
     pub width: f32,
     #[serde(rename = "window_height")]
     pub height: f32,
+    /// Last window origin; `None` until the window was moved once.
+    #[serde(rename = "window_x", default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    #[serde(rename = "window_y", default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f32>,
     pub restore_last: bool,
     pub last_file: Option<String>,
     pub recent_files: Vec<String>,
@@ -95,6 +100,8 @@ impl Default for WindowSettings {
         Self {
             width: 1400.0,
             height: 900.0,
+            x: None,
+            y: None,
             restore_last: false,
             last_file: None,
             recent_files: Vec::new(),
@@ -345,6 +352,8 @@ mod tests {
             window: WindowSettings {
                 width: 1200.0,
                 height: 800.0,
+                x: Some(10.0),
+                y: Some(20.0),
                 restore_last: true,
                 last_file: Some("/tmp/trace.log".to_owned()),
                 recent_files: vec!["/tmp/trace.log".to_owned()],
@@ -445,10 +454,14 @@ mod tests {
         let mut settings = Settings::default();
         settings.colors.theme = Theme::ColorBlind;
         settings.keymap.insert("errors".to_owned(), "q".to_owned());
+        settings.window.x = Some(120.0);
+        settings.window.y = Some(-40.0);
         let text = serde_json::to_string(&settings).unwrap();
         let restored = Settings::from_json(&text).unwrap();
         assert_eq!(restored.colors.theme, Theme::ColorBlind);
         assert_eq!(restored.keymap.get("errors").map(String::as_str), Some("q"));
+        assert_eq!(restored.window.x, Some(120.0));
+        assert_eq!(restored.window.y, Some(-40.0));
         assert!(Settings::from_json("not json").is_none());
     }
 

@@ -24,6 +24,7 @@ so a configuration can be backed up or shared between machines.
 | `font_size` | number | Table font size |
 | `export_format` | `"csv"` \| `"json"` \| `"markdown"` \| `"html"` \| `"chrome"` | Default format of the Export menu (`chrome` is Chrome trace-event JSON) |
 | `window_width`, `window_height` | number | Last window size |
+| `window_x`, `window_y` | number | Last window position (absent until the window was moved) |
 | `theme` | `"dark"` \| `"light"` \| `"highcontrast"` \| `"colorblind"` | Base palette (`colorblind` uses the Okabe-Ito hues) |
 | `column_widths` | number[5] | time, pid, syscall, result, duration |
 | `args_width` | number | Width of the args column |
