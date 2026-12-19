@@ -457,6 +457,8 @@ impl SyslumenApp {
         };
 
         div()
+            .id("help-overlay")
+            .occlude()
             .absolute()
             .top_0()
             .left_0()
@@ -589,6 +591,8 @@ impl SyslumenApp {
             .child(format.label())
         };
         div()
+            .id("export-overlay")
+            .occlude()
             .absolute()
             .top_0()
             .left_0()
@@ -711,6 +715,8 @@ impl SyslumenApp {
             .unwrap_or_else(|| "~/.config/syslumen/config.json".to_owned());
 
         div()
+            .id("settings-overlay")
+            .occlude()
             .absolute()
             .top_0()
             .left_0()

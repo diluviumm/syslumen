@@ -32,6 +32,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Fixed
 
+- An open modal occludes the window behind it, so background rows no longer
+  show tooltips over the overlay.
 - The header no longer keeps the previous file's directory after going home.
 - The args column cannot be dragged below its minimum width.
 - Modifier-only keys are no longer captured as shortcuts.
