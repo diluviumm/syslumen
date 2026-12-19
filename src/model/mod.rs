@@ -5,7 +5,8 @@ pub mod stack;
 pub mod summary;
 
 pub use event::{
-    Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText, errno_description,
+    Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText, UnparsedLine,
+    errno_description,
 };
 pub use parser::{AppendState, parse, parse_file, parse_many};
 pub use stack::{StackFrame, parse_stack};

@@ -10,6 +10,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 - `docs/configuration.md` documents every config field and the palette
   override format.
+- The Summary tab lists unparsed lines with the reason each one failed
+  (bounded to the first 10k), instead of only counting them.
 - Long paths and argument blobs in the detail pane get soft wrap points, so a
   narrow pane wraps them instead of clipping.
 - Empty states for the timeline and summary tabs.

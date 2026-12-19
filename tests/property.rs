@@ -57,6 +57,19 @@ fn never_panics_on_line_soup() {
 
 fn assert_spans_are_valid(trace: &syslumen::model::Trace) {
     let text = trace.text.as_str();
+    for line in &trace.unparsed_lines {
+        let start = line.raw.start as usize;
+        let end = start + line.raw.len as usize;
+        assert!(
+            end <= text.len(),
+            "unparsed span {start}..{end} beyond {}",
+            text.len()
+        );
+        assert!(
+            text.is_char_boundary(start) && text.is_char_boundary(end),
+            "unparsed span {start}..{end} splits a character"
+        );
+    }
     for event in &trace.events {
         for span in [event.raw, event.name, event.args] {
             let start = span.start as usize;

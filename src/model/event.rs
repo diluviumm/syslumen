@@ -182,12 +182,23 @@ impl From<String> for TraceText {
     }
 }
 
+/// One line the parser could not turn into an event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnparsedLine {
+    /// The whole line.
+    pub raw: Span,
+    /// Short explanation shown in the UI.
+    pub reason: &'static str,
+}
+
 /// A parsed trace: the source text plus spans into it.
 #[derive(Debug)]
 pub struct Trace {
     pub text: TraceText,
     pub events: Vec<Event>,
     pub stats: ParseStats,
+    /// The first few unparsed lines with a reason (all are counted in stats).
+    pub unparsed_lines: Vec<UnparsedLine>,
 }
 
 #[cfg(test)]

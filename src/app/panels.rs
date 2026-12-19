@@ -1699,6 +1699,42 @@ impl SyslumenApp {
             rows = rows.child(row);
         }
 
+        rows = rows.child(
+            div()
+                .pt_3()
+                .text_sm()
+                .child(format!("Unparsed lines ({})", self.trace.stats.unparsed)),
+        );
+        if self.trace.unparsed_lines.is_empty() {
+            rows = rows.child(div().text_xs().text_color(rgb(muted())).child(
+                if self.trace.stats.unparsed > 0 {
+                    "Too many to record individually."
+                } else {
+                    "Every line was parsed."
+                },
+            ));
+        }
+        for line in self.trace.unparsed_lines.iter().take(100) {
+            let text = line.raw.as_str(self.trace.text.as_str());
+            rows = rows.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .text_xs()
+                    .child(
+                        div()
+                            .w(px(150.))
+                            .flex_shrink_0()
+                            .text_color(rgb(muted()))
+                            .truncate()
+                            .child(line.reason),
+                    )
+                    .child(div().flex_1().truncate().child(text.trim_end().to_owned())),
+            );
+        }
+
         rows = rows.child(div().pt_3().text_sm().child("Open file descriptors"));
         if self.fd_table.is_empty() {
             rows = rows.child(

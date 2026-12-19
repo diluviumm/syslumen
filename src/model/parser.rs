@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use super::event::{Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText};
+use super::event::{
+    Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText, UnparsedLine,
+};
 use super::perf;
 
 /// Parses an `strace` trace. Unknown lines are counted, never fatal.
@@ -11,11 +13,12 @@ pub fn parse(text: &str) -> Trace {
     if perf::looks_like_perf(text) {
         return perf::parse_perf(text);
     }
-    let (events, stats) = parse_strace(text);
+    let (events, stats, unparsed_lines) = parse_strace(text);
     Trace {
         text: TraceText::Owned(text.to_owned()),
         events,
         stats,
+        unparsed_lines,
     }
 }
 
@@ -37,7 +40,7 @@ pub fn parse_file(path: &Path) -> std::io::Result<Trace> {
         Err(_) => TraceText::Owned(String::from_utf8_lossy(&map).into_owned()),
     };
     let text = text_owned.as_str();
-    let (events, stats) = if perf::looks_like_perf(text) {
+    let (events, stats, unparsed_lines) = if perf::looks_like_perf(text) {
         perf::parse_inner(text)
     } else {
         parse_strace(text)
@@ -46,13 +49,14 @@ pub fn parse_file(path: &Path) -> std::io::Result<Trace> {
         text: text_owned,
         events,
         stats,
+        unparsed_lines,
     })
 }
 
 /// Parses strace text and turns `-r` deltas into cumulative timestamps.
-fn parse_strace(text: &str) -> (Vec<Event>, ParseStats) {
+fn parse_strace(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
     let relative = uses_relative_time(text);
-    let (mut events, stats) = parse_inner(text);
+    let (mut events, stats, unparsed_lines) = parse_inner(text);
     if relative {
         let mut running = 0u64;
         for event in &mut events {
@@ -60,7 +64,7 @@ fn parse_strace(text: &str) -> (Vec<Event>, ParseStats) {
             event.t_ns = running;
         }
     }
-    (events, stats)
+    (events, stats, unparsed_lines)
 }
 
 /// True when the first timestamp is a small value without a `HH:MM:SS` part,
@@ -160,6 +164,7 @@ impl Trace {
                 &mut self.events,
                 &mut state.pending,
                 &mut self.stats,
+                &mut self.unparsed_lines,
             );
             state.parsed_len += cut;
         }
@@ -168,13 +173,30 @@ impl Trace {
     }
 }
 
-fn parse_inner(text: &str) -> (Vec<Event>, ParseStats) {
+fn parse_inner(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
     let mut events = Vec::new();
     let mut stats = ParseStats::default();
     let mut pending: HashMap<u32, usize> = HashMap::new();
-    parse_lines(text, 0, &mut events, &mut pending, &mut stats);
+    let mut unparsed_lines = Vec::new();
+    parse_lines(
+        text,
+        0,
+        &mut events,
+        &mut pending,
+        &mut stats,
+        &mut unparsed_lines,
+    );
     stats.open_at_end = pending.len();
-    (events, stats)
+    (events, stats, unparsed_lines)
+}
+
+/// Records an unparsed line, bounded so a garbage file cannot grow without
+/// limit (every line is still counted in the stats).
+pub(super) fn note_unparsed(lines: &mut Vec<UnparsedLine>, raw: Span, reason: &'static str) {
+    const MAX_RECORDED: usize = 10_000;
+    if lines.len() < MAX_RECORDED {
+        lines.push(UnparsedLine { raw, reason });
+    }
 }
 
 fn parse_lines(
@@ -183,6 +205,7 @@ fn parse_lines(
     events: &mut Vec<Event>,
     pending: &mut HashMap<u32, usize>,
     stats: &mut ParseStats,
+    unparsed_lines: &mut Vec<UnparsedLine>,
 ) {
     let mut offset = 0usize;
     for chunk in text.split_inclusive('\n') {
@@ -207,7 +230,7 @@ fn parse_lines(
             continue;
         }
         stats.lines += 1;
-        parse_line(line, base, events, pending, stats);
+        parse_line(line, base, events, pending, stats, unparsed_lines);
     }
 }
 
@@ -225,11 +248,13 @@ pub fn parse_many(texts: &[&str]) -> Trace {
     let mut combined = String::new();
     let mut events = Vec::new();
     let mut stats = ParseStats::default();
+    let mut unparsed_lines = Vec::new();
     for text in texts {
         let Trace {
             text: source,
             events: source_events,
             stats: source_stats,
+            unparsed_lines: source_unparsed,
         } = parse(text);
         let offset = combined.len() as u32;
         combined.push_str(source.as_str());
@@ -239,6 +264,10 @@ pub fn parse_many(texts: &[&str]) -> Trace {
         for mut event in source_events {
             rebase_event(&mut event, offset);
             events.push(event);
+        }
+        for mut line in source_unparsed {
+            line.raw.start += offset;
+            unparsed_lines.push(line);
         }
         stats.lines += source_stats.lines;
         stats.parsed += source_stats.parsed;
@@ -256,6 +285,7 @@ pub fn parse_many(texts: &[&str]) -> Trace {
         text: TraceText::Owned(combined),
         events,
         stats,
+        unparsed_lines,
     }
 }
 
@@ -280,6 +310,7 @@ fn parse_line(
     events: &mut Vec<Event>,
     pending: &mut HashMap<u32, usize>,
     stats: &mut ParseStats,
+    unparsed_lines: &mut Vec<UnparsedLine>,
 ) {
     let bytes = line.as_bytes();
     let mut pos = 0usize;
@@ -315,6 +346,7 @@ fn parse_line(
     let token = line[pos..].split(' ').next().unwrap_or("");
     let Some(t_ns) = parse_timestamp(token) else {
         stats.unparsed += 1;
+        note_unparsed(unparsed_lines, Span::new(base, line.len()), "no timestamp");
         return;
     };
     pos += token.len();
@@ -352,19 +384,40 @@ fn parse_line(
 
     if body.starts_with("<... ") {
         parse_resumed(
-            line, body, body_abs, base, pid, t_ns, line_no, events, pending, stats,
+            line,
+            body,
+            body_abs,
+            base,
+            pid,
+            t_ns,
+            line_no,
+            events,
+            pending,
+            stats,
+            unparsed_lines,
         );
         return;
     }
 
     if body.contains('(') {
         parse_syscall(
-            line, body, body_abs, base, pid, t_ns, line_no, events, pending, stats,
+            line,
+            body,
+            body_abs,
+            base,
+            pid,
+            t_ns,
+            line_no,
+            events,
+            pending,
+            stats,
+            unparsed_lines,
         );
         return;
     }
 
     stats.unparsed += 1;
+    note_unparsed(unparsed_lines, Span::new(base, line.len()), "unknown line");
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -379,16 +432,23 @@ fn parse_syscall(
     events: &mut Vec<Event>,
     pending: &mut HashMap<u32, usize>,
     stats: &mut ParseStats,
+    unparsed_lines: &mut Vec<UnparsedLine>,
 ) {
     let trimmed = body.trim_end();
     let unfinished = trimmed.ends_with("<unfinished ...>");
     let Some(open) = body.find('(') else {
         stats.unparsed += 1;
+        note_unparsed(unparsed_lines, Span::new(base, line.len()), "no arguments");
         return;
     };
     let name_end = body[..open].trim_end().len();
     if name_end == 0 {
         stats.unparsed += 1;
+        note_unparsed(
+            unparsed_lines,
+            Span::new(base, line.len()),
+            "no syscall name",
+        );
         return;
     }
     let name = Span::new(body_abs, name_end);
@@ -403,6 +463,11 @@ fn parse_syscall(
             Some((close, ret)) => (close, Some(ret)),
             None => {
                 stats.unparsed += 1;
+                note_unparsed(
+                    unparsed_lines,
+                    Span::new(base, line.len()),
+                    "no return value",
+                );
                 return;
             }
         }
@@ -457,11 +522,17 @@ fn parse_resumed(
     events: &mut Vec<Event>,
     pending: &mut HashMap<u32, usize>,
     stats: &mut ParseStats,
+    unparsed_lines: &mut Vec<UnparsedLine>,
 ) {
     const HEAD: usize = "<... ".len();
     let after = &body[HEAD..];
     let Some(resumed_at) = after.find(" resumed>") else {
         stats.unparsed += 1;
+        note_unparsed(
+            unparsed_lines,
+            Span::new(base, line.len()),
+            "malformed resumed",
+        );
         return;
     };
     let name = Span::new(body_abs + HEAD, resumed_at);
@@ -469,6 +540,11 @@ fn parse_resumed(
     let tail_raw = &body[tail_start..];
     let Some((close, ret_at)) = split_return(tail_raw) else {
         stats.unparsed += 1;
+        note_unparsed(
+            unparsed_lines,
+            Span::new(base, line.len()),
+            "resumed without a return value",
+        );
         return;
     };
     let tail = trimmed_span(body, body_abs, tail_start, tail_start + close);

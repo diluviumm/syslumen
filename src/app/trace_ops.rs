@@ -381,6 +381,7 @@ impl SyslumenApp {
             text: TraceText::Owned(String::new()),
             events: Vec::new(),
             stats: Default::default(),
+            unparsed_lines: Vec::new(),
         });
         self.summary = Summary::default();
         self.slowest.clear();

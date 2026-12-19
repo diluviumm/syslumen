@@ -12,7 +12,10 @@
 
 use std::collections::HashMap;
 
-use super::event::{Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText};
+use super::event::{
+    Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText, UnparsedLine,
+};
+use super::parser::note_unparsed;
 
 /// True when the text looks like perf/ftrace syscall output rather than strace.
 pub fn looks_like_perf(text: &str) -> bool {
@@ -26,17 +29,19 @@ pub fn looks_like_perf(text: &str) -> bool {
 
 /// Parses perf/ftrace output into a trace that owns its text.
 pub fn parse_perf(text: &str) -> Trace {
-    let (events, stats) = parse_inner(text);
+    let (events, stats, unparsed_lines) = parse_inner(text);
     Trace {
         text: TraceText::Owned(text.to_owned()),
         events,
         stats,
+        unparsed_lines,
     }
 }
 
-pub(super) fn parse_inner(text: &str) -> (Vec<Event>, ParseStats) {
+pub(super) fn parse_inner(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
     let mut events: Vec<Event> = Vec::new();
     let mut stats = ParseStats::default();
+    let mut unparsed_lines = Vec::new();
     let mut pending: HashMap<u32, usize> = HashMap::new();
     let mut offset = 0usize;
 
@@ -51,6 +56,11 @@ pub(super) fn parse_inner(text: &str) -> (Vec<Event>, ParseStats) {
 
         let Some((marker, is_exit)) = find_marker(line) else {
             stats.unparsed += 1;
+            note_unparsed(
+                &mut unparsed_lines,
+                Span::new(base, line.len()),
+                "not a syscall line",
+            );
             continue;
         };
         let Some(t_ns) = line[..marker]
@@ -59,6 +69,11 @@ pub(super) fn parse_inner(text: &str) -> (Vec<Event>, ParseStats) {
             .find_map(|token| timestamp_token(token.trim_end_matches(':')))
         else {
             stats.unparsed += 1;
+            note_unparsed(
+                &mut unparsed_lines,
+                Span::new(base, line.len()),
+                "no timestamp",
+            );
             continue;
         };
         let pid = line[..marker]
@@ -79,6 +94,11 @@ pub(super) fn parse_inner(text: &str) -> (Vec<Event>, ParseStats) {
             .unwrap_or(line.len() - name_start);
         if name_len == 0 {
             stats.unparsed += 1;
+            note_unparsed(
+                &mut unparsed_lines,
+                Span::new(base, line.len()),
+                "no syscall name",
+            );
             continue;
         }
         let name = Span::new(name_start, name_len);
@@ -142,7 +162,7 @@ pub(super) fn parse_inner(text: &str) -> (Vec<Event>, ParseStats) {
     }
 
     stats.open_at_end = pending.len();
-    (events, stats)
+    (events, stats, unparsed_lines)
 }
 
 fn find_marker(line: &str) -> Option<(usize, bool)> {

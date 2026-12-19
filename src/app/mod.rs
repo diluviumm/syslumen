@@ -290,6 +290,7 @@ impl SyslumenApp {
             text: String::new().into(),
             events: Vec::new(),
             stats: Default::default(),
+            unparsed_lines: Vec::new(),
         });
         let summary = trace.summary();
         let t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);

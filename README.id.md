@@ -75,7 +75,8 @@ berat; Syslumen adalah penjelajah desktop native.
   ukuran jendela, bookmark, catatan, saved filter, recent files) disimpan di
   `~/.config/syslumen/config.json`.
 - Tooltip di setiap kontrol dan panel bantuan di dalam aplikasi.
-- Parser toleran: baris tak dikenal dihitung, bukan fatal.
+- Parser toleran: baris tak dikenal dihitung, bukan fatal., dan ringkasannya menampilkan baris yang gagal
+  beserta alasannya
 
 ## Build
 

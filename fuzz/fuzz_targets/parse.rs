@@ -14,6 +14,15 @@ fuzz_target!(|data: &[u8]| {
         trace.stats.parsed + trace.stats.unparsed,
         "line accounting broke for {text:?}"
     );
+    for line in &trace.unparsed_lines {
+        let start = line.raw.start as usize;
+        let end = start + line.raw.len as usize;
+        assert!(end <= text.len(), "unparsed span outside the text");
+        assert!(
+            text.is_char_boundary(start) && text.is_char_boundary(end),
+            "unparsed span splits a character"
+        );
+    }
     for event in &trace.events {
         for span in [event.raw, event.name, event.args] {
             let start = span.start as usize;

@@ -292,3 +292,27 @@ fn parses_epoch_timestamps_and_yy_fd_details() {
     assert!(raw(1).contains("TCP:[127.0.0.1:5000]"));
     assert_eq!(trace.events[1].ret, syslumen::model::Ret::Int(4));
 }
+
+#[test]
+fn records_unparsed_lines_with_a_reason() {
+    let text = "garbage\n1 10:00:00.000000 hello world\n1 10:00:00.000010 read(3\n1 10:00:00.000020 <... nope>\n";
+    let trace = parse(text);
+    assert_eq!(trace.stats.unparsed, 4);
+    let reasons: Vec<&str> = trace
+        .unparsed_lines
+        .iter()
+        .map(|line| line.reason)
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            "no timestamp",
+            "unknown line",
+            "no return value",
+            "malformed resumed"
+        ]
+    );
+    for line in &trace.unparsed_lines {
+        assert!(!line.raw.as_str(trace.text.as_str()).is_empty());
+    }
+}
