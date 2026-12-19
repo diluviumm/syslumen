@@ -73,7 +73,8 @@ Nothing here is a promise; it is the pool to pick from.
 
 - [ ] Live-region announcement for filter counts. ****[blocked]**** gpui 0.3.0.
 - [ ] Tooltips on every control (some new ones have none). **[S]**
-- [ ] Disabled states for controls with no trace. **[S]**
+- [x] Export is disabled (dimmed, with a status message) when no event is
+      visible instead of writing an empty file.
 - [ ] High-DPI scaling check.
 - [ ] Focus ring consistency pass. **[S]**
 - [ ] Import/export the settings file. **[S]**

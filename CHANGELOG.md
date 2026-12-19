@@ -85,6 +85,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Fixed
 
+- Export says why it cannot run instead of opening the menu (and writing an
+  empty file) when no event is visible.
 - An open modal occludes the window behind it, so background rows no longer
   show tooltips over the overlay.
 - The header no longer keeps the previous file's directory after going home.

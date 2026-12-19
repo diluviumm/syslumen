@@ -400,6 +400,16 @@ impl SyslumenApp {
         cx.notify();
     }
 
+    /// Opens the export menu, or says why it cannot when nothing is visible.
+    pub(super) fn open_export_menu(&mut self, cx: &mut Context<Self>) {
+        if self.visible.is_empty() {
+            self.set_status("Nothing to export: no event matches the filter.", cx);
+            return;
+        }
+        self.show_export_menu = true;
+        cx.notify();
+    }
+
     pub(super) fn apply_filter(&mut self) {
         let state = FilterState {
             query: self.query.to_ascii_lowercase(),

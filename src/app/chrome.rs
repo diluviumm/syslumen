@@ -337,6 +337,7 @@ impl SyslumenApp {
             cx,
         );
         let tip_clear = self.tip("Clear the filter text.", cx);
+        let can_export = !self.visible.is_empty();
         let tip_export = self.tip("Save the filtered events as a CSV file.", cx);
         let tip_save_filter = self.tip("Save the current filter so it can be reused.", cx);
         let tip_saved_filter = self.tip("Apply this saved filter.", cx);
@@ -698,8 +699,13 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(border()))
+                    .border_color(rgb(if can_export {
+                        border()
+                    } else {
+                        palette().muted_dim
+                    }))
                     .bg(rgb(panel()))
+                    .text_color(rgb(if can_export { text() } else { muted() }))
                     .hover(|style| style.bg(rgb(palette().hover)))
                     .tooltip(Self::tooltip_builder(tip_export))
                     .tooltip_show_delay(Self::tooltip_delay())
@@ -707,8 +713,7 @@ impl SyslumenApp {
                         let entity = entity.clone();
                         move |_, _, cx| {
                             entity.update(cx, |this, cx| {
-                                this.show_export_menu = true;
-                                cx.notify();
+                                this.open_export_menu(cx);
                             });
                         }
                     })
@@ -718,8 +723,7 @@ impl SyslumenApp {
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.show_export_menu = true;
-                            cx.notify();
+                            this.open_export_menu(cx);
                         }
                     })),
             )

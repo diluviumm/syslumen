@@ -1516,6 +1516,24 @@ mod tests {
     }
 
     #[gpui::test]
+    fn export_is_disabled_without_visible_events(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, cx| {
+                app.query = "definitely-no-such-syscall".into();
+                app.apply_filter();
+                assert!(app.visible.is_empty());
+                app.open_export_menu(cx);
+                assert!(!app.show_export_menu);
+                assert!(app.status.is_some());
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
     fn keyboard_shortcuts_drive_the_app(cx: &mut gpui::TestAppContext) {
         use gpui::AppContext as _;
         let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
