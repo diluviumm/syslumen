@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Table rows are full width. They used to size to their content, so each row
+  put result and duration at a different x depending on the args length.
+
 ## [0.5.19] - 2026-12-19
 
 ### Fixed

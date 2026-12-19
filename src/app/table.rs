@@ -115,6 +115,7 @@ impl SyslumenApp {
         let duration_tip = self.tip("How long the call took (strace -T). Click to sort.", cx);
         let sort = self.sort;
         let column_header = div()
+            .w_full()
             .flex()
             .items_center()
             .gap_2()
@@ -222,6 +223,7 @@ impl SyslumenApp {
                         };
 
                         let mut row = div()
+                            .w_full()
                             .h(px(row_height))
                             .px_2()
                             .flex()
