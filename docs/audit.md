@@ -52,7 +52,7 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 - [x] One palette (`theme.rs`), one settings struct, one keymap.
 - [ ] `src/app/mod.rs` is ~2700 lines; split state, actions and views further.
 - [ ] `Settings` has ~25 fields; group into sub-structs (window, table, colors).
-- [ ] No `--help`-style docs for the config file; document every field.
+- [x] `docs/configuration.md` documents every config field.
 
 ## Security / robustness
 

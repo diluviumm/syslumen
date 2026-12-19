@@ -1,0 +1,54 @@
+# Configuration
+
+Syslumen stores its preferences in `~/.config/syslumen/config.json`
+(`$XDG_CONFIG_HOME` is honoured). The app writes the file itself; editing it by
+hand is supported and the Settings screen (`s`) covers most of it.
+
+Missing keys fall back to the defaults, so a partial file is fine.
+
+## Fields
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `density` | `"compact"` \| `"comfortable"` | Row height |
+| `tooltip_delay_ms` | number | Delay before tooltips appear |
+| `restore_last` | bool | Restore the last view on start |
+| `last_file` | string \| null | Last opened trace |
+| `recent_files` | string[] | Recent traces |
+| `saved_filters` | object[] | Named filters (`label`, `query`, `errors_only`, `min_duration_index`) |
+| `bookmarks` | map | File name -> bookmarked event indices |
+| `notes` | map | File name -> event index -> note |
+| `font_size` | number | Table font size |
+| `export_format` | `"csv"` \| `"json"` \| `"markdown"` \| `"html"` | Default format of the Export menu |
+| `window_width`, `window_height` | number | Last window size |
+| `theme` | `"dark"` \| `"light"` \| `"highcontrast"` | Base palette |
+| `column_widths` | number[5] | time, pid, syscall, result, duration |
+| `args_width` | number | Width of the args column |
+| `detail_width` | number | Width of the event detail pane |
+| `keymap` | map | Action id -> key, for shortcuts you changed |
+| `palette_overrides` | map | Color role -> `"#rrggbb"` |
+
+## Colors
+
+Every visible color comes from one palette with 28 named roles
+(`background`, `panel`, `text`, `muted`, `accent`, `button`, `error_text`,
+`warning`, `cat_file`, ...). The Settings screen edits `accent`, `button`,
+`error_text` and `warning`; any other role can be overridden by adding it to
+`palette_overrides`:
+
+```json
+{
+  "palette_overrides": {
+    "button": "#ff8800",
+    "background": "#101418"
+  }
+}
+```
+
+Unknown roles are ignored. The full role list is in `src/app/theme.rs`.
+
+## Keyboard
+
+`keymap` stores only the shortcuts you changed; everything else uses the
+defaults shown in Settings -> Keyboard shortcuts. Reserved keys (arrows,
+Enter, Esc, `1`-`4`, `j`, `k`) cannot be assigned.

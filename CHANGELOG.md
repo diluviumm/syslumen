@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `docs/configuration.md` documents every config field and the palette
+  override format.
+
 ### Changed
 
 - `docs/audit.md` tracks the open findings of the review loop.
