@@ -79,7 +79,7 @@ Nothing here is a promise; it is the pool to pick from.
       visible instead of writing an empty file.
 - [ ] High-DPI scaling check.
 - [ ] Focus ring consistency pass. **[S]**
-- [ ] Import/export the settings file. **[S]**
+- [x] Import/export the settings file. **[S]**
 - [ ] Localisation (the UI is English only). **[L]** **[?]** which languages,
       and CONTRIBUTING currently says English for UI text.
 

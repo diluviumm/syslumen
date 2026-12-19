@@ -145,6 +145,129 @@ impl SyslumenApp {
         }
     }
 
+    /// Writes the settings file to a location the user picks.
+    pub(super) fn export_settings(&mut self, cx: &mut Context<Self>) {
+        let settings = self.settings.clone();
+        cx.spawn(async move |this, cx| {
+            let mut chosen = None;
+            let mut error: Option<AppError> = None;
+            match SelectedFiles::save_file()
+                .title("Export settings")
+                .accept_label("Save")
+                .current_name("syslumen-config.json")
+                .modal(true)
+                .filter(FileFilter::new("JSON").glob("*.json"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        chosen = files
+                            .uris()
+                            .first()
+                            .and_then(|uri| url::Url::parse(uri.as_str()).ok())
+                            .and_then(|url| url.to_file_path().ok());
+                    }
+                    Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
+                },
+                Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
+            }
+            let mut written = None;
+            if let Some(path) = &chosen
+                && let Ok(text) = serde_json::to_string_pretty(&settings)
+            {
+                match std::fs::write(path, text) {
+                    Ok(()) => written = Some(path.clone()),
+                    Err(err) => {
+                        error = Some(AppError::File {
+                            action: "Could not write",
+                            path: path.display().to_string(),
+                            message: err.to_string(),
+                        })
+                    }
+                }
+            }
+            let _ = this.update(cx, |this, cx| {
+                if let Some(message) = error {
+                    this.error = Some(message);
+                    cx.notify();
+                } else if let Some(path) = written {
+                    this.set_status(format!("Exported settings to {}", path.display()), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Replaces the settings with a file the user picks.
+    pub(super) fn import_settings(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut chosen = None;
+            let mut error: Option<AppError> = None;
+            match SelectedFiles::open_file()
+                .title("Import settings")
+                .accept_label("Open")
+                .modal(true)
+                .multiple(false)
+                .filter(FileFilter::new("JSON").glob("*.json"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        chosen = files
+                            .uris()
+                            .first()
+                            .and_then(|uri| url::Url::parse(uri.as_str()).ok())
+                            .and_then(|url| url.to_file_path().ok());
+                    }
+                    Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
+                },
+                Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
+            }
+            let imported = chosen.map(|path| {
+                let parsed = std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|text| Settings::from_json(&text));
+                (path, parsed)
+            });
+            let _ = this.update(cx, |this, cx| {
+                if let Some(message) = error {
+                    this.error = Some(message);
+                    cx.notify();
+                    return;
+                }
+                let Some((path, parsed)) = imported else {
+                    return;
+                };
+                match parsed {
+                    Some(settings) => this.apply_imported_settings(settings, cx),
+                    None => {
+                        this.error = Some(AppError::File {
+                            action: "Could not import",
+                            path: path.display().to_string(),
+                            message: "not a Syslumen settings file".to_owned(),
+                        });
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn apply_imported_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
+        self.settings = settings;
+        self.settings.save();
+        theme::set_theme(self.settings.colors.theme);
+        theme::set_overrides(parse_palette_overrides(
+            &self.settings.colors.palette_overrides,
+        ));
+        self.reset_columns();
+        self.apply_filter();
+        self.set_status("Imported settings.", cx);
+    }
+
     /// Back to factory defaults: settings, theme and palette overrides.
     pub(super) fn reset_all_settings(&mut self) {
         self.settings = Settings::default();
@@ -260,12 +383,7 @@ impl SyslumenApp {
                     .child(body)
             })
         };
-        let chip = |id: &'static str,
-                    label: &'static str,
-                    active: bool,
-                    entity: Entity<Self>,
-                    apply: fn(&mut Self)| {
-            let key_entity = entity.clone();
+        let chip_style = |id: &'static str, label: &'static str, active: bool| {
             div()
                 .id(id)
                 .debug_selector(move || id.into())
@@ -283,6 +401,15 @@ impl SyslumenApp {
                 .hover(|style| style.bg(rgb(palette().hover)))
                 .tab_stop(true)
                 .focus(|style| style.border_color(rgb(accent())))
+                .child(label)
+        };
+        let chip = |id: &'static str,
+                    label: &'static str,
+                    active: bool,
+                    entity: Entity<Self>,
+                    apply: fn(&mut Self)| {
+            let key_entity = entity.clone();
+            chip_style(id, label, active)
                 .on_click(move |_, _, cx| {
                     entity.update(cx, |this, cx| {
                         apply(this);
@@ -302,7 +429,25 @@ impl SyslumenApp {
                         }
                     }
                 })
-                .child(label)
+        };
+        // Chips whose action needs the context (file dialogs, notifications).
+        let chip_action = |id: &'static str,
+                           label: &'static str,
+                           entity: Entity<Self>,
+                           apply: fn(&mut Self, &mut Context<Self>)| {
+            let key_entity = entity.clone();
+            chip_style(id, label, false)
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, apply);
+                })
+                .on_key_down({
+                    let entity = key_entity;
+                    move |event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            entity.update(cx, apply);
+                        }
+                    }
+                })
         };
 
         let density = self.settings.table.density;
@@ -765,6 +910,25 @@ impl SyslumenApp {
                                         !restore,
                                         entity.clone(),
                                         |this| this.settings.window.restore_last = false,
+                                    )),
+                            ))
+                            .children(section(
+                                "Settings file",
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_2()
+                                    .child(chip_action(
+                                        "settings-export",
+                                        "Export settings...",
+                                        entity.clone(),
+                                        |this, cx| this.export_settings(cx),
+                                    ))
+                                    .child(chip_action(
+                                        "settings-import",
+                                        "Import settings...",
+                                        entity.clone(),
+                                        |this, cx| this.import_settings(cx),
                                     )),
                             ))
                             .children(section(

@@ -6,6 +6,9 @@ hand is supported and the Settings screen (`s`) covers most of it.
 
 Missing keys fall back to the defaults, so a partial file is fine.
 
+The whole file can be exported and imported from Settings -> Settings file,
+so a configuration can be backed up or shared between machines.
+
 ## Fields
 
 | Key | Type | Meaning |

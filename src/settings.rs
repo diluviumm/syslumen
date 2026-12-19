@@ -244,6 +244,11 @@ impl Settings {
         }
     }
 
+    /// Parses a settings file (the same shape as the config).
+    pub(crate) fn from_json(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
+    }
+
     pub fn load() -> Self {
         let Some(path) = Self::path() else {
             return Self::default();
@@ -406,6 +411,18 @@ mod tests {
         assert_eq!(settings.tooltip_delay_ms, 600);
         assert!(!settings.window.restore_last);
         assert!(settings.saved_filters.is_empty());
+    }
+
+    #[test]
+    fn json_round_trips() {
+        let mut settings = Settings::default();
+        settings.colors.theme = Theme::ColorBlind;
+        settings.keymap.insert("errors".to_owned(), "q".to_owned());
+        let text = serde_json::to_string(&settings).unwrap();
+        let restored = Settings::from_json(&text).unwrap();
+        assert_eq!(restored.colors.theme, Theme::ColorBlind);
+        assert_eq!(restored.keymap.get("errors").map(String::as_str), Some("q"));
+        assert!(Settings::from_json("not json").is_none());
     }
 
     #[test]

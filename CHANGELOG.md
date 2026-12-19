@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Settings can be exported to and imported from a JSON file (Settings ->
+  Settings file), so a configuration can be backed up or shared.
 - `docs/configuration.md` documents every config field and the palette
   override format.
 - The Summary tab lists unparsed lines with the reason each one failed

@@ -772,8 +772,8 @@ impl Drop for SyslumenApp {
 #[cfg(test)]
 mod tests {
     use super::{
-        ExportFormat, QueryMatcher, SortColumn, SyslumenApp, Tab, contains_ci, csv_escape,
-        json_escape, markdown_escape, timeline_window, write_export,
+        ExportFormat, QueryMatcher, Settings, SortColumn, SyslumenApp, Tab, contains_ci,
+        csv_escape, json_escape, markdown_escape, timeline_window, write_export,
     };
 
     #[test]
@@ -1524,6 +1524,28 @@ mod tests {
             .update(cx, |app, _, _| {
                 assert!(!app.settings.keymap.contains_key("errors"));
                 assert_eq!(app.capturing_shortcut, Some("errors"));
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn imported_settings_apply(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, cx| {
+                let mut settings = Settings::default();
+                settings.colors.theme = super::Theme::Light;
+                settings.keymap.insert("errors".to_owned(), "q".to_owned());
+                settings.table.font_size = 3;
+                app.apply_imported_settings(settings, cx);
+                assert_eq!(app.settings.colors.theme, super::Theme::Light);
+                assert_eq!(
+                    app.settings.keymap.get("errors").map(String::as_str),
+                    Some("q")
+                );
+                assert_eq!(app.settings.table.font_size, 3);
             })
             .unwrap();
     }
