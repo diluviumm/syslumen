@@ -108,3 +108,23 @@ fn refuses_to_merge_more_than_4_gb() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn bad_arguments_exit_with_usage_error() {
+    for args in [
+        &["--tab", "nope", "samples/demo.log"][..],
+        &["--sort", "bad", "samples/demo.log"],
+        &["--min-duration", "abc", "samples/demo.log"],
+        &["--tab"],
+    ] {
+        let output = run(args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn summary_of_a_missing_file_exits() {
+    let output = run(&["--summary", "/nonexistent/trace.log"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("failed to read"));
+}

@@ -1516,6 +1516,93 @@ mod tests {
     }
 
     #[gpui::test]
+    fn keyboard_shortcuts_drive_the_app(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+            .unwrap();
+        let press = |cx: &mut gpui::TestAppContext, key: &'static str| {
+            cx.dispatch_keystroke(handle, gpui::Keystroke::parse(key).unwrap());
+        };
+
+        press(cx, "j");
+        window
+            .update(cx, |app, _, _| assert_eq!(app.selected, Some(0)))
+            .unwrap();
+        press(cx, "j");
+        window
+            .update(cx, |app, _, _| assert_eq!(app.selected, Some(1)))
+            .unwrap();
+        press(cx, "k");
+        window
+            .update(cx, |app, _, _| assert_eq!(app.selected, Some(0)))
+            .unwrap();
+        press(cx, "end");
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!(app.selected, Some(app.visible.len() - 1))
+            })
+            .unwrap();
+        press(cx, "home");
+        press(cx, "escape");
+        window
+            .update(cx, |app, _, _| assert_eq!(app.selected, None))
+            .unwrap();
+
+        for key in ["e", "x", "i"] {
+            press(cx, key);
+        }
+        window
+            .update(cx, |app, _, _| {
+                assert!(app.errors_only && app.bookmarked_only && app.notes_only)
+            })
+            .unwrap();
+
+        for (key, tab) in [
+            ("2", Tab::Timeline),
+            ("3", Tab::Summary),
+            ("4", Tab::Diff),
+            ("5", Tab::Flame),
+            ("1", Tab::Events),
+        ] {
+            press(cx, key);
+            window
+                .update(cx, |app, _, _| assert_eq!(app.tab, tab))
+                .unwrap();
+        }
+        cx.run_until_parked();
+
+        press(cx, "s");
+        window
+            .update(cx, |app, _, _| assert!(app.show_settings))
+            .unwrap();
+        press(cx, "escape");
+        window
+            .update(cx, |app, _, _| assert!(!app.show_settings))
+            .unwrap();
+        press(cx, "/");
+        window
+            .update(cx, |app, window, _| assert!(app.focus.is_focused(window)))
+            .unwrap();
+        press(cx, "escape");
+        press(cx, "?");
+        window
+            .update(cx, |app, _, _| assert!(app.show_help))
+            .unwrap();
+        press(cx, "escape");
+        window
+            .update(cx, |app, _, _| assert!(!app.show_help))
+            .unwrap();
+    }
+
+    #[gpui::test]
     fn captures_a_new_shortcut(cx: &mut gpui::TestAppContext) {
         use gpui::AppContext as _;
         let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));

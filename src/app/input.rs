@@ -189,6 +189,9 @@ impl SyslumenApp {
                 self.show_help = false;
                 self.show_settings = false;
                 self.show_export_menu = false;
+                // The modal's controls are gone: give the keyboard back to the
+                // main view instead of leaving focus on a removed element.
+                window.focus(&self.root_focus, cx);
                 cx.notify();
             }
             return;
