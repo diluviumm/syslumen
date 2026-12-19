@@ -1273,7 +1273,7 @@ mod tests {
         cx.dispatch_keystroke(handle, gpui::Keystroke::parse("shift").unwrap());
         window
             .update(cx, |app, _, _| {
-                assert!(app.settings.keymap.get("errors").is_none());
+                assert!(!app.settings.keymap.contains_key("errors"));
                 assert_eq!(app.capturing_shortcut, Some("errors"));
             })
             .unwrap();
