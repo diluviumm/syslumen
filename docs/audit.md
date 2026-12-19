@@ -10,8 +10,8 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 - [x] A GPUI test drags the time-column resize handle with
       `simulate_mouse_down/move/up` and asserts the width grew (`test-support`
       is already a dev-dependency, so element bounds are available).
-- [ ] The screenshots under `docs/*.png` predate the header, chip and colour
-      work; regenerate them.
+- [x] All `docs/*.png` screenshots regenerated from the current build (1400x900,
+      dark theme, demo trace); `tour.mp4` is rebuilt from them on every tag.
 - [x] A GPUI test clicks the "Large" text-size chip in Settings and asserts it
       applies (and persists) the value.
 
