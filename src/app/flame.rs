@@ -8,6 +8,14 @@
 use super::*;
 use syslumen::model::{StackFrame, parse_stack};
 
+/// Everything the Flame tab shows.
+#[derive(Default)]
+pub(super) struct FlameData {
+    pub tree: Vec<FlameNode>,
+    pub total_ns: u64,
+    pub stacks: usize,
+}
+
 /// One merged frame and the frames it called.
 pub(super) struct FlameNode {
     pub name: String,
@@ -113,15 +121,18 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let _ = cx;
-        if self.flame_generation != Some(self.trace_generation) {
-            let (tree, total, stacks) = build(&self.trace);
-            self.flame_tree = tree;
-            self.flame_total = total;
-            self.flame_stacks = stacks;
-            self.flame_generation = Some(self.trace_generation);
-        }
+        let generation = self.trace_generation;
+        let trace = &self.trace;
+        let data = self.flame.get(generation, || {
+            let (tree, total_ns, stacks) = build(trace);
+            FlameData {
+                tree,
+                total_ns,
+                stacks,
+            }
+        });
 
-        if self.flame_total == 0 {
+        if data.total_ns == 0 {
             let (title, hint) = if self.trace.events.is_empty() {
                 (
                     "Open a trace to see its flame graph",
@@ -151,7 +162,7 @@ impl SyslumenApp {
         }
 
         let mut rows: Vec<Vec<&FlameNode>> = Vec::new();
-        collect(&self.flame_tree, 0, &mut rows);
+        collect(&data.tree, 0, &mut rows);
         let depth = rows.len();
 
         div()
@@ -173,8 +184,8 @@ impl SyslumenApp {
                     .border_color(rgb(border()))
                     .child(format!(
                         "{} stacks, {} total",
-                        self.flame_stacks,
-                        Self::format_dur(Some(self.flame_total))
+                        data.stacks,
+                        Self::format_dur(Some(data.total_ns))
                     ))
                     .child(format!("{depth} levels - width is time")),
             )

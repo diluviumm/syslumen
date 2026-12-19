@@ -69,6 +69,8 @@ All notable changes to Syslumen are documented here. The format follows
 - The help panel scrolls instead of clipping on short windows.
 - The timeline finds the hovered event by binary search.
 - The docs screenshots are regenerated from the current build.
+- One `TraceCache` replaces the per-view generation fields, notes are shared
+  behind an `Arc`, and the visible index is pre-sized.
 
 ### Fixed
 

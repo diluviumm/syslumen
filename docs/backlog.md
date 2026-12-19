@@ -86,8 +86,6 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Loading progress bar and a cancel button for huge traces. **[M]**
 - [ ] Intern syscall names to shrink per-event memory. **[M]**
 - [ ] Multi-file merge by mmap instead of copying all text. **[M]**
-- [ ] Reuse the visible buffer capacity between filter passes. **[S]**
-- [ ] Store notes as `Arc<HashMap<..>>` so rendering does not clone them. **[S]**
 - [ ] Bench the app-side algorithms (filter, lanes, diff) by moving them to the
       library or a bench harness. **[M]**
 
@@ -105,7 +103,6 @@ Nothing here is a promise; it is the pool to pick from.
       **[M]**
 - [ ] Group the ~70 `SyslumenApp` fields into sub-structs (ui, trace, caches).
       **[M]**
-- [ ] One cache struct instead of four `Option<(generation, ..)>` fields. **[S]**
 - [ ] Move fds / proctree / flame aggregation into the library so they are
       testable without the GUI. **[M]**
 - [ ] Structured logging with levels and an optional log file. **[S]**

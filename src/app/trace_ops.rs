@@ -432,6 +432,7 @@ impl SyslumenApp {
                 &state,
                 &bookmarks,
                 notes,
+                self.visible.len(),
             )
         } else {
             collect_matching(
@@ -442,6 +443,7 @@ impl SyslumenApp {
                 &state,
                 &bookmarks,
                 notes,
+                events.len(),
             )
         };
 
@@ -621,8 +623,9 @@ fn collect_matching(
     state: &FilterState,
     bookmarks: &HashSet<usize>,
     notes: &HashMap<usize, String>,
+    capacity: usize,
 ) -> (Vec<u32>, HashMap<u32, Vec<u32>>) {
-    let mut visible = Vec::new();
+    let mut visible = Vec::with_capacity(capacity);
     let mut lanes: HashMap<u32, Vec<u32>> = HashMap::new();
     for index in candidates {
         let event = &events[index];

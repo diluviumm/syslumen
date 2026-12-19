@@ -104,7 +104,7 @@ impl SyslumenApp {
     pub(super) fn restore_notes(&mut self, key: &str) {
         let mut notes = self.settings.notes.get(key).cloned().unwrap_or_default();
         notes.retain(|&index, _| index < self.trace.events.len());
-        self.notes = notes;
+        self.notes = Arc::new(notes);
     }
 
     pub(super) fn persist_notes(&mut self) {
@@ -114,7 +114,7 @@ impl SyslumenApp {
         if self.notes.is_empty() {
             self.settings.notes.remove(&key);
         } else {
-            self.settings.notes.insert(key, self.notes.clone());
+            self.settings.notes.insert(key, (*self.notes).clone());
         }
         self.settings.save();
     }
@@ -125,9 +125,9 @@ impl SyslumenApp {
         };
         let text = self.note_buffer.trim().to_owned();
         if text.is_empty() {
-            self.notes.remove(&index);
+            Arc::make_mut(&mut self.notes).remove(&index);
         } else {
-            self.notes.insert(index, text);
+            Arc::make_mut(&mut self.notes).insert(index, text);
         }
         self.persist_notes();
         cx.notify();

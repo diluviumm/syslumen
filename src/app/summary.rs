@@ -28,14 +28,6 @@ impl SyslumenApp {
                 )
                 .into_any_element();
         }
-        if self.fd_generation != Some(self.trace_generation) {
-            self.fd_report = fds::build(&self.trace);
-            self.fd_generation = Some(self.trace_generation);
-        }
-        if self.process_tree_generation != Some(self.trace_generation) {
-            self.process_tree = proctree::build(&self.trace);
-            self.process_tree_generation = Some(self.trace_generation);
-        }
         let tip = self.tip("Click to show only this syscall in the events table.", cx);
         let max_count = self
             .summary
@@ -230,8 +222,12 @@ impl SyslumenApp {
                 ),
             );
         }
+        let generation = self.trace_generation;
+        let process_tree = self
+            .process_tree
+            .get(generation, || proctree::build(&self.trace));
         rows = rows.child(div().pt_3().text_sm().child("Processes"));
-        if self.process_tree.is_empty() {
+        if process_tree.is_empty() {
             rows = rows.child(
                 div()
                     .text_xs()
@@ -239,10 +235,7 @@ impl SyslumenApp {
                     .child("No processes in this trace."),
             );
         }
-        for row in Self::process_rows(&self.process_tree, 0)
-            .into_iter()
-            .take(200)
-        {
+        for row in Self::process_rows(process_tree, 0).into_iter().take(200) {
             rows = rows.child(row);
         }
 
@@ -282,8 +275,9 @@ impl SyslumenApp {
             );
         }
 
+        let fd_report = self.fd_report.get(generation, || fds::build(&self.trace));
         rows = rows.child(div().pt_3().text_sm().child("Open file descriptors"));
-        if self.fd_report.table.is_empty() {
+        if fd_report.table.is_empty() {
             rows = rows.child(
                 div()
                     .text_xs()
@@ -295,8 +289,8 @@ impl SyslumenApp {
                 rows.child(div().text_xs().text_color(rgb(muted())).child(
                     "Replayed from the -y annotations; the last known path per descriptor.",
                 ));
-            for (pid, fds) in self.fd_report.table.iter().take(6) {
-                let exited = self.fd_report.exited.contains(pid);
+            for (pid, fds) in fd_report.table.iter().take(6) {
+                let exited = fd_report.exited.contains(pid);
                 rows = rows.child(div().pt_2().text_xs().text_color(rgb(muted())).child(
                     if exited {
                         format!("thread {pid} (exited, {} left open)", fds.len())
@@ -324,9 +318,9 @@ impl SyslumenApp {
                 }
             }
         }
-        if !self.fd_report.repeated.is_empty() {
+        if !fd_report.repeated.is_empty() {
             rows = rows.child(div().pt_3().text_sm().child("Opened more than once"));
-            for (path, count) in &self.fd_report.repeated {
+            for (path, count) in &fd_report.repeated {
                 rows = rows.child(
                     div()
                         .flex()

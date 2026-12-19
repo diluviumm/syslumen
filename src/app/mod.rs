@@ -18,6 +18,7 @@ use syslumen::model::{
     errno_description, parse_stack,
 };
 
+mod cache;
 mod chrome;
 mod columns;
 mod diff;
@@ -238,7 +239,7 @@ pub struct SyslumenApp {
     running_command: Option<String>,
     bookmarks: Arc<HashSet<usize>>,
     bookmarked_only: bool,
-    notes: HashMap<usize, String>,
+    notes: Arc<HashMap<usize, String>>,
     notes_only: bool,
     note_buffer: String,
     note_focus: FocusHandle,
@@ -264,14 +265,9 @@ pub struct SyslumenApp {
     status_generation: u64,
     last_filter: Option<trace_ops::FilterState>,
     trace_generation: u64,
-    fd_report: fds::FdReport,
-    fd_generation: Option<u64>,
-    process_tree: Vec<proctree::ProcessNode>,
-    process_tree_generation: Option<u64>,
-    flame_tree: Vec<flame::FlameNode>,
-    flame_total: u64,
-    flame_stacks: usize,
-    flame_generation: Option<u64>,
+    fd_report: cache::TraceCache<fds::FdReport>,
+    process_tree: cache::TraceCache<Vec<proctree::ProcessNode>>,
+    flame: cache::TraceCache<flame::FlameData>,
     diff_cache: Option<(u64, usize, DiffData)>,
     symbol_cache: HashMap<symbols::FrameKey, Option<symbols::Location>>,
 }
@@ -343,7 +339,7 @@ impl SyslumenApp {
             running_command: None,
             bookmarks: Arc::new(HashSet::new()),
             bookmarked_only: false,
-            notes: HashMap::new(),
+            notes: Arc::new(HashMap::new()),
             notes_only: false,
             note_buffer: String::new(),
             note_focus: cx.focus_handle(),
@@ -369,14 +365,9 @@ impl SyslumenApp {
             status_generation: 0,
             last_filter: None,
             trace_generation: 0,
-            fd_report: fds::FdReport::default(),
-            fd_generation: None,
-            process_tree: Vec::new(),
-            process_tree_generation: None,
-            flame_tree: Vec::new(),
-            flame_total: 0,
-            flame_stacks: 0,
-            flame_generation: None,
+            fd_report: cache::TraceCache::default(),
+            process_tree: cache::TraceCache::default(),
+            flame: cache::TraceCache::default(),
             diff_cache: None,
             symbol_cache: HashMap::new(),
         };
@@ -979,7 +970,7 @@ mod tests {
         });
         window
             .update(cx, |app, _, cx| {
-                app.notes.insert(3, "slow call".to_owned());
+                std::sync::Arc::make_mut(&mut app.notes).insert(3, "slow call".to_owned());
                 app.select_event(3, cx);
                 assert_eq!(app.selected, Some(3));
                 assert_eq!(app.note_buffer, "slow call");
@@ -1111,9 +1102,10 @@ mod tests {
         .unwrap();
         window
             .update(cx, |app, _, _| {
-                assert_eq!(app.flame_total, 6_000);
-                assert_eq!(app.flame_stacks, 2);
-                assert_eq!(app.flame_tree.len(), 1);
+                let data = app.flame.peek().expect("the flame graph was built");
+                assert_eq!(data.total_ns, 6_000);
+                assert_eq!(data.stacks, 2);
+                assert_eq!(data.tree.len(), 1);
             })
             .unwrap();
     }
