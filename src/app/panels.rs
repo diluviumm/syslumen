@@ -11,6 +11,7 @@ impl SyslumenApp {
         let copy_tip = self.tip("Copy this raw trace line to the clipboard.", cx);
         let bookmark_tip = self.tip("Bookmark this event, or press b while it is selected.", cx);
         let close_tip = self.tip("Close the detail panel.", cx);
+        let field_tip = self.tip("Click to copy this value.", cx);
         let index = self.selected?;
         let event = self.trace.events.get(index)?;
         let bookmarked = self.bookmarks.contains(&index);
@@ -47,6 +48,57 @@ impl SyslumenApp {
             flags.trim_end().to_owned()
         };
         let raw_line = event.raw.as_str(text).to_owned();
+        let result_text = match &event.ret {
+            Ret::Errno(span) => match errno_description(span.as_str(text)) {
+                Some(hint) => format!("-1 {} ({hint})", span.as_str(text)),
+                None => Self::ret_text(event, text),
+            },
+            _ => Self::ret_text(event, text),
+        };
+        let field = {
+            let entity = entity.clone();
+            let tip = field_tip.clone();
+            move |label: &'static str, value: String| {
+                let click_entity = entity.clone();
+                let key_entity = entity.clone();
+                let click_value = value.clone();
+                let key_value = value.clone();
+                Self::activate(
+                    div()
+                        .id(format!("field-{label}"))
+                        .flex()
+                        .gap_2()
+                        .text_xs()
+                        .rounded_sm()
+                        .px_1()
+                        .hover(|style| style.bg(rgb(palette().hover)))
+                        .tooltip(Self::tooltip_builder(tip.clone()))
+                        .tooltip_show_delay(Self::tooltip_delay())
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            let value = click_value.clone();
+                            click_entity.update(cx, |this, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(value));
+                                this.set_status(format!("Copied {label}"), cx);
+                            });
+                        }),
+                    key_entity,
+                    true,
+                    move |this, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(key_value.clone()));
+                        this.set_status(format!("Copied {label}"), cx);
+                    },
+                )
+                .child(
+                    div()
+                        .w(px(64.))
+                        .flex_shrink_0()
+                        .text_color(rgb(muted()))
+                        .child(label),
+                )
+                .child(div().flex_1().child(soft_wrap(&value)))
+            }
+        };
         let stack: Vec<(String, String, u64)> = parse_stack(text, event.raw)
             .into_iter()
             .map(|frame| {
@@ -156,26 +208,15 @@ impl SyslumenApp {
                             ),
                     ),
             )
-            .child(Self::kv("Line", event.line_no.to_string()))
-            .child(Self::kv("Type", kind.to_owned()))
-            .child(Self::kv("Thread", event.pid.to_string()))
-            .child(Self::kv("Time", Self::format_time(event.t_ns)))
-            .child(Self::kv("Duration", Self::format_dur(event.dur_ns)))
-            .child(Self::kv(
-                "Result",
-                match &event.ret {
-                    Ret::Errno(span) => match errno_description(span.as_str(text)) {
-                        Some(hint) => format!("-1 {} ({hint})", span.as_str(text)),
-                        None => Self::ret_text(event, text),
-                    },
-                    _ => Self::ret_text(event, text),
-                },
-            ))
-            .child(Self::kv("Flags", flags))
-            .child(div().text_xs().text_color(rgb(muted())).child("Arguments"))
-            .child(div().text_xs().child(soft_wrap(&args)))
-            .child(div().text_xs().text_color(rgb(muted())).child("Raw line"))
-            .child(div().text_xs().child(soft_wrap(&raw_line)))
+            .child(field("Line", event.line_no.to_string()))
+            .child(field("Type", kind.to_owned()))
+            .child(field("Thread", event.pid.to_string()))
+            .child(field("Time", Self::format_time(event.t_ns)))
+            .child(field("Duration", Self::format_dur(event.dur_ns)))
+            .child(field("Result", result_text))
+            .child(field("Flags", flags))
+            .child(field("Arguments", args.clone()))
+            .child(field("Raw line", raw_line))
             .child(
                 div()
                     .mt_2()

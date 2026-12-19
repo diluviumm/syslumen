@@ -51,7 +51,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] `g`/`G` and page up/down navigation. **[S]**
 - [ ] Command palette (fuzzy action search). **[M]**
 - [ ] Undo/redo for filter and sort state. **[M]**
-- [ ] Copy the detail fields individually. **[S]**
+- [x] Copy the detail fields individually. **[S]**
 - [ ] Open the file a syscall touched with xdg-open. **[S]**
 
 ## Timeline, Summary, Diff and Flame
@@ -60,7 +60,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Timeline wheel zoom and pinch gestures. **[M]**
 - [x] Timeline lane labels show process names (execve) beside pids. **[S]**
 - [ ] Timeline legend toggles by category. **[S]**
-- [ ] Click a timeline block selects it. **[S]**
+- [x] Click a timeline block selects it. **[S]**
 - [ ] Summary table: sortable columns, top-N selector. **[M]**
 - [ ] Summary export and copy-row actions. **[S]**
 - [ ] Diff: only-changed toggle, per-syscall filter, export the diff. **[M]**

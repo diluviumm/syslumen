@@ -44,21 +44,6 @@ impl SyslumenApp {
         }
     }
 
-    pub(super) fn kv(label: &str, value: String) -> impl IntoElement {
-        div()
-            .flex()
-            .gap_2()
-            .text_xs()
-            .child(
-                div()
-                    .w(px(64.))
-                    .flex_shrink_0()
-                    .text_color(rgb(muted()))
-                    .child(label.to_owned()),
-            )
-            .child(div().flex_1().child(soft_wrap(&value)))
-    }
-
     /// Makes a control reachable with Tab and activatable with Enter or Space.
     pub(super) fn activate(
         el: gpui::Stateful<Div>,

@@ -8,6 +8,7 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Each detail-pane field copies its value on click, Enter or Space.
 - Timeline lane labels show the process name from execve next to the pid.
 - The window position is restored on launch, not only its size
   (`window_x` / `window_y` in the config).
