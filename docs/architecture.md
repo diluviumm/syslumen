@@ -5,33 +5,38 @@ front end.
 
 ```
 src/
-├── main.rs            CLI entry: --summary, --tab, --sort, --follow, stdin
+├── main.rs            CLI entry: --summary, --tab, --sort, --follow, --compare,
+│                      --filter, --errors, --min-duration, stdin
 ├── app/
 │   ├── mod.rs           app state, root view and the app tests
-│   ├── chrome.rs        header, tabs, footer and the filter bar
+│   ├── cache.rs         derived values, rebuilt per trace generation
+│   ├── chrome.rs        header, tabs and the filter bar
 │   ├── columns.rs       column-width fitting and drag limits
-│   ├── diff.rs          trace comparison rows
+│   ├── diff.rs          comparison rows and the aligned sequence diff
 │   ├── export.rs        CSV, JSON, Markdown, HTML and Chrome trace export
 │   ├── fds.rs           open file descriptors replayed from -y annotations
 │   ├── flame.rs         flame graph of the -k call stacks
 │   ├── follow.rs        live-follow polling and incremental append
+│   ├── help.rs          help panel and the export menu
 │   ├── input.rs         keyboard, mouse and selection handling
 │   ├── keymap.rs        default shortcuts and reserved keys
-│   ├── panels.rs        detail, welcome, help, settings, diff, summary
+│   ├── panels.rs        detail pane and welcome screen
 │   ├── proctree.rs      process tree from the clone/fork returns
 │   ├── query.rs         filter query matcher
-│   ├── settings_ops.rs  settings, bookmarks, notes and saved filters
+│   ├── settings_ops.rs  settings view and state, bookmarks, notes, filters
+│   ├── summary.rs       summary tab (aggregates, processes, fds, unparsed)
 │   ├── symbols.rs       addr2line resolution of -k stack frames
 │   ├── table.rs         virtualized event table
-│   ├── theme.rs         dark, light and high-contrast palettes
+│   ├── theme.rs         dark, light, high-contrast and colour-blind palettes
 │   ├── timeline.rs      per-thread timeline canvas
 │   ├── trace_ops.rs     opening, filtering and updating a trace
 │   └── widgets.rs       shared small view helpers
 ├── lib.rs
 └── model/
     ├── event.rs       Span, Event, Ret, EventFlags, ParseStats, Trace, TraceText
-    ├── parser.rs      strace line grammar and unfinished/resumed pairing
+    ├── parser.rs      strace line grammar, unfinished/resumed pairing, parallel chunks
     ├── perf.rs        perf script / ftrace enter-exit pairing
+    ├── stack.rs       -k stack frame parsing
     └── summary.rs     per-syscall aggregation
 ```
 
