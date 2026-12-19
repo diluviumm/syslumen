@@ -248,6 +248,9 @@ pub struct SyslumenApp {
     pending_open: Option<(Vec<PathBuf>, u64)>,
     /// Progress and cancellation of the running open, if any.
     parse_control: Option<Arc<syslumen::model::ParseControl>>,
+    /// Text typed into the Settings search box.
+    settings_search: String,
+    settings_search_focus: FocusHandle,
     slowest: Vec<u32>,
     errno_counts: Vec<(String, usize)>,
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
@@ -349,6 +352,7 @@ impl SyslumenApp {
             compare_label: None,
             pending_open: None,
             parse_control: None,
+            settings_search: String::new(),
             slowest: Vec::new(),
             errno_counts: Vec::new(),
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
@@ -361,6 +365,7 @@ impl SyslumenApp {
             editing_color: None,
             resizing_pane: None,
             duration_focus: cx.focus_handle(),
+            settings_search_focus: cx.focus_handle(),
             duration_input: String::new(),
             custom_duration: None,
             window_title: "Syslumen".into(),
@@ -1519,6 +1524,43 @@ mod tests {
             .update(cx, |app, _, _| {
                 assert!(!app.settings.keymap.contains_key("errors"));
                 assert_eq!(app.capturing_shortcut, Some("errors"));
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn settings_search_filters_and_clears(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        window
+            .update(cx, |app, _, _| app.show_settings = true)
+            .unwrap();
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| {
+                window.focus(&app.settings_search_focus, cx)
+            })
+            .unwrap();
+        for key in ["t", "h", "e", "m", "e"] {
+            cx.dispatch_keystroke(handle, gpui::Keystroke::parse(key).unwrap());
+        }
+        window
+            .update(cx, |app, _, _| assert_eq!(app.settings_search, "theme"))
+            .unwrap();
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("backspace").unwrap());
+        window
+            .update(cx, |app, _, _| assert_eq!(app.settings_search, "them"))
+            .unwrap();
+        // Escape closes the modal and forgets the search.
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("escape").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                assert!(!app.show_settings);
+                assert!(app.settings_search.is_empty());
             })
             .unwrap();
     }

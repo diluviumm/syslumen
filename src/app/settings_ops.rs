@@ -249,13 +249,16 @@ impl SyslumenApp {
         let role_tip = self.tip("Edit this colour.", cx);
         let swatch_tip = self.tip("Use this colour.", cx);
         let key_tip = self.tip("Rebind this shortcut.", cx);
-        let section = |title: &'static str, body: Div| {
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(div().text_sm().child(title))
-                .child(body)
+        let query = self.settings_search.to_ascii_lowercase();
+        let section = move |title: &'static str, body: Div| -> Option<Div> {
+            settings_match(&query, title).then(|| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(div().text_sm().child(title))
+                    .child(body)
+            })
         };
         let chip = |id: &'static str,
                     label: &'static str,
@@ -366,6 +369,40 @@ impl SyslumenApp {
                     )
                     .child(
                         div()
+                            .px_4()
+                            .pt_3()
+                            .child(
+                                div()
+                                    .id("settings-search")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgb(bg()))
+                                    .border_1()
+                                    .border_color(rgb(border()))
+                                    .text_xs()
+                                    .track_focus(&self.settings_search_focus)
+                                    .role(Role::TextInput)
+                                    .aria_label("Find a setting")
+                                    .on_key_down(cx.listener(Self::on_settings_search_key_down))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        window.focus(&this.settings_search_focus, cx);
+                                        cx.notify();
+                                    }))
+                                    .text_color(rgb(if self.settings_search.is_empty() {
+                                        muted()
+                                    } else {
+                                        text()
+                                    }))
+                                    .child(if self.settings_search.is_empty() {
+                                        "find a setting...".to_owned()
+                                    } else {
+                                        format!("{}|", self.settings_search)
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
                             .flex()
                             .flex_col()
                             .gap_4()
@@ -373,7 +410,7 @@ impl SyslumenApp {
                             .flex_1()
                             .id("settings-scroll")
                             .overflow_y_scroll()
-                            .child(section(
+                            .children(section(
                                 "Text size",
                                 div()
                                     .flex()
@@ -408,7 +445,7 @@ impl SyslumenApp {
                                         |this| this.settings.table.font_size = 3,
                                     )),
                             ))
-                            .child(section(
+                            .children(section(
                                 "Row density",
                                 div()
                                     .flex()
@@ -428,7 +465,7 @@ impl SyslumenApp {
                                         |this| this.settings.table.density = Density::Comfortable,
                                     )),
                             ))
-                            .child(section(
+                            .children(section(
                                 "Theme",
                                 div()
                                     .flex()
@@ -475,7 +512,7 @@ impl SyslumenApp {
                                         },
                                     )),
                             ))
-                            .child(section(
+                            .children(section(
                                 "Colors",
                                 div()
                                     .flex()
@@ -571,7 +608,7 @@ impl SyslumenApp {
                                         |this| this.reset_palette(),
                                     )),
                             ))
-                            .child(section(
+                            .children(section(
                                 "Table",
                                 div()
                                     .flex()
@@ -612,7 +649,7 @@ impl SyslumenApp {
                                         },
                                     )),
                             ))
-                            .child(section(
+                            .children(section(
                                 "Keyboard shortcuts",
                                 div()
                                     .flex()
@@ -674,7 +711,7 @@ impl SyslumenApp {
                                         },
                                     )),
                             ))
-                            .child(section(
+                            .children(section(
                                 "Tooltip delay",
                                 div()
                                     .flex()
@@ -710,7 +747,7 @@ impl SyslumenApp {
                                         },
                                     )),
                             ))
-                            .child(section(
+                            .children(section(
                                 "Restore the last trace on launch",
                                 div()
                                     .flex()
@@ -730,7 +767,7 @@ impl SyslumenApp {
                                         |this| this.settings.window.restore_last = false,
                                     )),
                             ))
-                            .child(section(
+                            .children(section(
                                 "About",
                                 div()
                                     .flex()
@@ -756,5 +793,25 @@ impl SyslumenApp {
                     ),
             )
             .into_any_element()
+    }
+}
+
+/// True when a Settings section title matches the search text.
+fn settings_match(query: &str, title: &str) -> bool {
+    let query = query.to_ascii_lowercase();
+    query.is_empty() || title.to_ascii_lowercase().contains(&query)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::settings_match;
+
+    #[test]
+    fn settings_search_matches_titles() {
+        assert!(settings_match("", "Theme"));
+        assert!(settings_match("theme", "Theme"));
+        assert!(settings_match("THE", "Theme"));
+        assert!(!settings_match("colors", "Theme"));
+        assert!(settings_match("key", "Keyboard shortcuts"));
     }
 }

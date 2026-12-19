@@ -40,6 +40,28 @@ impl SyslumenApp {
         cx.notify();
     }
 
+    pub(super) fn on_settings_search_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event.keystroke.key.as_str() {
+            "backspace" => {
+                self.settings_search.pop();
+            }
+            _ => {
+                if let Some(text) = &event.keystroke.key_char
+                    && !text.is_empty()
+                    && !text.chars().any(|c| c.is_control())
+                {
+                    self.settings_search.push_str(text);
+                }
+            }
+        }
+        cx.notify();
+    }
+
     pub(super) fn on_root_mouse_move(
         &mut self,
         event: &MouseMoveEvent,
@@ -189,6 +211,7 @@ impl SyslumenApp {
                 self.show_help = false;
                 self.show_settings = false;
                 self.show_export_menu = false;
+                self.settings_search.clear();
                 // The modal's controls are gone: give the keyboard back to the
                 // main view instead of leaving focus on a removed element.
                 window.focus(&self.root_focus, cx);

@@ -68,8 +68,8 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
   JSON for chrome://tracing and Perfetto, of the filtered events.
 - Settings (theme and colors, row density, text size, tooltip delay, keyboard
   shortcuts, column widths, window size, bookmarks, notes, saved filters,
-  recent files) persisted in `~/.config/syslumen/config.json` - see
-  [docs/configuration.md](docs/configuration.md).
+  recent files) with a search box, persisted in `~/.config/syslumen/config.json`
+  - see [docs/configuration.md](docs/configuration.md).
 - Tooltip on every control and an in-app help panel for beginners.
 - Tolerant parser: unknown lines are counted, never fatal, and the Summary
   lists the first ones with the reason they failed.
