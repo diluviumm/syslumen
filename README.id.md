@@ -46,6 +46,8 @@ berat; Syslumen adalah penjelajah desktop native.
 - Menggabungkan beberapa trace: beberapa path, multi-select di dialog buka,
   atau drop bersama; digabung urut waktu.
 - Drag and drop file trace ke jendela, atau jelajahi trace demo bawaan.
+- Progress bar saat trace besar dibuka, dengan tombol cancel yang menghentikan
+  parsing.
 - Tabel event virtualized: waktu, pid, syscall, args, hasil, durasi.
 - Klik header kolom untuk sortir; klik lagi untuk membalik, ketiga kali untuk
   menghapus.

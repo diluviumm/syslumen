@@ -8,6 +8,9 @@ pub use event::{
     Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText, UnparsedLine,
     errno_description,
 };
-pub use parser::{AppendState, parse, parse_file, parse_many};
+pub use parser::{
+    AppendState, ParseControl, parse, parse_file, parse_file_with_control, parse_many,
+    parse_with_control,
+};
 pub use stack::{StackFrame, parse_stack};
 pub use summary::{NameAgg, Summary};

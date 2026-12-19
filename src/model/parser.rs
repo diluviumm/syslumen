@@ -8,22 +8,94 @@ use super::event::{
 };
 use super::perf;
 
+/// Cooperative progress and cancellation for long parses.
+///
+/// The parser advances the counter as it consumes the text and checks the
+/// cancel flag every few lines; a cancelled parse returns `None` instead of a
+/// partial trace.
+#[derive(Default)]
+pub struct ParseControl {
+    done: std::sync::atomic::AtomicUsize,
+    total: std::sync::atomic::AtomicUsize,
+    cancelled: std::sync::atomic::AtomicBool,
+}
+
+impl ParseControl {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Asks the running parse to stop. It stops at the next check.
+    pub fn cancel(&self) {
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Bytes consumed so far, and the total for this parse (0 before it starts).
+    pub fn progress(&self) -> (usize, usize) {
+        (
+            self.done.load(std::sync::atomic::Ordering::Relaxed),
+            self.total.load(std::sync::atomic::Ordering::Relaxed),
+        )
+    }
+
+    fn begin(&self, total: usize) {
+        self.total
+            .store(total, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn advance(&self, bytes: usize) {
+        self.done
+            .fetch_add(bytes, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// Parses an `strace` trace. Unknown lines are counted, never fatal.
 pub fn parse(text: &str) -> Trace {
+    parse_inner_public(text, None).expect("a parse without a control never cancels")
+}
+
+/// Like [`parse`], but cancellable: `None` means the control was cancelled.
+pub fn parse_with_control(text: &str, control: &ParseControl) -> Option<Trace> {
+    control.begin(text.len());
+    parse_inner_public(text, Some(control))
+}
+
+fn parse_inner_public(text: &str, control: Option<&ParseControl>) -> Option<Trace> {
     if perf::looks_like_perf(text) {
-        return perf::parse_perf(text);
+        return Some(perf::parse_perf(text));
     }
-    let (events, stats, unparsed_lines) = parse_strace(text);
-    Trace {
+    let (events, stats, unparsed_lines) = parse_strace(text, control)?;
+    Some(Trace {
         text: TraceText::Owned(text.to_owned()),
         events,
         stats,
         unparsed_lines,
-    }
+    })
 }
 
 /// Parses a trace file through a read-only memory map, without copying it.
 pub fn parse_file(path: &Path) -> std::io::Result<Trace> {
+    parse_file_inner(path, None)
+        .map(|trace| trace.expect("a parse without a control never cancels"))
+}
+
+/// Like [`parse_file`], but cancellable: `Ok(None)` means it was cancelled.
+pub fn parse_file_with_control(
+    path: &Path,
+    control: &ParseControl,
+) -> std::io::Result<Option<Trace>> {
+    if let Ok(metadata) = std::fs::metadata(path) {
+        control.begin(metadata.len().min(u32::MAX as u64) as usize);
+    }
+    parse_file_inner(path, Some(control))
+}
+
+fn parse_file_inner(path: &Path, control: Option<&ParseControl>) -> std::io::Result<Option<Trace>> {
     let file = std::fs::File::open(path)?;
     if file.metadata()?.len() > u32::MAX as u64 {
         return Err(std::io::Error::new(
@@ -43,20 +115,26 @@ pub fn parse_file(path: &Path) -> std::io::Result<Trace> {
     let (events, stats, unparsed_lines) = if perf::looks_like_perf(text) {
         perf::parse_inner(text)
     } else {
-        parse_strace(text)
+        match parse_strace(text, control) {
+            Some(parsed) => parsed,
+            None => return Ok(None),
+        }
     };
-    Ok(Trace {
+    Ok(Some(Trace {
         text: text_owned,
         events,
         stats,
         unparsed_lines,
-    })
+    }))
 }
 
 /// Parses strace text and turns `-r` deltas into cumulative timestamps.
-fn parse_strace(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
+fn parse_strace(
+    text: &str,
+    control: Option<&ParseControl>,
+) -> Option<(Vec<Event>, ParseStats, Vec<UnparsedLine>)> {
     let relative = uses_relative_time(text);
-    let (mut events, stats, unparsed_lines) = parse_inner(text);
+    let (mut events, stats, unparsed_lines) = parse_inner(text, control)?;
     if relative {
         let mut running = 0u64;
         for event in &mut events {
@@ -64,7 +142,7 @@ fn parse_strace(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
             event.t_ns = running;
         }
     }
-    (events, stats, unparsed_lines)
+    Some((events, stats, unparsed_lines))
 }
 
 /// True when the first timestamp is a small value without a `HH:MM:SS` part,
@@ -166,6 +244,7 @@ impl Trace {
                 &mut state.pending,
                 &mut self.stats,
                 &mut self.unparsed_lines,
+                None,
             );
             state.parsed_len += cut;
         }
@@ -174,18 +253,24 @@ impl Trace {
     }
 }
 
-fn parse_inner(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
+fn parse_inner(
+    text: &str,
+    control: Option<&ParseControl>,
+) -> Option<(Vec<Event>, ParseStats, Vec<UnparsedLine>)> {
     let workers = std::thread::available_parallelism()
         .map(|count| count.get())
         .unwrap_or(1);
     if workers > 1 && text.len() >= PARALLEL_THRESHOLD {
-        parse_inner_parallel(text, workers)
+        parse_inner_parallel(text, workers, control)
     } else {
-        parse_inner_sequential(text)
+        parse_inner_sequential(text, control)
     }
 }
 
-fn parse_inner_sequential(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
+fn parse_inner_sequential(
+    text: &str,
+    control: Option<&ParseControl>,
+) -> Option<(Vec<Event>, ParseStats, Vec<UnparsedLine>)> {
     let mut events = Vec::new();
     let mut stats = ParseStats::default();
     let mut pending: HashMap<u32, usize> = HashMap::new();
@@ -198,9 +283,13 @@ fn parse_inner_sequential(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLi
         &mut pending,
         &mut stats,
         &mut unparsed_lines,
+        control,
     );
+    if control.is_some_and(ParseControl::is_cancelled) {
+        return None;
+    }
     stats.open_at_end = pending.len();
-    (events, stats, unparsed_lines)
+    Some((events, stats, unparsed_lines))
 }
 
 /// Traces below this size are parsed on one thread: thread setup costs more
@@ -224,7 +313,12 @@ struct Chunk {
     unparsed_lines: Vec<UnparsedLine>,
 }
 
-fn parse_chunk(text: &str, base_offset: usize, line_base: usize) -> Chunk {
+fn parse_chunk(
+    text: &str,
+    base_offset: usize,
+    line_base: usize,
+    control: Option<&ParseControl>,
+) -> Chunk {
     // One event per line at most; an exact reserve avoids both repeated growth
     // and over-allocating in every thread.
     let lines = text
@@ -244,6 +338,7 @@ fn parse_chunk(text: &str, base_offset: usize, line_base: usize) -> Chunk {
         &mut pending,
         &mut stats,
         &mut unparsed_lines,
+        control,
     );
     Chunk {
         events,
@@ -321,12 +416,16 @@ fn line_makes_event(line: &str) -> bool {
     !events.is_empty()
 }
 
-fn parse_inner_parallel(text: &str, workers: usize) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
+fn parse_inner_parallel(
+    text: &str,
+    workers: usize,
+    control: Option<&ParseControl>,
+) -> Option<(Vec<Event>, ParseStats, Vec<UnparsedLine>)> {
     let parts: Vec<Chunk> = std::thread::scope(|scope| {
         let handles: Vec<_> = split_chunks(text, workers)
             .into_iter()
             .map(|(start, line_base, chunk)| {
-                scope.spawn(move || parse_chunk(chunk, start, line_base))
+                scope.spawn(move || parse_chunk(chunk, start, line_base, control))
             })
             .collect();
         handles
@@ -338,6 +437,9 @@ fn parse_inner_parallel(text: &str, workers: usize) -> (Vec<Event>, ParseStats, 
             .collect()
     });
 
+    if control.is_some_and(ParseControl::is_cancelled) {
+        return None;
+    }
     let mut events = Vec::with_capacity(parts.iter().map(|part| part.events.len()).sum());
     let mut stats = ParseStats::default();
     let mut unparsed_lines = Vec::new();
@@ -407,9 +509,10 @@ fn parse_inner_parallel(text: &str, workers: usize) -> (Vec<Event>, ParseStats, 
         })
         .count();
     stats.open_at_end = pending.len();
-    (events, stats, unparsed_lines)
+    Some((events, stats, unparsed_lines))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_lines(
     text: &str,
     base_offset: usize,
@@ -418,12 +521,24 @@ fn parse_lines(
     pending: &mut HashMap<u32, usize>,
     stats: &mut ParseStats,
     unparsed_lines: &mut Vec<UnparsedLine>,
+    control: Option<&ParseControl>,
 ) {
     let mut offset = 0usize;
+    let mut lines_since_check = 0usize;
     for chunk in text.split_inclusive('\n') {
         let line = chunk.trim_end_matches(['\n', '\r']);
         let base = base_offset + offset;
         offset += chunk.len();
+        if let Some(control) = control {
+            control.advance(chunk.len());
+            lines_since_check += 1;
+            if lines_since_check >= 256 {
+                lines_since_check = 0;
+                if control.is_cancelled() {
+                    return;
+                }
+            }
+        }
         if line.trim().is_empty() {
             continue;
         }
@@ -915,8 +1030,8 @@ mod tests {
 
     /// The parallel parser must be indistinguishable from the sequential one.
     fn assert_same(text: &str, workers: usize) {
-        let sequential = parse_inner_sequential(text);
-        let parallel = parse_inner_parallel(text, workers);
+        let sequential = parse_inner_sequential(text, None).expect("no control never cancels");
+        let parallel = parse_inner_parallel(text, workers, None).expect("no control never cancels");
         assert_eq!(
             sequential.0.len(),
             parallel.0.len(),
@@ -969,6 +1084,29 @@ mod tests {
         }
         assert_eq!(sequential.2, parallel.2, "unparsed for {text:?}");
         assert_eq!(sequential.1, parallel.1, "stats for {text:?}");
+    }
+
+    #[test]
+    fn cancellation_stops_the_parse() {
+        let mut text = String::new();
+        for i in 0..50_000u32 {
+            text.push_str(&format!(
+                "1 10:00:00.{:06} read(3, \"x\", 1) = 1 <0.000001>\n",
+                i % 1_000_000
+            ));
+        }
+        let control = ParseControl::new();
+        control.cancel();
+        assert!(parse_with_control(&text, &control).is_none());
+        let (done, total) = control.progress();
+        assert_eq!(total, text.len());
+        assert!(done <= total);
+
+        let control = ParseControl::new();
+        let trace = parse_with_control(&text, &control).expect("not cancelled");
+        assert_eq!(trace.events.len(), 50_000);
+        let (done, total) = control.progress();
+        assert_eq!(done, total, "a finished parse consumes the whole text");
     }
 
     #[test]

@@ -43,14 +43,43 @@ impl SyslumenApp {
         ));
         self.loading = true;
         self.error = None;
+        let control = Arc::new(syslumen::model::ParseControl::new());
+        self.parse_control = Some(control.clone());
         cx.notify();
+        // Keep the progress readout fresh while the parse runs. Bounded, so a
+        // wedged parse cannot spin forever.
+        let polled = control.clone();
+        cx.spawn(async move |this, cx| {
+            for _ in 0..1200 {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(100))
+                    .await;
+                let keep = this
+                    .update(cx, |this, cx| {
+                        let Some(control) = this.parse_control.as_ref() else {
+                            return false;
+                        };
+                        if !Arc::ptr_eq(&polled, control) {
+                            return false;
+                        }
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep {
+                    break;
+                }
+            }
+        })
+        .detach();
         cx.spawn(async move |this, cx| {
             let read_paths = paths.clone();
+            let read_control = control.clone();
             let loaded = cx
                 .background_executor()
                 .spawn(async move {
                     if read_paths.len() == 1 {
-                        syslumen::model::parse_file(&read_paths[0])
+                        syslumen::model::parse_file_with_control(&read_paths[0], &read_control)
                     } else {
                         let mut texts = Vec::with_capacity(read_paths.len());
                         for path in &read_paths {
@@ -58,14 +87,15 @@ impl SyslumenApp {
                             texts.push(String::from_utf8_lossy(&bytes).into_owned());
                         }
                         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-                        Ok::<_, std::io::Error>(syslumen::model::parse_many(&refs))
+                        Ok::<_, std::io::Error>(Some(syslumen::model::parse_many(&refs)))
                     }
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
+                this.parse_control = None;
                 match loaded {
-                    Ok(trace) => {
+                    Ok(Some(trace)) => {
                         let label = paths
                             .iter()
                             .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
@@ -103,6 +133,7 @@ impl SyslumenApp {
                             this.spawn_follow(path, cx);
                         }
                     }
+                    Ok(None) => this.set_status("Open cancelled.", cx),
                     Err(err) => {
                         this.error = Some(AppError::File {
                             action: "Could not open",
@@ -115,6 +146,74 @@ impl SyslumenApp {
             });
         })
         .detach();
+    }
+
+    /// The progress bar and cancel button shown while a trace is opening.
+    pub(super) fn render_loading(
+        &mut self,
+        control: Arc<syslumen::model::ParseControl>,
+        entity: Entity<Self>,
+    ) -> AnyElement {
+        let (done, total) = control.progress();
+        let fraction = if total == 0 {
+            0.0
+        } else {
+            (done as f32 / total as f32).clamp(0.0, 1.0)
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_1()
+            .border_b_1()
+            .border_color(rgb(border()))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .h(px(4.))
+                    .rounded_full()
+                    .overflow_hidden()
+                    .bg(rgb(border()))
+                    .child(
+                        div()
+                            .h_full()
+                            .bg(rgb(accent()))
+                            .flex_grow(fraction.max(0.001)),
+                    )
+                    .child(div().h_full().flex_grow((1.0 - fraction).max(0.001))),
+            )
+            .child(
+                div()
+                    .w(px(96.))
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child(format!("opening {:.0}%", fraction * 100.0)),
+            )
+            .child(
+                activate_button(
+                    div()
+                        .id("cancel-open")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(border()))
+                        .text_xs()
+                        .hover(|style| style.bg(rgb(palette().hover))),
+                    entity,
+                    true,
+                    move |this, cx| {
+                        if let Some(control) = &this.parse_control {
+                            control.cancel();
+                        }
+                        this.set_status("Cancelling the open...", cx);
+                    },
+                )
+                .child("cancel"),
+            )
+            .into_any_element()
     }
 
     pub(super) fn load_trace(&mut self, trace: Trace, label: SharedString) {

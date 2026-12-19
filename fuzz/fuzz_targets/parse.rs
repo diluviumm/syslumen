@@ -33,5 +33,20 @@ fuzz_target!(|data: &[u8]| {
                 "span splits a character"
             );
         }
+        // The -k stack parser feeds the flame graph; its spans must stay
+        // inside the event's raw span and on character boundaries too.
+        let raw_end = event.raw.start as usize + event.raw.len as usize;
+        for frame in syslumen::model::parse_stack(text, event.raw) {
+            for span in [frame.module, frame.symbol] {
+                let start = span.start as usize;
+                let end = start + span.len as usize;
+                assert!(end <= raw_end, "stack span outside the raw span");
+                assert!(
+                    text.is_char_boundary(start) && text.is_char_boundary(end),
+                    "stack span splits a character"
+                );
+            }
+        }
     }
+    let _ = trace.summary();
 });

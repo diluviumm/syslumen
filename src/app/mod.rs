@@ -246,6 +246,8 @@ pub struct SyslumenApp {
     compare: Option<Arc<Trace>>,
     compare_label: Option<SharedString>,
     pending_open: Option<(Vec<PathBuf>, u64)>,
+    /// Progress and cancellation of the running open, if any.
+    parse_control: Option<Arc<syslumen::model::ParseControl>>,
     slowest: Vec<u32>,
     errno_counts: Vec<(String, usize)>,
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
@@ -346,6 +348,7 @@ impl SyslumenApp {
             compare: None,
             compare_label: None,
             pending_open: None,
+            parse_control: None,
             slowest: Vec::new(),
             errno_counts: Vec::new(),
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
@@ -685,6 +688,10 @@ impl Render for SyslumenApp {
                 )
         });
 
+        let loading_bar = self
+            .parse_control
+            .clone()
+            .map(|control| self.render_loading(control, entity.clone()));
         div()
             .id("root")
             .track_focus(&root_focus)
@@ -704,6 +711,7 @@ impl Render for SyslumenApp {
             }))
             .child(header)
             .children(confirm_bar)
+            .children(loading_bar)
             .children(error_banner)
             .child(body)
             .children(if self.show_help {
@@ -1513,6 +1521,69 @@ mod tests {
                 assert_eq!(app.capturing_shortcut, Some("errors"));
             })
             .unwrap();
+    }
+
+    #[gpui::test]
+    fn opening_a_file_clears_the_progress(cx: &mut gpui::TestAppContext) {
+        let path = std::env::temp_dir().join(format!(
+            "syslumen-open-{}-{}.log",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("test")
+        ));
+        std::fs::write(&path, include_str!("../../samples/demo.log")).unwrap();
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, cx| {
+                app.open_paths_now(std::slice::from_ref(&path), cx)
+            })
+            .unwrap();
+        cx.run_until_parked();
+        window
+            .update(cx, |app, _, _| {
+                assert!(app.loaded);
+                assert!(app.parse_control.is_none());
+                assert!(!app.loading);
+                assert!(!app.trace.events.is_empty());
+            })
+            .unwrap();
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[gpui::test]
+    fn cancelling_an_open_discards_it(cx: &mut gpui::TestAppContext) {
+        let path = std::env::temp_dir().join(format!(
+            "syslumen-cancel-{}-{}.log",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("test")
+        ));
+        let mut text = String::new();
+        for i in 0..2_000u32 {
+            text.push_str(&format!(
+                "1 10:00:00.{:06} read(3, \"x\", 1) = 1 <0.000001>\n",
+                i % 1_000_000
+            ));
+        }
+        std::fs::write(&path, text).unwrap();
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, cx| {
+                app.open_paths_now(std::slice::from_ref(&path), cx);
+                // Cancelled before the background parse gets to run.
+                app.parse_control.as_ref().unwrap().cancel();
+            })
+            .unwrap();
+        cx.run_until_parked();
+        window
+            .update(cx, |app, _, _| {
+                assert!(!app.loaded);
+                assert!(app.parse_control.is_none());
+            })
+            .unwrap();
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[gpui::test]

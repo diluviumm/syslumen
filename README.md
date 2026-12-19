@@ -41,6 +41,8 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
 - Merge several traces: pass several paths, multi-select in the open dialog or
   drop them together; they are merged in time order.
 - Drag and drop a trace onto the window, or explore the bundled demo trace.
+- A progress bar while a large trace opens, with a cancel button that stops
+  the parse.
 - Virtualized event table with time, pid, syscall, args, result and duration.
 - Click a column header to sort; click again to reverse, a third time to clear.
   Drag the edge of a header to resize the column.
