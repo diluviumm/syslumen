@@ -240,7 +240,15 @@ impl SyslumenApp {
 }
 
 impl SyslumenApp {
-    pub(super) fn render_settings(&self, entity: Entity<Self>) -> AnyElement {
+    pub(super) fn render_settings(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let close_tip = self.tip("Close settings (Esc).", cx);
+        let role_tip = self.tip("Edit this colour.", cx);
+        let swatch_tip = self.tip("Use this colour.", cx);
+        let key_tip = self.tip("Rebind this shortcut.", cx);
         let section = |title: &'static str, body: Div| {
             div()
                 .flex()
@@ -340,6 +348,8 @@ impl SyslumenApp {
                                     activate_button(
                                     div()
                                         .id("close-settings")
+.tooltip(Self::tooltip_builder(close_tip.clone()))
+.tooltip_show_delay(Self::tooltip_delay())
                                         .px_2()
                                         .py_1()
                                         .rounded_md()
@@ -487,6 +497,8 @@ impl SyslumenApp {
                                                         activate_button(
                                                         div()
                                                             .id(("role", position as u32))
+.tooltip(Self::tooltip_builder(role_tip.clone()))
+.tooltip_show_delay(Self::tooltip_delay())
                                                             .flex()
                                                             .items_center()
                                                             .gap_1()
@@ -532,6 +544,8 @@ impl SyslumenApp {
                                                             activate_button(
                                                             div()
                                                                 .id(("swatch", position as u32))
+.tooltip(Self::tooltip_builder(swatch_tip.clone()))
+.tooltip_show_delay(Self::tooltip_delay())
                                                                 .w(px(20.))
                                                                 .h(px(20.))
                                                                 .rounded_md()
@@ -623,6 +637,8 @@ impl SyslumenApp {
                                                         activate_button(
                                                         div()
                                                             .id(("key", position as u32))
+.tooltip(Self::tooltip_builder(key_tip.clone()))
+.tooltip_show_delay(Self::tooltip_delay())
                                                             .px_2()
                                                             .py_1()
                                                             .rounded_md()

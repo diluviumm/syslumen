@@ -1,7 +1,12 @@
 use super::*;
 
 impl SyslumenApp {
-    pub(super) fn render_help(&self, entity: Entity<Self>) -> AnyElement {
+    pub(super) fn render_help(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let close_tip = self.tip("Close help (Esc).", cx);
         let section = |title: &'static str, body: &'static str| {
             div()
                 .flex()
@@ -54,7 +59,9 @@ impl SyslumenApp {
                                         .border_1()
                                         .border_color(rgb(border()))
                                         .text_xs()
-                                        .hover(|style| style.bg(rgb(palette().hover))),
+                                        .hover(|style| style.bg(rgb(palette().hover)))
+                                        .tooltip(Self::tooltip_builder(close_tip.clone()))
+                                        .tooltip_show_delay(Self::tooltip_delay()),
                                     entity.clone(),
                                     true,
                                     |this, _cx| this.show_help = false,
@@ -112,9 +119,14 @@ impl SyslumenApp {
             .into_any_element()
     }
 
-    pub(super) fn render_export_menu(&self, entity: Entity<Self>) -> AnyElement {
+    pub(super) fn render_export_menu(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let current = self.settings.export_format;
         let count = self.visible.len();
+        let format_tip = self.tip("Export the visible events in this format.", cx);
         let format_button = |id: &'static str, format: ExportFormat, entity: Entity<Self>| {
             activate_button(
                 div()
@@ -135,7 +147,9 @@ impl SyslumenApp {
                         panel()
                     }))
                     .text_color(rgb(if format == current { accent() } else { text() }))
-                    .hover(|style| style.bg(rgb(palette().hover))),
+                    .hover(|style| style.bg(rgb(palette().hover)))
+                    .tooltip(Self::tooltip_builder(format_tip.clone()))
+                    .tooltip_show_delay(Self::tooltip_delay()),
                 entity,
                 true,
                 move |this, cx| {

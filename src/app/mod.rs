@@ -715,17 +715,17 @@ impl Render for SyslumenApp {
             .children(error_banner)
             .child(body)
             .children(if self.show_help {
-                Some(self.render_help(entity.clone()))
+                Some(self.render_help(entity.clone(), cx))
             } else {
                 None
             })
             .children(if self.show_settings {
-                Some(self.render_settings(entity.clone()))
+                Some(self.render_settings(entity.clone(), cx))
             } else {
                 None
             })
             .children(if self.show_export_menu {
-                Some(self.render_export_menu(entity.clone()))
+                Some(self.render_export_menu(entity.clone(), cx))
             } else {
                 None
             })

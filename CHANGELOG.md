@@ -70,6 +70,7 @@ All notable changes to Syslumen are documented here. The format follows
 - A narrowing filter reuses the previous filter pass instead of rescanning
   the whole trace; the filter bar no longer clones the trace or the query.
 - The help panel scrolls instead of clipping on short windows.
+- The help, export, settings overlays carry tooltips on their controls.
 - The timeline finds the hovered event by binary search.
 - The docs screenshots are regenerated from the current build.
 - One `TraceCache` replaces the per-view generation fields, notes are shared

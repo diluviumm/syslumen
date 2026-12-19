@@ -72,7 +72,9 @@ Nothing here is a promise; it is the pool to pick from.
 ## Accessibility and UX polish
 
 - [ ] Live-region announcement for filter counts. ****[blocked]**** gpui 0.3.0.
-- [ ] Tooltips on every control (some new ones have none). **[S]**
+- [x] Tooltips on the controls that lacked one: help/settings close, export
+      formats, colour roles, swatches and key bindings (the labelled Settings
+      chips are self-explanatory).
 - [x] Export is disabled (dimmed, with a status message) when no event is
       visible instead of writing an empty file.
 - [ ] High-DPI scaling check.
