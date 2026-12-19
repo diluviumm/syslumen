@@ -45,6 +45,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Fixed
 
+- The strace log directory is removed by a drop guard, and leftovers from a
+  killed run are swept on the next run.
 - A corrupt config file is moved aside (`config.json.broken`) instead of being
   silently ignored, and the config is written with mode 0600.
 - `run under strace` keeps 256 argument characters (`-s 256`) instead of the

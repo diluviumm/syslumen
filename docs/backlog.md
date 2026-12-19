@@ -101,7 +101,7 @@ Nothing here is a promise; it is the pool to pick from.
 ## Robustness and security
 
 - [ ] Fuzz the exporters and the flame/process/fd aggregators. **[S]**
-- [ ] Clean up the strace temp dir if the process is killed mid-run. **[S]**
+- [x] Clean up the strace temp dir if the process is killed mid-run. **[S]**
 
 ## Developer
 
