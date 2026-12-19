@@ -140,6 +140,7 @@ static ACTIVE: AtomicU8 = AtomicU8::new(0);
 macro_rules! palette_roles {
     ($($field:ident),* $(,)?) => {
         /// Every color role, in display order.
+        #[cfg_attr(not(test), allow(dead_code))]
         pub(super) const PALETTE_ROLES: &[&str] = &[$(stringify!($field)),*];
 
         impl Palette {
