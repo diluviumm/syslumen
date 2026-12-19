@@ -65,7 +65,7 @@ fn accent() -> u32 {
 const MEMORY_WARNING_BYTES: u64 = 1_500_000_000;
 
 const MIN_COLUMN_WIDTH: f32 = 40.0;
-const MAX_COLUMN_WIDTH: f32 = 400.0;
+const MAX_COLUMN_WIDTH: f32 = 1200.0;
 /// The args column never shrinks below this, so its header cannot collapse.
 const ARGS_MIN_WIDTH: f32 = 160.0;
 const COLUMN_GAP: f32 = 8.0;
@@ -75,26 +75,40 @@ fn available_width(window_width: f32) -> f32 {
     (window_width - 5.0 * COLUMN_GAP - COLUMN_PADDING).max(200.0)
 }
 
-/// Fits the stored widths into the window, always keeping room for args.
-fn fit_columns(widths: [f32; 5], window_width: f32) -> [f32; 5] {
+/// Fits the stored widths into the window, keeping args readable.
+fn fit_columns(widths: [f32; 5], args_width: f32, window_width: f32) -> ([f32; 5], f32) {
     let available = available_width(window_width);
-    let fixed: f32 = widths.iter().sum();
-    if fixed + ARGS_MIN_WIDTH <= available {
-        return widths;
+    let total: f32 = widths.iter().sum::<f32>() + args_width;
+    if total <= available {
+        return (widths, args_width);
     }
-    let scale = ((available - ARGS_MIN_WIDTH) / fixed).max(0.0);
-    widths.map(|width| (width * scale).max(MIN_COLUMN_WIDTH))
+    let scale = available / total;
+    let mut args = args_width * scale;
+    let mut fixed_scale = scale;
+    if args < ARGS_MIN_WIDTH {
+        args = ARGS_MIN_WIDTH;
+        let fixed: f32 = widths.iter().sum();
+        fixed_scale = ((available - args) / fixed).max(0.0);
+    }
+    let widths = widths.map(|width| (width * fixed_scale).max(MIN_COLUMN_WIDTH));
+    (widths, args)
 }
 
-/// Widest a column may become while still leaving room for the args column.
-fn column_limit(window_width: f32, widths: &[f32; 5], index: usize) -> f32 {
-    let others: f32 = widths
+/// Widest a column may become while the table still fits the window.
+fn column_limit(window_width: f32, widths: &[f32; 5], args_width: f32, index: usize) -> f32 {
+    let mut others: f32 = widths
         .iter()
         .enumerate()
         .filter(|(position, _)| *position != index)
         .map(|(_, width)| *width)
         .sum();
-    (available_width(window_width) - ARGS_MIN_WIDTH - others).max(MIN_COLUMN_WIDTH)
+    let reserve = if index == 5 {
+        0.0
+    } else {
+        others += args_width;
+        ARGS_MIN_WIDTH
+    };
+    (available_width(window_width) - reserve - others).max(MIN_COLUMN_WIDTH)
 }
 
 /// Global shortcuts: action id, default key and the label shown in Settings.
@@ -296,6 +310,7 @@ pub struct SyslumenApp {
     show_export_menu: bool,
     capturing_shortcut: Option<&'static str>,
     note_focused: bool,
+    source_display: Option<String>,
     resizing_pane: Option<(f32, f32)>,
     duration_focus: FocusHandle,
     duration_input: String,
@@ -385,6 +400,7 @@ impl SyslumenApp {
             show_export_menu: false,
             capturing_shortcut: None,
             note_focused: false,
+            source_display: source_display.clone(),
             resizing_pane: None,
             duration_focus: cx.focus_handle(),
             duration_input: String::new(),
@@ -1292,6 +1308,7 @@ impl SyslumenApp {
     fn reset_layout(&mut self) {
         self.settings.detail_width = 320.0;
         self.settings.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+        self.settings.args_width = Settings::default().args_width;
         self.settings.save();
     }
 
@@ -1301,6 +1318,14 @@ impl SyslumenApp {
     }
 
     fn resize_by(&mut self, index: usize, delta: f32, limit: Option<f32>) {
+        if index == 5 {
+            let mut width = self.settings.args_width + delta;
+            if let Some(limit) = limit {
+                width = width.min(limit);
+            }
+            self.settings.args_width = width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+            return;
+        }
         let current = self
             .settings
             .column_widths
@@ -1329,10 +1354,20 @@ impl SyslumenApp {
         let Some((index, last_x)) = self.resizing else {
             return;
         };
+        let window_width = window.bounds().size.width.as_f32();
+        // Normalize first so a drag always matches what is on screen.
+        let (fitted, fitted_args) = fit_columns(
+            self.settings.column_widths,
+            self.settings.args_width,
+            window_width,
+        );
+        self.settings.column_widths = fitted;
+        self.settings.args_width = fitted_args;
         let x = event.position.x.as_f32();
         let limit = column_limit(
-            window.bounds().size.width.as_f32(),
+            window_width,
             &self.settings.column_widths,
+            self.settings.args_width,
             index,
         );
         self.resize_by(index, x - last_x, Some(limit));
@@ -3205,16 +3240,27 @@ mod tests {
                 app.resize_by(0, -10_000.0, None);
                 assert_eq!(app.settings.column_widths[0], 40.0);
                 app.resize_by(0, 10_000.0, None);
-                assert_eq!(app.settings.column_widths[0], 400.0);
+                assert_eq!(app.settings.column_widths[0], super::MAX_COLUMN_WIDTH);
                 // A limit keeps the args column from being squeezed away.
                 app.settings.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
-                let limit = super::column_limit(942.0, &app.settings.column_widths, 0);
+                let limit = super::column_limit(
+                    942.0,
+                    &app.settings.column_widths,
+                    app.settings.args_width,
+                    0,
+                );
                 app.resize_by(0, 10_000.0, Some(limit));
                 assert_eq!(app.settings.column_widths[0], limit);
-                let total: f32 = app.settings.column_widths.iter().sum();
-                assert!(total + 160.0 + 56.0 <= 942.0 + 0.01);
+                let total: f32 =
+                    app.settings.column_widths.iter().sum::<f32>() + app.settings.args_width;
+                assert!(total <= super::available_width(942.0) + 0.01);
+                // Args itself can be dragged too.
+                app.settings.args_width = 464.0;
+                app.resize_by(5, 30.0, None);
+                assert_eq!(app.settings.args_width, 494.0);
                 assert!(
-                    super::column_limit(200.0, &crate::settings::DEFAULT_COLUMN_WIDTHS, 0) >= 40.0
+                    super::column_limit(200.0, &crate::settings::DEFAULT_COLUMN_WIDTHS, 400.0, 0)
+                        >= 40.0
                 );
             })
             .unwrap();
@@ -3360,12 +3406,13 @@ mod tests {
     #[test]
     fn fits_columns_into_the_window() {
         let widths = [400.0, 400.0, 400.0, 400.0, 400.0];
-        let fitted = super::fit_columns(widths, 942.0);
-        let total: f32 = fitted.iter().sum();
-        assert!(total + super::ARGS_MIN_WIDTH <= super::available_width(942.0) + 0.01);
+        let (fitted, args) = super::fit_columns(widths, 400.0, 942.0);
+        let total: f32 = fitted.iter().sum::<f32>() + args;
+        assert!(total <= super::available_width(942.0) + 0.01);
+        assert!(args >= super::ARGS_MIN_WIDTH);
         assert!(fitted.iter().all(|width| *width >= super::MIN_COLUMN_WIDTH));
         // A wide window keeps the stored widths.
-        assert_eq!(super::fit_columns(widths, 4000.0), widths);
+        assert_eq!(super::fit_columns(widths, 400.0, 4000.0), (widths, 400.0));
     }
 
     #[test]

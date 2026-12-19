@@ -70,6 +70,8 @@ pub struct Settings {
     pub keymap: HashMap<String, String>,
     /// Width of the event detail pane.
     pub detail_width: f32,
+    /// Width of the args column.
+    pub args_width: f32,
 }
 
 impl Default for Settings {
@@ -91,6 +93,7 @@ impl Default for Settings {
             column_widths: DEFAULT_COLUMN_WIDTHS,
             keymap: HashMap::new(),
             detail_width: 320.0,
+            args_width: 464.0,
         }
     }
 }
@@ -230,6 +233,7 @@ mod tests {
             column_widths: [100.0, 60.0, 130.0, 95.0, 80.0],
             keymap: HashMap::from([("errors".to_owned(), "q".to_owned())]),
             detail_width: 360.0,
+            args_width: 500.0,
             saved_filters: vec![SavedFilter {
                 label: "openat + errors".to_owned(),
                 query: "openat".to_owned(),
@@ -254,6 +258,7 @@ mod tests {
         assert_eq!(back.column_widths, [100.0, 60.0, 130.0, 95.0, 80.0]);
         assert_eq!(back.keymap.get("errors").map(String::as_str), Some("q"));
         assert_eq!(back.detail_width, 360.0);
+        assert_eq!(back.args_width, 500.0);
         assert_eq!(back.saved_filters.len(), 1);
         assert_eq!(back.saved_filters[0].query, "openat");
         assert!(back.saved_filters[0].errors_only);

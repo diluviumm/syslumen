@@ -54,11 +54,33 @@ impl SyslumenApp {
                             })
                             .child("home")
                     }))
-                    .child(div().text_color(rgb(muted())).child(if self.loading {
-                        "opening...".to_owned()
-                    } else {
-                        label.to_string()
-                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .min_w_0()
+                            .child(div().text_color(rgb(text())).truncate().child(
+                                if self.loading {
+                                    "opening...".to_owned()
+                                } else {
+                                    label.to_string()
+                                },
+                            ))
+                            .children(
+                                self.source_display
+                                    .as_deref()
+                                    .filter(|_| !self.loading)
+                                    .map(|path| {
+                                        div().text_color(rgb(muted())).truncate().child(
+                                            std::path::Path::new(path)
+                                                .parent()
+                                                .map(|dir| dir.display().to_string())
+                                                .unwrap_or_else(|| path.to_owned()),
+                                        )
+                                    }),
+                            ),
+                    )
                     .children(self.status.as_ref().map(|(message, _)| {
                         div()
                             .text_xs()

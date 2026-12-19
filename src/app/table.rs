@@ -61,26 +61,36 @@ impl SyslumenApp {
             SortColumn::Result => 3,
             SortColumn::Duration => 4,
         };
-        cell.relative().child(format!("{label}{marker}")).child(
-            div()
-                .id(("resize", index as u32))
-                .absolute()
-                .right_0()
-                .top_0()
-                .h_full()
-                .w(px(8.))
-                // Stop the click from also sorting the column.
-                .occlude()
-                .bg(rgba(tint(palette().border)))
-                .hover(|style| style.bg(rgb(accent())))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                        this.resizing = Some((index, event.position.x.as_f32()));
-                        cx.notify();
-                    }),
-                ),
-        )
+        cell.relative()
+            .child(format!("{label}{marker}"))
+            .child(Self::resize_handle(entity, index, cx))
+    }
+
+    /// The grab zone on the right edge of a header cell.
+    fn resize_handle(
+        entity: Entity<Self>,
+        index: usize,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let _ = entity;
+        div()
+            .id(("resize", index as u32))
+            .absolute()
+            .right_0()
+            .top_0()
+            .h_full()
+            .w(px(8.))
+            // Stop the click from also sorting the column.
+            .occlude()
+            .bg(rgba(tint(palette().border)))
+            .hover(|style| style.bg(rgb(accent())))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    this.resizing = Some((index, event.position.x.as_f32()));
+                    cx.notify();
+                }),
+            )
     }
 
     pub(super) fn render_events(
@@ -94,7 +104,11 @@ impl SyslumenApp {
     ) -> AnyElement {
         let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
         let row_height = self.settings.density.row_height();
-        let widths = fit_columns(self.settings.column_widths, window_width);
+        let (widths, args_width) = fit_columns(
+            self.settings.column_widths,
+            self.settings.args_width,
+            window_width,
+        );
         let has_rows = !self.visible.is_empty();
         let bookmarks = self.bookmarks.clone();
         let notes = self.notes.clone();
@@ -161,12 +175,14 @@ impl SyslumenApp {
             .child(
                 div()
                     .id("col-args")
-                    .flex_1()
-                    .min_w_0()
+                    .relative()
+                    .w(px(args_width))
+                    .flex_shrink_0()
                     .truncate()
                     .tooltip(Self::tooltip_builder(args_tip))
                     .tooltip_show_delay(Self::tooltip_delay())
-                    .child("args"),
+                    .child("args")
+                    .child(Self::resize_handle(entity.clone(), 5, cx)),
             )
             .child(Self::sort_header(
                 entity.clone(),
@@ -279,8 +295,8 @@ impl SyslumenApp {
                             ))
                             .child(
                                 div()
-                                    .flex_1()
-                                    .min_w_0()
+                                    .w(px(args_width))
+                                    .flex_shrink_0()
                                     .truncate()
                                     .child(event.args.as_str(text).to_owned()),
                             )

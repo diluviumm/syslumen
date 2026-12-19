@@ -6,6 +6,16 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The args column has its own width and resize handle.
+
+### Fixed
+
+- A column drag now normalizes the widths to the window first, so the column
+  follows the cursor instead of jumping the other way.
+- The file name in the header is shown in full contrast with its directory.
+
 ## [0.5.20] - 2026-12-19
 
 ### Fixed
