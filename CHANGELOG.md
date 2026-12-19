@@ -6,6 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A Colors section in Settings: every palette role can be recolored, and the
+  overrides persist in the config file.
+
 ## [0.5.21] - 2026-12-19
 
 ### Added

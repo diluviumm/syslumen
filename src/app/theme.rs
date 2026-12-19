@@ -1,9 +1,11 @@
 //! Color palettes and the active theme.
 
+use std::sync::RwLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::settings::Theme;
 
+#[derive(Clone, Copy)]
 pub(super) struct Palette {
     // main surfaces
     pub bg: u32,
@@ -131,12 +133,84 @@ pub(super) static HIGH_CONTRAST: Palette = Palette {
 
 static ACTIVE: AtomicU8 = AtomicU8::new(0);
 
-pub(super) fn palette() -> &'static Palette {
-    match ACTIVE.load(Ordering::Relaxed) {
+macro_rules! palette_roles {
+    ($($field:ident),* $(,)?) => {
+        /// Every color role, in display order.
+        pub(super) const PALETTE_ROLES: &[&str] = &[$(stringify!($field)),*];
+
+        impl Palette {
+            pub(super) fn get(&self, role: &str) -> Option<u32> {
+                match role {
+                    $(stringify!($field) => Some(self.$field),)*
+                    _ => None,
+                }
+            }
+
+            pub(super) fn set(&mut self, role: &str, color: u32) -> bool {
+                match role {
+                    $(stringify!($field) => {
+                        self.$field = color;
+                        true
+                    })*
+                    _ => false,
+                }
+            }
+        }
+    };
+}
+
+palette_roles!(
+    bg,
+    row_alt,
+    panel,
+    surface,
+    canvas,
+    border,
+    border_strong,
+    text,
+    text_strong,
+    muted,
+    muted_dim,
+    accent,
+    accent_soft,
+    accent_bg,
+    accent_hover,
+    hover,
+    selected,
+    error_text,
+    error_bg,
+    error_border,
+    warning,
+    warning_bg,
+    warning_border,
+    cat_file,
+    cat_net,
+    cat_mem,
+    cat_lock,
+);
+
+/// User color overrides, applied on top of the active theme.
+static OVERRIDES: RwLock<Vec<(String, u32)>> = RwLock::new(Vec::new());
+
+pub(super) fn set_overrides(overrides: Vec<(String, u32)>) {
+    if let Ok(mut slot) = OVERRIDES.write() {
+        *slot = overrides;
+    }
+}
+
+pub(super) fn palette() -> Palette {
+    let base = match ACTIVE.load(Ordering::Relaxed) {
         1 => &LIGHT,
         2 => &HIGH_CONTRAST,
         _ => &DARK,
+    };
+    let mut palette = *base;
+    if let Ok(overrides) = OVERRIDES.read() {
+        for (role, color) in overrides.iter() {
+            palette.set(role, *color);
+        }
     }
+    palette
 }
 
 pub(super) fn set_theme(theme: Theme) {

@@ -72,6 +72,8 @@ pub struct Settings {
     pub detail_width: f32,
     /// Width of the args column.
     pub args_width: f32,
+    /// Color overrides per palette role, as "#rrggbb".
+    pub palette_overrides: HashMap<String, String>,
 }
 
 impl Default for Settings {
@@ -94,6 +96,7 @@ impl Default for Settings {
             keymap: HashMap::new(),
             detail_width: 320.0,
             args_width: 464.0,
+            palette_overrides: HashMap::new(),
         }
     }
 }
@@ -234,6 +237,7 @@ mod tests {
             keymap: HashMap::from([("errors".to_owned(), "q".to_owned())]),
             detail_width: 360.0,
             args_width: 500.0,
+            palette_overrides: HashMap::from([("accent".to_owned(), "#ff0000".to_owned())]),
             saved_filters: vec![SavedFilter {
                 label: "openat + errors".to_owned(),
                 query: "openat".to_owned(),
@@ -259,6 +263,10 @@ mod tests {
         assert_eq!(back.keymap.get("errors").map(String::as_str), Some("q"));
         assert_eq!(back.detail_width, 360.0);
         assert_eq!(back.args_width, 500.0);
+        assert_eq!(
+            back.palette_overrides.get("accent").map(String::as_str),
+            Some("#ff0000")
+        );
         assert_eq!(back.saved_filters.len(), 1);
         assert_eq!(back.saved_filters[0].query, "openat");
         assert!(back.saved_filters[0].errors_only);

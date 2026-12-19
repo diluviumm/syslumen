@@ -137,6 +137,20 @@ fn tint(color: u32) -> u32 {
     (color << 8) | 0x24
 }
 
+/// Reads the stored "#rrggbb" overrides into (role, color) pairs.
+fn parse_palette_overrides(
+    overrides: &std::collections::HashMap<String, String>,
+) -> Vec<(String, u32)> {
+    overrides
+        .iter()
+        .filter_map(|(role, hex)| {
+            u32::from_str_radix(hex.trim_start_matches('#'), 16)
+                .ok()
+                .map(|color| (role.clone(), color))
+        })
+        .collect()
+}
+
 fn default_key(action: &str) -> &'static str {
     SHORTCUTS
         .iter()
@@ -311,6 +325,7 @@ pub struct SyslumenApp {
     capturing_shortcut: Option<&'static str>,
     note_focused: bool,
     source_display: Option<String>,
+    editing_color: Option<usize>,
     resizing_pane: Option<(f32, f32)>,
     duration_focus: FocusHandle,
     duration_input: String,
@@ -342,6 +357,7 @@ impl SyslumenApp {
         let t_max = trace.events.iter().map(|e| e.t_ns).max().unwrap_or(1);
         let settings = Settings::load();
         theme::set_theme(settings.theme);
+        theme::set_overrides(parse_palette_overrides(&settings.palette_overrides));
         let last_window = (settings.window_width, settings.window_height);
         let mut this = Self {
             trace: Arc::new(trace),
@@ -401,6 +417,7 @@ impl SyslumenApp {
             capturing_shortcut: None,
             note_focused: false,
             source_display: source_display.clone(),
+            editing_color: None,
             resizing_pane: None,
             duration_focus: cx.focus_handle(),
             duration_input: String::new(),
@@ -1310,6 +1327,20 @@ impl SyslumenApp {
         self.settings.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
         self.settings.args_width = Settings::default().args_width;
         self.settings.save();
+    }
+
+    fn set_palette_color(&mut self, role: &str, color: u32) {
+        self.settings
+            .palette_overrides
+            .insert(role.to_owned(), format!("#{color:06x}"));
+        self.settings.save();
+        theme::set_overrides(parse_palette_overrides(&self.settings.palette_overrides));
+    }
+
+    fn reset_palette(&mut self) {
+        self.settings.palette_overrides.clear();
+        self.settings.save();
+        theme::set_overrides(Vec::new());
     }
 
     fn reset_columns(&mut self) {
@@ -3401,6 +3432,27 @@ mod tests {
         assert!(hit("re:^read$", read));
         assert!(!hit("-re:open", open));
         assert!(hit("re:(?i)OPENAT", open));
+    }
+
+    #[test]
+    fn every_palette_role_round_trips() {
+        let mut palette = super::palette();
+        for role in crate::app::theme::PALETTE_ROLES {
+            assert!(palette.set(role, 0x123456), "role {role} unknown");
+            assert_eq!(palette.get(role), Some(0x123456));
+        }
+        assert_eq!(palette.get("nope"), None);
+    }
+
+    #[test]
+    fn parses_palette_overrides() {
+        let map = std::collections::HashMap::from([
+            ("accent".to_owned(), "#ff0000".to_owned()),
+            ("bad".to_owned(), "zz".to_owned()),
+        ]);
+        let parsed = super::parse_palette_overrides(&map);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].1, 0xff0000);
     }
 
     #[test]

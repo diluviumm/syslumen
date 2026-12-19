@@ -1,5 +1,11 @@
 use super::*;
 
+/// Curated colors offered by the palette editor.
+const SWATCHES: &[u32] = &[
+    0x36c692, 0x4aa8ff, 0xb18cff, 0xff7b72, 0xffb454, 0x5ad1d1, 0xff9bd1, 0xa3e635, 0xf97316,
+    0xe879f9, 0x22d3ee, 0xfacc15, 0x94a3b8, 0x64748b, 0x1b2229, 0xffffff, 0x8b98a9, 0x0f6b48,
+];
+
 impl SyslumenApp {
     pub(super) fn render_detail(
         &mut self,
@@ -844,6 +850,112 @@ impl SyslumenApp {
                                             this.settings.theme = Theme::HighContrast;
                                             theme::set_theme(Theme::HighContrast);
                                         },
+                                    )),
+                            ))
+                            .child(section(
+                                "Colors",
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(div().text_xs().text_color(rgb(muted())).child(
+                                        "Click a color name, then pick a new color. Every screen follows these roles.",
+                                    ))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_wrap()
+                                            .gap_1()
+                                            .children(super::theme::PALETTE_ROLES.iter().enumerate().map(
+                                                |(position, role)| {
+                                                    let color = palette().get(role).unwrap_or(0);
+                                                    let active =
+                                                        self.editing_color == Some(position);
+                                                    div()
+                                                        .id(("role", position as u32))
+                                                        .flex()
+                                                        .items_center()
+                                                        .gap_1()
+                                                        .px_2()
+                                                        .py_1()
+                                                        .rounded_md()
+                                                        .border_1()
+                                                        .border_color(rgb(if active {
+                                                            accent()
+                                                        } else {
+                                                            border()
+                                                        }))
+                                                        .bg(rgba(tint(color)))
+                                                        .text_xs()
+                                                        .hover(|style| {
+                                                            style.bg(rgb(palette().hover))
+                                                        })
+                                                        .on_click({
+                                                            let entity = entity.clone();
+                                                            move |_, _, cx| {
+                                                                entity.update(cx, |this, cx| {
+                                                                    this.editing_color =
+                                                                        Some(position);
+                                                                    cx.notify();
+                                                                });
+                                                            }
+                                                        })
+                                                        .child(
+                                                            div()
+                                                                .w(px(10.))
+                                                                .h(px(10.))
+                                                                .rounded_full()
+                                                                .bg(rgb(color)),
+                                                        )
+                                                        .child(role.to_string())
+                                                },
+                                            )),
+                                    )
+                                    .children(self.editing_color.and_then(|index| {
+                                        super::theme::PALETTE_ROLES.get(index).map(|role| {
+                                            div()
+                                                .flex()
+                                                .flex_wrap()
+                                                .gap_1()
+                                                .children(SWATCHES.iter().enumerate().map(
+                                                    |(position, color)| {
+                                                        let color = *color;
+                                                        let role = (*role).to_owned();
+                                                        div()
+                                                            .id(("swatch", position as u32))
+                                                            .w(px(20.))
+                                                            .h(px(20.))
+                                                            .rounded_md()
+                                                            .border_1()
+                                                            .border_color(rgb(border()))
+                                                            .bg(rgb(color))
+                                                            .hover(|style| {
+                                                                style.border_color(rgb(accent()))
+                                                            })
+                                                            .on_click({
+                                                                let entity = entity.clone();
+                                                                move |_, _, cx| {
+                                                                    entity.update(
+                                                                        cx,
+                                                                        |this, cx| {
+                                                                            this.set_palette_color(
+                                                                                &role, color,
+                                                                            );
+                                                                            cx.notify();
+                                                                        },
+                                                                    );
+                                                                }
+                                                            })
+                                                    },
+                                                ))
+                                        })
+                                    }))
+                                    .child(chip(
+                                        "reset-colors",
+                                        "Reset colors",
+                                        self.settings.palette_overrides.is_empty(),
+                                        entity.clone(),
+                                        |this| this.reset_palette(),
                                     )),
                             ))
                             .child(section(
