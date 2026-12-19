@@ -43,8 +43,9 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
 - Drag and drop a trace onto the window, or explore the bundled demo trace.
 - Virtualized event table with time, pid, syscall, args, result and duration.
 - Click a column header to sort; click again to reverse, a third time to clear.
-- Keyboard navigation: `j`/`k` or arrows to move, `1`/`2`/`3` for tabs, `/` to
-  filter, `?` for help, `Esc` to close.
+  Drag the edge of a header to resize the column.
+- Keyboard navigation: `j`/`k` or arrows to move, `1`-`4` for tabs, `/` to
+  filter, `?` for help, `Esc` to close. Every global shortcut can be rebound.
 - Filters: free text (syscall, args/path, pid), field filters (`pid:`,
   `syscall:`, `path:`, `errno:`), `-term` exclusion, errors only, minimum duration.
 - Detail pane with parsed args, return value, flags, copy and close.
@@ -55,9 +56,10 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
 - Per-event notes, saved per trace, with a notes-only filter.
 - Open and export dialogs through the desktop portal; CSV, JSON, Markdown or a
   self-contained HTML report (with an in-page filter) of the filtered events.
-- Settings (theme, row density, text size, tooltip delay, export format, window
-  size, bookmarks, notes, saved filters, recent files) persisted in
-  `~/.config/syslumen/config.json`.
+- Settings (theme and colors, row density, text size, tooltip delay, keyboard
+  shortcuts, column widths, window size, bookmarks, notes, saved filters,
+  recent files) persisted in `~/.config/syslumen/config.json` - see
+  [docs/configuration.md](docs/configuration.md).
 - Tooltip on every control and an in-app help panel for beginners.
 - Tolerant parser: unknown lines are counted, never fatal.
 
