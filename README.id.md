@@ -216,8 +216,7 @@ parser dan agregasi penuh):
 
 | Trace | Baris | Waktu parse | Peak RSS |
 |---|---|---|---|
-| 100 MB | 1.07 jt | 1,7 s | 296 MB |
-| 200 MB | 2.13 jt | 3,2 s | 585 MB |
+| 133 MB | 1.47 jt | 0,6 s | 383 MB |
 
 Memori tumbuh linear (sekitar 2,9x ukuran file), jadi trace 1,5 GB butuh
 sekitar 4,4 GB RAM - aplikasi memperingatkan sebelum membukanya.

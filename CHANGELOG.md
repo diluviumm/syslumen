@@ -20,6 +20,11 @@ All notable changes to Syslumen are documented here. The format follows
 - An Extra large text size, an About section in Settings (version, license,
   repository) and a "Reset all settings" action.
 - A colour-blind safe theme using the Okabe-Ito hues (Settings -> Theme).
+- Large traces are parsed on every core: each chunk is parsed independently
+  and unfinished/resumed pairs split across chunks are rejoined afterwards
+  (133 MB: 0.9 s -> 0.6 s end to end on this machine, ~2x for the parse alone,
+  which is memory bound). The parallel result is checked field by field
+  against the sequential parser on fixtures and 200 random line soups.
 
 ### Changed
 

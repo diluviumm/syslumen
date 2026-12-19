@@ -161,6 +161,7 @@ impl Trace {
             parse_lines(
                 &available[..cut],
                 state.parsed_len,
+                0,
                 &mut self.events,
                 &mut state.pending,
                 &mut self.stats,
@@ -174,12 +175,24 @@ impl Trace {
 }
 
 fn parse_inner(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
+    let workers = std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1);
+    if workers > 1 && text.len() >= PARALLEL_THRESHOLD {
+        parse_inner_parallel(text, workers)
+    } else {
+        parse_inner_sequential(text)
+    }
+}
+
+fn parse_inner_sequential(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
     let mut events = Vec::new();
     let mut stats = ParseStats::default();
     let mut pending: HashMap<u32, usize> = HashMap::new();
     let mut unparsed_lines = Vec::new();
     parse_lines(
         text,
+        0,
         0,
         &mut events,
         &mut pending,
@@ -190,18 +203,217 @@ fn parse_inner(text: &str) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
     (events, stats, unparsed_lines)
 }
 
+/// Traces below this size are parsed on one thread: thread setup costs more
+/// than it saves.
+const PARALLEL_THRESHOLD: usize = 1 << 20;
+/// Kept unparsed lines; the rest is only counted.
+const MAX_RECORDED_UNPARSED: usize = 10_000;
+
 /// Records an unparsed line, bounded so a garbage file cannot grow without
 /// limit (every line is still counted in the stats).
 pub(super) fn note_unparsed(lines: &mut Vec<UnparsedLine>, raw: Span, reason: &'static str) {
-    const MAX_RECORDED: usize = 10_000;
-    if lines.len() < MAX_RECORDED {
+    if lines.len() < MAX_RECORDED_UNPARSED {
         lines.push(UnparsedLine { raw, reason });
     }
+}
+
+/// One parsed slice of the trace.
+struct Chunk {
+    events: Vec<Event>,
+    stats: ParseStats,
+    unparsed_lines: Vec<UnparsedLine>,
+}
+
+fn parse_chunk(text: &str, base_offset: usize, line_base: usize) -> Chunk {
+    // One event per line at most; an exact reserve avoids both repeated growth
+    // and over-allocating in every thread.
+    let lines = text
+        .as_bytes()
+        .iter()
+        .filter(|byte| **byte == b'\n')
+        .count();
+    let mut events = Vec::with_capacity(lines);
+    let mut stats = ParseStats::default();
+    let mut pending = HashMap::new();
+    let mut unparsed_lines = Vec::new();
+    parse_lines(
+        text,
+        base_offset,
+        line_base,
+        &mut events,
+        &mut pending,
+        &mut stats,
+        &mut unparsed_lines,
+    );
+    Chunk {
+        events,
+        stats,
+        unparsed_lines,
+    }
+}
+
+/// Splits at line boundaries on byte shares. A chunk never starts with a
+/// `-k` stack line, so stacks stay with the event they describe.
+fn split_chunks(text: &str, workers: usize) -> Vec<(usize, usize, &str)> {
+    let len = text.len();
+    let mut chunks = Vec::with_capacity(workers);
+    let mut start = 0usize;
+    let mut line_base = 0usize;
+    for worker in 1..workers {
+        if start >= len {
+            break;
+        }
+        let mut end = len * worker / workers;
+        if end <= start {
+            continue;
+        }
+        while end < len && !text.as_bytes()[end].eq(&b'\n') {
+            end += 1;
+        }
+        if end < len {
+            end += 1;
+        }
+        // Start each chunk on a line that produces an event: a blank line,
+        // a -k stack line or garbage would otherwise fold into the previous
+        // chunk's last event in the sequential parser.
+        while end < len {
+            let first = text[end..].split('\n').next().unwrap_or("");
+            if line_makes_event(first) {
+                break;
+            }
+            end += first.len();
+            if end < len {
+                end += 1;
+            }
+        }
+        if end > start && end < len {
+            chunks.push((start, line_base, &text[start..end]));
+            // The line counter only counts non-empty lines, like parse_lines.
+            line_base += text[start..end]
+                .split_inclusive('\n')
+                .filter(|line| !line.trim().is_empty())
+                .count();
+            start = end;
+        }
+    }
+    chunks.push((start, line_base, &text[start..]));
+    chunks
+}
+
+/// True when the line alone produces an event (used to pick chunk starts).
+fn line_makes_event(line: &str) -> bool {
+    if line.trim().is_empty() || line.starts_with([' ', '\t']) {
+        return false;
+    }
+    let mut events = Vec::new();
+    let mut pending = HashMap::new();
+    let mut stats = ParseStats::default();
+    let mut unparsed = Vec::new();
+    parse_line(
+        line,
+        0,
+        0,
+        &mut events,
+        &mut pending,
+        &mut stats,
+        &mut unparsed,
+    );
+    !events.is_empty()
+}
+
+fn parse_inner_parallel(text: &str, workers: usize) -> (Vec<Event>, ParseStats, Vec<UnparsedLine>) {
+    let parts: Vec<Chunk> = std::thread::scope(|scope| {
+        let handles: Vec<_> = split_chunks(text, workers)
+            .into_iter()
+            .map(|(start, line_base, chunk)| {
+                scope.spawn(move || parse_chunk(chunk, start, line_base))
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| match handle.join() {
+                Ok(chunk) => chunk,
+                Err(panic) => std::panic::resume_unwind(panic),
+            })
+            .collect()
+    });
+
+    let mut events = Vec::with_capacity(parts.iter().map(|part| part.events.len()).sum());
+    let mut stats = ParseStats::default();
+    let mut unparsed_lines = Vec::new();
+    for part in parts {
+        stats.lines += part.stats.lines;
+        stats.parsed += part.stats.parsed;
+        stats.unparsed += part.stats.unparsed;
+        stats.resumed += part.stats.resumed;
+        stats.errors += part.stats.errors;
+        events.extend(part.events);
+        unparsed_lines.extend(part.unparsed_lines);
+    }
+    unparsed_lines.truncate(MAX_RECORDED_UNPARSED);
+
+    // Rejoin pairs split across chunks, replaying the sequential pending map:
+    // a resumed line consumes the most recent unfinished call of its thread.
+    let mut pending: HashMap<u32, usize> = HashMap::new();
+    let mut absorbed = vec![false; events.len()];
+    for index in 0..events.len() {
+        let flags = events[index].flags;
+        let pid = events[index].pid;
+        if flags.contains(EventFlags::RESUMED) {
+            if let Some(previous) = pending.remove(&pid) {
+                let ret = events[index].ret;
+                let duration = events[index].dur_ns;
+                let tail = events[index].args;
+                let failed = matches!(ret, Ret::Errno(_));
+                let target = &mut events[previous];
+                target.args_tail = Some(tail);
+                target.ret = ret;
+                target.dur_ns = duration;
+                target.flags |= EventFlags::PAIRED;
+                if failed {
+                    target.flags |= EventFlags::ERROR;
+                    stats.errors += 1;
+                }
+                absorbed[index] = true;
+            }
+        } else if flags.contains(EventFlags::PAIRED) {
+            // Paired inside its chunk: it consumed the pending slot too.
+            pending.remove(&pid);
+        } else if flags.contains(EventFlags::UNFINISHED) {
+            pending.insert(pid, index);
+        }
+    }
+    if absorbed.iter().any(|&value| value) {
+        let mut index = 0;
+        events.retain(|_| {
+            let keep = !absorbed[index];
+            index += 1;
+            keep
+        });
+    }
+
+    stats.unfinished = events
+        .iter()
+        .filter(|event| event.flags.contains(EventFlags::UNFINISHED))
+        .count();
+    stats.paired = events
+        .iter()
+        .filter(|event| event.flags.contains(EventFlags::PAIRED))
+        .count();
+    stats.unmatched_resumed = events
+        .iter()
+        .filter(|event| {
+            event.flags.contains(EventFlags::RESUMED) && !event.flags.contains(EventFlags::PAIRED)
+        })
+        .count();
+    stats.open_at_end = pending.len();
+    (events, stats, unparsed_lines)
 }
 
 fn parse_lines(
     text: &str,
     base_offset: usize,
+    line_base: usize,
     events: &mut Vec<Event>,
     pending: &mut HashMap<u32, usize>,
     stats: &mut ParseStats,
@@ -230,7 +442,15 @@ fn parse_lines(
             continue;
         }
         stats.lines += 1;
-        parse_line(line, base, events, pending, stats, unparsed_lines);
+        parse_line(
+            line,
+            base,
+            line_base,
+            events,
+            pending,
+            stats,
+            unparsed_lines,
+        );
     }
 }
 
@@ -307,6 +527,7 @@ fn rebase_event(event: &mut Event, offset: u32) {
 fn parse_line(
     line: &str,
     base: usize,
+    line_base: usize,
     events: &mut Vec<Event>,
     pending: &mut HashMap<u32, usize>,
     stats: &mut ParseStats,
@@ -357,7 +578,7 @@ fn parse_line(
     let pid = pid.unwrap_or(0);
     let body = &line[pos..];
     let body_abs = base + pos;
-    let line_no = stats.lines as u32;
+    let line_no = (line_base + stats.lines) as u32;
 
     if body.starts_with("+++") || body.starts_with("---") {
         let kind = if body.starts_with("+++") {
@@ -685,5 +906,143 @@ fn parse_timestamp(s: &str) -> Option<u64> {
     } else {
         let seconds: u64 = whole.parse().ok()?;
         Some(seconds.saturating_mul(1_000_000_000).saturating_add(ns))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The parallel parser must be indistinguishable from the sequential one.
+    fn assert_same(text: &str, workers: usize) {
+        let sequential = parse_inner_sequential(text);
+        let parallel = parse_inner_parallel(text, workers);
+        assert_eq!(
+            sequential.0.len(),
+            parallel.0.len(),
+            "event count for {text:?}"
+        );
+        for (a, b) in sequential.0.iter().zip(&parallel.0) {
+            for (field, x, y) in [
+                (
+                    "line_no",
+                    format!("{:?}", a.line_no),
+                    format!("{:?}", b.line_no),
+                ),
+                ("pid", format!("{:?}", a.pid), format!("{:?}", b.pid)),
+                ("t_ns", format!("{:?}", a.t_ns), format!("{:?}", b.t_ns)),
+                ("kind", format!("{:?}", a.kind), format!("{:?}", b.kind)),
+                ("name", format!("{:?}", a.name), format!("{:?}", b.name)),
+                ("args", format!("{:?}", a.args), format!("{:?}", b.args)),
+                (
+                    "args_tail",
+                    format!("{:?}", a.args_tail),
+                    format!("{:?}", b.args_tail),
+                ),
+                ("ret", format!("{:?}", a.ret), format!("{:?}", b.ret)),
+                (
+                    "dur_ns",
+                    format!("{:?}", a.dur_ns),
+                    format!("{:?}", b.dur_ns),
+                ),
+                ("flags", format!("{:?}", a.flags), format!("{:?}", b.flags)),
+                ("raw", format!("{:?}", a.raw), format!("{:?}", b.raw)),
+            ] {
+                if field == "raw" && x != y {
+                    let tail = |span: Span| {
+                        let raw = span.as_str(text);
+                        raw[raw.len().saturating_sub(120)..].to_owned()
+                    };
+                    panic!(
+                        "raw differs: seq {:?} vs par {:?}\nseq tail {:?}\npar tail {:?}",
+                        a.raw,
+                        b.raw,
+                        tail(a.raw),
+                        tail(b.raw)
+                    );
+                }
+                assert_eq!(
+                    x, y,
+                    "field {field} differs\nsequential {a:?}\nparallel   {b:?}\ntext {text:?}"
+                );
+            }
+        }
+        assert_eq!(sequential.2, parallel.2, "unparsed for {text:?}");
+        assert_eq!(sequential.1, parallel.1, "stats for {text:?}");
+    }
+
+    #[test]
+    fn parallel_parsing_matches_sequential() {
+        assert_same(include_str!("../../samples/demo.log"), 3);
+        assert_same(include_str!("../../samples/demo.log"), 7);
+
+        // An unfinished call in the first chunk, resumed in the last one.
+        let mut text =
+            String::from("1 10:00:00.000000 futex(0x1, FUTEX_WAIT, 0 <unfinished ...>\n");
+        for i in 0..40 {
+            text.push_str(&format!(
+                "2 10:00:00.{i:06} read(3, \"x\", 1) = 1 <0.000001>\n"
+            ));
+        }
+        text.push_str("1 10:00:01.000000 <... futex resumed>) = 0 <0.000100>\n");
+        assert_same(&text, 4);
+
+        // -k stacks that straddle split points.
+        let mut stacked = String::new();
+        for i in 0..30 {
+            stacked.push_str(&format!(
+                "1 10:00:00.{i:06} openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000001>\n"
+            ));
+            stacked.push_str(
+                " > /lib/libc.so.6(open64+0x3b) [0x7f1]\n > /bin/cat(main+0x1a) [0x5501]\n",
+            );
+        }
+        assert_same(&stacked, 5);
+
+        // A real-sized input (well above the parallel threshold, many chunks).
+        let mut large = String::new();
+        for i in 0..20_000u32 {
+            large.push_str(&format!(
+                "{} 10:00:00.{:06} openat(AT_FDCWD, \"/tmp/f{}\", O_RDONLY) = {} <0.000001>\n",
+                i % 7,
+                i % 1_000_000,
+                i,
+                i % 100
+            ));
+        }
+        assert!(large.len() >= PARALLEL_THRESHOLD);
+        assert_same(&large, 8);
+    }
+
+    #[test]
+    fn parallel_parsing_matches_sequential_on_random_lines() {
+        const PIECES: &[&str] = &[
+            "1 10:00:00.000000 ",
+            "2 10:00:00.500000 ",
+            "openat(AT_FDCWD, \"/a\", O_RDONLY) = 3",
+            "read(3, \"x\", 1) = 1",
+            "futex(0x1, FUTEX_WAIT, 0",
+            " <unfinished ...>",
+            " <... futex resumed>) = 0",
+            " <0.000010>",
+            "\n",
+            "garbage ",
+            " > /lib/libc.so.6(main+0x1) [0x7f1]",
+            "\n",
+        ];
+        let mut rng = 0x1234_5678_9abc_def0u64;
+        let mut next = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for _ in 0..200 {
+            let mut text = String::new();
+            for _ in 0..(next() % 60 + 1) {
+                text.push_str(PIECES[(next() as usize) % PIECES.len()]);
+            }
+            assert_same(&text, 4);
+        }
     }
 }

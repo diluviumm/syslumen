@@ -212,8 +212,7 @@ runs the full parser and aggregation):
 
 | Trace | Lines | Parse time | Peak RSS |
 |---|---|---|---|
-| 100 MB | 1.07M | 1.7 s | 296 MB |
-| 200 MB | 2.13M | 3.2 s | 585 MB |
+| 133 MB | 1.47M | 0.6 s | 383 MB |
 
 Memory grows linearly (about 2.9x the file size), so a 1.5 GB trace needs
 around 4.4 GB of RAM - the app warns before opening one.

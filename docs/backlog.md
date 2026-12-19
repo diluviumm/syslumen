@@ -84,7 +84,6 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Background computation for diff, fd table, process tree and flame layout
       (they are computed on the UI thread, cached per generation). **[M]**
 - [ ] Loading progress bar and a cancel button for huge traces. **[M]**
-- [ ] Parallel parsing for large files. **[L]**
 - [ ] Intern syscall names to shrink per-event memory. **[M]**
 - [ ] Multi-file merge by mmap instead of copying all text. **[M]**
 - [ ] Reuse the visible buffer capacity between filter passes. **[S]**
