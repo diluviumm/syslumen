@@ -29,9 +29,11 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 
 - [x] Roles and labels on rows, inputs and the table; focus trap in modals;
       roving tab index on rows; keyboard-reachable Settings chips.
-- [ ] The row tab stop follows the selection, but Tab does not move the
-      selection when it enters the table.
+- [x] Tabbing into the table selects the focused row (Tab, Enter or Space on
+      a row), so the detail pane follows keyboard focus too.
 - [ ] Screen-reader announcement when the filter changes the visible count.
+      Blocked: gpui 0.3.0 exposes no live region. The count is part of the
+      events list accessible label ("Events, N of M shown") instead.
 - [x] Contrast of text, muted and error on the background is asserted for
       every theme (WCAG AA) by a test in `theme.rs`.
 

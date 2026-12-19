@@ -56,7 +56,7 @@ impl SyslumenApp {
                     .text_color(rgb(muted()))
                     .child(label.to_owned()),
             )
-            .child(div().flex_1().child(value))
+            .child(div().flex_1().child(soft_wrap(&value)))
     }
 
     /// Makes a control reachable with Tab and activatable with Enter or Space.
@@ -154,4 +154,26 @@ impl SyslumenApp {
             .role(Role::Button)
             .aria_label(label)
     }
+}
+
+/// Inserts zero-width spaces into long unbroken runs, so a narrow pane can
+/// wrap paths and argument blobs instead of clipping them. The visible text is
+/// unchanged; only extra line-break opportunities are added.
+pub(super) fn soft_wrap(text: &str) -> String {
+    const RUN: usize = 16;
+    let mut out = String::with_capacity(text.len() + text.len() / RUN);
+    let mut run = 0usize;
+    for ch in text.chars() {
+        out.push(ch);
+        if ch.is_whitespace() {
+            run = 0;
+            continue;
+        }
+        run += 1;
+        if run == RUN {
+            out.push('\u{200B}');
+            run = 0;
+        }
+    }
+    out
 }

@@ -166,9 +166,9 @@ impl SyslumenApp {
                 ))
                 .child(Self::kv("Flags", flags))
                 .child(div().text_xs().text_color(rgb(muted())).child("Arguments"))
-                .child(div().text_xs().child(args))
+                .child(div().text_xs().child(soft_wrap(&args)))
                 .child(div().text_xs().text_color(rgb(muted())).child("Raw line"))
-                .child(div().text_xs().child(event.raw.as_str(text).to_owned()))
+                .child(div().text_xs().child(soft_wrap(event.raw.as_str(text))))
                 .child(
                     div()
                         .mt_2()
@@ -398,11 +398,17 @@ impl SyslumenApp {
             .children((!self.settings.window.recent_files.is_empty()).then(|| {
                 div()
                     .mt_4()
+                    .w(px(560.))
                     .flex()
                     .flex_col()
-                    .items_center()
+                    .items_start()
                     .gap_1()
-                    .child(div().text_xs().text_color(rgb(muted())).child("recent"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(muted()))
+                            .child("Recent files"),
+                    )
                     .children(self.settings.window.recent_files.iter().enumerate().map(
                         |(index, path)| {
                             let name = std::path::Path::new(path)
@@ -412,6 +418,11 @@ impl SyslumenApp {
                                 .to_owned();
                             div()
                                 .id(("recent", index))
+                                .w_full()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
                                 .px_3()
                                 .py_1()
                                 .rounded_md()
@@ -430,6 +441,12 @@ impl SyslumenApp {
                                     }
                                 })
                                 .child(name)
+                                .child(
+                                    div()
+                                        .text_color(rgb(muted()))
+                                        .truncate()
+                                        .child(path.clone()),
+                                )
                         },
                     ))
             }))
@@ -1329,6 +1346,28 @@ impl SyslumenApp {
         entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if self.summary.by_name.is_empty() {
+            return div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .gap_1()
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(muted()))
+                        .child("No syscall events to summarize"),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(palette().muted_dim))
+                        .child("Open another trace, or switch to the Events tab."),
+                )
+                .into_any_element();
+        }
         let tip = self.tip("Click to show only this syscall in the events table.", cx);
         let max_count = self
             .summary

@@ -125,6 +125,15 @@ impl SyslumenApp {
         }
     }
 
+    /// Selects one event by its index in the trace, keeping the note buffer in
+    /// sync. Used by clicks and by keyboard focus entering the table.
+    pub(super) fn select_event(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.selected = Some(index);
+        self.copied = false;
+        self.note_buffer = self.notes.get(&index).cloned().unwrap_or_default();
+        cx.notify();
+    }
+
     pub(super) fn select_visible(&mut self, index: usize, cx: &mut Context<Self>) {
         if self.visible.is_empty() {
             return;

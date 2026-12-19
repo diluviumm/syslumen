@@ -110,6 +110,8 @@ impl SyslumenApp {
             window_width,
         );
         let has_rows = !self.visible.is_empty();
+        let visible_count = visible.len();
+        let total_count = trace.events.len();
         let bookmarks = self.bookmarks.clone();
         let notes = self.notes.clone();
         let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
@@ -265,15 +267,21 @@ impl SyslumenApp {
                                 let entity = entity.clone();
                                 move |_, _, cx| {
                                     entity.update(cx, |this, cx| {
-                                        this.selected = Some(event_index);
-                                        this.copied = false;
-                                        this.note_buffer = this
-                                            .notes
-                                            .get(&event_index)
-                                            .cloned()
-                                            .unwrap_or_default();
-                                        cx.notify();
+                                        this.select_event(event_index, cx);
                                     });
+                                }
+                            })
+                            // Tabbing into the table focuses the first row (or the
+                            // selected one); make that focus select the event.
+                            .on_key_down({
+                                let entity = entity.clone();
+                                move |event: &KeyDownEvent, _, cx| {
+                                    let key = event.keystroke.key.as_str();
+                                    if key == "tab" || key == "enter" || key == "space" {
+                                        entity.update(cx, |this, cx| {
+                                            this.select_event(event_index, cx);
+                                        });
+                                    }
                                 }
                             })
                             .child(
@@ -350,22 +358,32 @@ impl SyslumenApp {
             .overflow_hidden()
             .font_family("monospace")
             .child(column_header)
-            .child(div().flex_1().overflow_hidden().child(if has_rows {
-                rows
-            } else {
+            .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size_full()
-                    .text_color(rgb(muted()))
-                    .child(if self.loaded {
-                        "No events match the current filter."
+                    .id("events-list")
+                    .flex_1()
+                    .overflow_hidden()
+                    // There is no live region in this GPUI version, so the count
+                    // rides on the list itself and is read when focus enters it.
+                    .role(Role::List)
+                    .aria_label(format!("Events, {visible_count} of {total_count} shown"))
+                    .child(if has_rows {
+                        rows
                     } else {
-                        "Open a trace to see events."
-                    })
-                    .into_any_element()
-            }))
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size_full()
+                            .text_color(rgb(muted()))
+                            .child(if self.loaded {
+                                "No events match the current filter."
+                            } else {
+                                "Open a trace to see events."
+                            })
+                            .into_any_element()
+                    }),
+            )
             .into_any_element()
     }
 }

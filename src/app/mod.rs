@@ -40,6 +40,7 @@ use export::*;
 use keymap::*;
 use query::*;
 use theme::{palette, parse_palette_overrides, tint};
+use widgets::*;
 
 fn bg() -> u32 {
     palette().bg
@@ -788,6 +789,53 @@ mod tests {
     }
 
     #[gpui::test]
+    fn selecting_an_event_syncs_the_note_buffer(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, cx| {
+                app.notes.insert(3, "slow call".to_owned());
+                app.select_event(3, cx);
+                assert_eq!(app.selected, Some(3));
+                assert_eq!(app.note_buffer, "slow call");
+                app.select_event(0, cx);
+                assert_eq!(app.selected, Some(0));
+                assert!(app.note_buffer.is_empty());
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn renders_empty_states(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(
+                Some(syslumen::model::parse("")),
+                "empty.log",
+                Tab::Timeline,
+                None,
+                false,
+                None,
+                cx,
+            )
+        });
+        for tab in [Tab::Timeline, Tab::Summary] {
+            window
+                .update(cx, |app, _, _| {
+                    app.tab = tab;
+                    app.apply_filter();
+                })
+                .unwrap();
+            cx.update_window(gpui::AnyWindowHandle::from(window), |_, window, cx| {
+                window.draw(cx).clear(cx)
+            })
+            .unwrap();
+        }
+    }
+
+    #[gpui::test]
     fn renders_every_tab(cx: &mut gpui::TestAppContext) {
         use gpui::AppContext as _;
         let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
@@ -1448,5 +1496,19 @@ mod tests {
         assert_eq!(timeline_window(2.0, 0.0, 0, 1000), (0.0, 500.0));
         assert_eq!(timeline_window(2.0, 1.0, 0, 1000), (500.0, 1000.0));
         assert_eq!(timeline_window(10.0, 0.5, 10, 20), (14.5, 15.5));
+    }
+
+    #[test]
+    fn long_tokens_get_wrap_points() {
+        assert_eq!(super::soft_wrap("short path"), "short path");
+        let long = "a".repeat(40);
+        let wrapped = super::soft_wrap(&long);
+        assert!(wrapped.contains('\u{200B}'));
+        assert_eq!(wrapped.replace('\u{200B}', ""), long);
+        assert!(
+            wrapped
+                .split('\u{200B}')
+                .all(|chunk| chunk.chars().count() <= 16)
+        );
     }
 }
