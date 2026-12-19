@@ -254,6 +254,8 @@ pub struct SyslumenApp {
     window_title: SharedString,
     status: Option<(SharedString, u64)>,
     status_generation: u64,
+    last_filter: Option<trace_ops::FilterState>,
+    trace_generation: u64,
 }
 
 impl SyslumenApp {
@@ -346,6 +348,8 @@ impl SyslumenApp {
             window_title: "Syslumen".into(),
             status: None,
             status_generation: 0,
+            last_filter: None,
+            trace_generation: 0,
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
@@ -786,6 +790,54 @@ mod tests {
             cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
                 .unwrap();
         }
+    }
+
+    #[gpui::test]
+    fn incremental_filter_matches_a_full_rebuild(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                for query in [
+                    "o",
+                    "op",
+                    "open",
+                    "openat",
+                    "openat ",
+                    "openat r",
+                    "openat -",
+                    "openat -r",
+                    "openat -rea",
+                    "openat -read",
+                    "re:o",
+                    "re:op",
+                    "re:open",
+                    "read",
+                    "rea",
+                    "read",
+                ] {
+                    app.query = query.to_owned();
+                    app.errors_only = query.starts_with("re");
+                    app.apply_filter();
+                    let incremental = app.visible.clone();
+                    app.last_filter = None;
+                    app.apply_filter();
+                    assert_eq!(incremental, app.visible, "query {query:?}");
+                }
+                app.query.clear();
+                app.errors_only = false;
+                for index in [2, 0] {
+                    app.min_duration_index = index;
+                    app.apply_filter();
+                    let incremental = app.visible.clone();
+                    app.last_filter = None;
+                    app.apply_filter();
+                    assert_eq!(incremental, app.visible, "duration index {index}");
+                }
+            })
+            .unwrap();
     }
 
     #[gpui::test]
@@ -1496,6 +1548,24 @@ mod tests {
         assert_eq!(timeline_window(2.0, 0.0, 0, 1000), (0.0, 500.0));
         assert_eq!(timeline_window(2.0, 1.0, 0, 1000), (500.0, 1000.0));
         assert_eq!(timeline_window(10.0, 0.5, 10, 20), (14.5, 15.5));
+    }
+
+    #[test]
+    fn query_refinement_is_conservative() {
+        assert!(super::trace_ops::query_refines("open", "openat"));
+        assert!(super::trace_ops::query_refines("open", "open "));
+        assert!(super::trace_ops::query_refines("open", "open -x"));
+        assert!(super::trace_ops::query_refines(
+            "path:etc",
+            "path:etc/passwd"
+        ));
+        assert!(super::trace_ops::query_refines("read", "read"));
+        // Growing a negated or regex term can match *more*, so no refinement.
+        assert!(!super::trace_ops::query_refines("-read", "-readx"));
+        assert!(!super::trace_ops::query_refines("re:a", "re:ab"));
+        // Not an extension at all.
+        assert!(!super::trace_ops::query_refines("read", "open"));
+        assert!(!super::trace_ops::query_refines("open ", "open"));
     }
 
     #[test]

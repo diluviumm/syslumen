@@ -345,6 +345,7 @@ impl SyslumenApp {
     }
 
     pub(super) fn update_trace(&mut self, trace: Trace) {
+        self.trace_generation += 1;
         self.summary = trace.summary();
         self.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
         self.t_max = trace
@@ -367,6 +368,7 @@ impl SyslumenApp {
 
     /// Leaves the trace view and shows the welcome screen again.
     pub(super) fn go_home(&mut self, cx: &mut Context<Self>) {
+        self.trace_generation += 1;
         self.follow = false;
         self.follow_generation += 1;
         self.follow_path = None;
@@ -397,44 +399,49 @@ impl SyslumenApp {
     }
 
     pub(super) fn apply_filter(&mut self) {
-        let query = self.query.to_ascii_lowercase();
-        let min_duration = self
-            .custom_duration
-            .unwrap_or(MIN_DURATIONS[self.min_duration_index]);
-        let errors_only = self.errors_only;
-        let bookmarked_only = self.bookmarked_only;
-        let notes_only = self.notes_only;
-        let time_range = self.time_range;
-        let bookmarks = self.bookmarks.clone();
+        let state = FilterState {
+            query: self.query.to_ascii_lowercase(),
+            errors_only: self.errors_only,
+            bookmarked_only: self.bookmarked_only,
+            notes_only: self.notes_only,
+            time_range: self.time_range,
+            min_duration: self
+                .custom_duration
+                .unwrap_or(MIN_DURATIONS[self.min_duration_index]),
+            trace_generation: self.trace_generation,
+        };
         let text = self.trace.text.as_str();
-        let matcher = QueryMatcher::new(&query);
-
-        let mut visible = Vec::with_capacity(self.trace.events.len());
-        let mut lanes: HashMap<u32, Vec<u32>> = HashMap::new();
-        for (index, event) in self.trace.events.iter().enumerate() {
-            if errors_only && !event.flags.contains(EventFlags::ERROR) {
-                continue;
-            }
-            if bookmarked_only && !bookmarks.contains(&index) {
-                continue;
-            }
-            if notes_only && !self.notes.contains_key(&index) {
-                continue;
-            }
-            if let Some((start, end)) = time_range
-                && (event.t_ns < start || event.t_ns > end)
-            {
-                continue;
-            }
-            if min_duration > 0 && event.dur_ns.unwrap_or(0) < min_duration {
-                continue;
-            }
-            if !matcher.matches(event, text) {
-                continue;
-            }
-            visible.push(index as u32);
-            lanes.entry(event.pid).or_default().push(index as u32);
-        }
+        let matcher = QueryMatcher::new(&state.query);
+        let bookmarks = self.bookmarks.clone();
+        let notes = &self.notes;
+        let events = &self.trace.events;
+        // When the new filter can only narrow the last result, walk that
+        // (usually much shorter) list instead of the whole trace.
+        let refine = self
+            .last_filter
+            .as_ref()
+            .is_some_and(|old| old.is_refined_by(&state));
+        let (mut visible, lanes) = if refine {
+            collect_matching(
+                events,
+                text,
+                self.visible.iter().map(|&index| index as usize),
+                &matcher,
+                &state,
+                &bookmarks,
+                notes,
+            )
+        } else {
+            collect_matching(
+                events,
+                text,
+                0..events.len(),
+                &matcher,
+                &state,
+                &bookmarks,
+                notes,
+            )
+        };
 
         let mut lanes: Vec<Lane> = lanes
             .into_iter()
@@ -465,6 +472,7 @@ impl SyslumenApp {
 
         self.visible = Arc::new(visible);
         self.lanes = Arc::new(lanes);
+        self.last_filter = Some(state);
     }
 
     /// Coalesces keystrokes so a large trace is filtered once, not per key.
@@ -555,4 +563,89 @@ impl SyslumenApp {
         })
         .detach();
     }
+}
+
+/// The filter inputs used by the last `apply_filter`, so a narrowing change can
+/// reuse its visible list instead of rescanning the trace.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct FilterState {
+    query: String,
+    errors_only: bool,
+    bookmarked_only: bool,
+    notes_only: bool,
+    time_range: Option<(u64, u64)>,
+    min_duration: u64,
+    trace_generation: u64,
+}
+
+impl FilterState {
+    /// True when every event matching `self` also matches `new`. Bookmarks and
+    /// notes only count while they are off in `self`: once on, the underlying
+    /// sets may have changed since the last pass.
+    fn is_refined_by(&self, new: &Self) -> bool {
+        query_refines(&self.query, &new.query)
+            && self.trace_generation == new.trace_generation
+            && self.time_range == new.time_range
+            && new.min_duration >= self.min_duration
+            && (!self.errors_only || new.errors_only)
+            && !self.bookmarked_only
+            && !self.notes_only
+    }
+}
+
+/// True when `new` can only match a subset of what `old` matched. Terms are
+/// ANDed, so adding terms narrows, but growing a negated or regex term can
+/// widen it ("-read" -> "-readx", "re:a" -> "re:a*").
+pub(super) fn query_refines(old: &str, new: &str) -> bool {
+    if old == new {
+        return true;
+    }
+    if !new.starts_with(old) {
+        return false;
+    }
+    if old.is_empty() || old.chars().last().is_some_and(char::is_whitespace) {
+        return true;
+    }
+    let last = old.split_whitespace().last().unwrap_or("");
+    !last.starts_with('-') && !last.starts_with("re:")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_matching(
+    events: &[Event],
+    text: &str,
+    candidates: impl Iterator<Item = usize>,
+    matcher: &QueryMatcher,
+    state: &FilterState,
+    bookmarks: &HashSet<usize>,
+    notes: &HashMap<usize, String>,
+) -> (Vec<u32>, HashMap<u32, Vec<u32>>) {
+    let mut visible = Vec::new();
+    let mut lanes: HashMap<u32, Vec<u32>> = HashMap::new();
+    for index in candidates {
+        let event = &events[index];
+        if state.errors_only && !event.flags.contains(EventFlags::ERROR) {
+            continue;
+        }
+        if state.bookmarked_only && !bookmarks.contains(&index) {
+            continue;
+        }
+        if state.notes_only && !notes.contains_key(&index) {
+            continue;
+        }
+        if let Some((start, end)) = state.time_range
+            && (event.t_ns < start || event.t_ns > end)
+        {
+            continue;
+        }
+        if state.min_duration > 0 && event.dur_ns.unwrap_or(0) < state.min_duration {
+            continue;
+        }
+        if !matcher.matches(event, text) {
+            continue;
+        }
+        visible.push(index as u32);
+        lanes.entry(event.pid).or_default().push(index as u32);
+    }
+    (visible, lanes)
 }

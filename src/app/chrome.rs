@@ -302,8 +302,7 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let modal = self.show_help || self.show_settings || self.show_export_menu;
-        let trace = self.trace.clone();
-        let query = self.query.clone();
+        let total_events = self.trace.events.len();
         let errors_only = self.errors_only;
         let follow = self.follow;
         let bookmarked_only = self.bookmarked_only;
@@ -314,8 +313,7 @@ impl SyslumenApp {
         let min_duration = self
             .custom_duration
             .unwrap_or(MIN_DURATIONS[self.min_duration_index]);
-        let has_filter = !query.is_empty() || errors_only || min_duration > 0;
-        let saved_filters = self.settings.saved_filters.clone();
+        let has_filter = !self.query.is_empty() || errors_only || min_duration > 0;
         let visible_count = self.visible.len();
         let focused = self.focus.is_focused(window);
         let focus = self.focus.clone();
@@ -345,6 +343,7 @@ impl SyslumenApp {
             "Reload the trace automatically as the file grows (like tail -f).",
             cx,
         );
+        let query = self.query.as_str();
         let filter_bar = div()
             .flex()
             .items_center()
@@ -370,7 +369,7 @@ impl SyslumenApp {
                     .track_focus(&focus)
                     .role(Role::TextInput)
                     .aria_label("Filter events")
-                    .aria_value(query.clone())
+                    .aria_value(query)
                     .on_key_down(cx.listener(Self::on_search_key_down))
                     .on_click(cx.listener(|this, _, window, cx| {
                         window.focus(&this.focus, cx);
@@ -718,74 +717,77 @@ impl SyslumenApp {
             .child(
                 div()
                     .text_color(rgb(muted()))
-                    .child(format!("{visible_count} / {} events", trace.events.len())),
+                    .child(format!("{visible_count} / {total_events} events")),
             );
 
-        let saved_row = (!saved_filters.is_empty()).then(|| {
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .px_3()
-                .py_1()
-                .border_b_1()
-                .border_color(rgb(border()))
-                .text_xs()
-                .child(div().text_color(rgb(muted())).child("saved:"))
-                .children(saved_filters.iter().enumerate().map(|(index, saved)| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(rgb(border()))
-                        .bg(rgb(panel()))
-                        .child(
+        let saved_row =
+            (!self.settings.saved_filters.is_empty()).then(|| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(rgb(border()))
+                    .text_xs()
+                    .child(div().text_color(rgb(muted())).child("saved:"))
+                    .children(self.settings.saved_filters.iter().enumerate().map(
+                        |(index, saved)| {
                             div()
-                                .id(("saved-filter", index))
-                                .px_1()
-                                .rounded_sm()
-                                .hover(|style| style.bg(rgb(palette().hover)))
-                                .tooltip(Self::tooltip_builder(tip_saved_filter.clone()))
-                                .tooltip_show_delay(Self::tooltip_delay())
-                                .on_click({
-                                    let entity = entity.clone();
-                                    move |_, _, cx| {
-                                        entity.update(cx, |this, cx| {
-                                            this.apply_saved_filter(index, cx);
-                                        });
-                                    }
-                                })
-                                .child(saved.label.clone()),
-                        )
-                        .child(
-                            div()
-                                .id(("delete-filter", index))
-                                .px_1()
-                                .rounded_sm()
-                                .text_color(rgb(muted()))
-                                .hover(|style| {
-                                    style
-                                        .bg(rgb(palette().error_bg))
-                                        .text_color(rgb(error_text()))
-                                })
-                                .tooltip(Self::tooltip_builder(tip_delete_filter.clone()))
-                                .tooltip_show_delay(Self::tooltip_delay())
-                                .on_click({
-                                    let entity = entity.clone();
-                                    move |_, _, cx| {
-                                        entity.update(cx, |this, cx| {
-                                            this.delete_saved_filter(index, cx);
-                                        });
-                                    }
-                                })
-                                .child("x"),
-                        )
-                }))
-        });
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(rgb(border()))
+                                .bg(rgb(panel()))
+                                .child(
+                                    div()
+                                        .id(("saved-filter", index))
+                                        .px_1()
+                                        .rounded_sm()
+                                        .hover(|style| style.bg(rgb(palette().hover)))
+                                        .tooltip(Self::tooltip_builder(tip_saved_filter.clone()))
+                                        .tooltip_show_delay(Self::tooltip_delay())
+                                        .on_click({
+                                            let entity = entity.clone();
+                                            move |_, _, cx| {
+                                                entity.update(cx, |this, cx| {
+                                                    this.apply_saved_filter(index, cx);
+                                                });
+                                            }
+                                        })
+                                        .child(saved.label.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .id(("delete-filter", index))
+                                        .px_1()
+                                        .rounded_sm()
+                                        .text_color(rgb(muted()))
+                                        .hover(|style| {
+                                            style
+                                                .bg(rgb(palette().error_bg))
+                                                .text_color(rgb(error_text()))
+                                        })
+                                        .tooltip(Self::tooltip_builder(tip_delete_filter.clone()))
+                                        .tooltip_show_delay(Self::tooltip_delay())
+                                        .on_click({
+                                            let entity = entity.clone();
+                                            move |_, _, cx| {
+                                                entity.update(cx, |this, cx| {
+                                                    this.delete_saved_filter(index, cx);
+                                                });
+                                            }
+                                        })
+                                        .child("x"),
+                                )
+                        },
+                    ))
+            });
         div()
             .flex()
             .flex_col()
