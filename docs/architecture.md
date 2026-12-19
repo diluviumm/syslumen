@@ -11,7 +11,8 @@ src/
 │   ├── chrome.rs        header, tabs, footer and the filter bar
 │   ├── columns.rs       column-width fitting and drag limits
 │   ├── diff.rs          trace comparison rows
-│   ├── export.rs        CSV, JSON, Markdown and HTML export
+│   ├── export.rs        CSV, JSON, Markdown, HTML and Chrome trace export
+│   ├── fds.rs           open file descriptors replayed from -y annotations
 │   ├── follow.rs        live-follow polling and incremental append
 │   ├── input.rs         keyboard, mouse and selection handling
 │   ├── keymap.rs        default shortcuts and reserved keys

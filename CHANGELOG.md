@@ -19,6 +19,8 @@ All notable changes to Syslumen are documented here. The format follows
 - A GPUI test drags a column handle; another clicks a Settings chip.
 - Export as Chrome trace-event JSON (read by chrome://tracing and Perfetto),
   alongside CSV, JSON, Markdown and HTML.
+- The Summary tab replays the `-y` annotations into the open file descriptors
+  per thread (last known path, kept after exit).
 
 ### Changed
 

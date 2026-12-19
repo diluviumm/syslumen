@@ -50,7 +50,8 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
   `syscall:`, `path:`, `errno:`), `-term` exclusion, errors only, minimum duration.
 - Detail pane with parsed args, return value, flags, copy and close.
 - Per-thread timeline with zoom and pan, colored by syscall category.
-- Summary of syscalls by count, total time and error count.
+- Summary of syscalls by count, total time and error count, plus the open file
+  descriptors replayed from the `-y` annotations.
 - Diff tab comparing the open trace with a second one, syscall by syscall.
 - Bookmarks (`b` or the star button) and reusable saved filters.
 - Per-event notes, saved per trace, with a notes-only filter.

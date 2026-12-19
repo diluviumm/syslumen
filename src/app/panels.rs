@@ -1350,6 +1350,10 @@ impl SyslumenApp {
                 )
                 .into_any_element();
         }
+        if self.fd_generation != Some(self.trace_generation) {
+            self.fd_table = fds::build(&self.trace);
+            self.fd_generation = Some(self.trace_generation);
+        }
         let tip = self.tip("Click to show only this syscall in the events table.", cx);
         let max_count = self
             .summary
@@ -1540,6 +1544,47 @@ impl SyslumenApp {
                         .child(agg.errors.to_string()),
                 ),
             );
+        }
+        rows = rows.child(div().pt_3().text_sm().child("Open file descriptors"));
+        if self.fd_table.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No -y annotations in this trace (capture with strace -y)."),
+            );
+        } else {
+            rows =
+                rows.child(div().text_xs().text_color(rgb(muted())).child(
+                    "Replayed from the -y annotations; the last known path per descriptor.",
+                ));
+            for (pid, fds) in self.fd_table.iter().take(6) {
+                rows = rows.child(
+                    div()
+                        .pt_2()
+                        .text_xs()
+                        .text_color(rgb(muted()))
+                        .child(format!("thread {pid}")),
+                );
+                for (fd, path) in fds.iter().take(15) {
+                    rows = rows.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_1()
+                            .text_xs()
+                            .child(
+                                div()
+                                    .w(px(48.))
+                                    .text_right()
+                                    .text_color(rgb(muted()))
+                                    .child(fd.to_string()),
+                            )
+                            .child(div().flex_1().truncate().child(path.clone())),
+                    );
+                }
+            }
         }
         rows.into_any_element()
     }

@@ -57,7 +57,8 @@ berat; Syslumen adalah penjelajah desktop native.
   minimum.
 - Panel detail: args terurai, nilai kembali, flags, salin, dan tutup.
 - Timeline per thread dengan zoom/pan, diwarnai per kategori syscall.
-- Ringkasan syscall per jumlah, total waktu dan jumlah error.
+- Ringkasan syscall per jumlah, total waktu dan jumlah error, plus daftar file
+  descriptor terbuka hasil replay anotasi `-y`.
 - Tab Diff membandingkan trace terbuka dengan trace kedua, per syscall.
 - Bookmark (`b` atau tombol bintang) dan saved filter yang bisa dipakai ulang.
 - Catatan per event, disimpan per trace, dengan filter notes-only.

@@ -22,6 +22,7 @@ mod chrome;
 mod columns;
 mod diff;
 mod export;
+mod fds;
 mod follow;
 mod input;
 mod keymap;
@@ -256,6 +257,8 @@ pub struct SyslumenApp {
     status_generation: u64,
     last_filter: Option<trace_ops::FilterState>,
     trace_generation: u64,
+    fd_table: fds::FdTable,
+    fd_generation: Option<u64>,
 }
 
 impl SyslumenApp {
@@ -350,6 +353,8 @@ impl SyslumenApp {
             status_generation: 0,
             last_filter: None,
             trace_generation: 0,
+            fd_table: Vec::new(),
+            fd_generation: None,
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);

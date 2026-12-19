@@ -17,7 +17,6 @@ Not a promise, just the current direction.
 - Distribution packages beyond the AppImage.
 - Flame graph view of syscall durations.
 - Process tree view (which thread spawned which).
-- Open file descriptor list per process, from the `-y` annotations.
 
 ## Done
 
