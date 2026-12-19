@@ -75,6 +75,7 @@ impl SyslumenApp {
         let _ = entity;
         div()
             .id(("resize", index as u32))
+            .debug_selector(move || format!("resize-{index}"))
             .absolute()
             .right_0()
             .top_0()

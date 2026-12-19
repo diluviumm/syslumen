@@ -841,6 +841,59 @@ mod tests {
     }
 
     #[gpui::test]
+    fn dragging_a_column_handle_resizes_it(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        let before = window
+            .update(cx, |app, _, _| app.settings.table.column_widths[0])
+            .unwrap();
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+        let bounds = visual
+            .debug_bounds("resize-0")
+            .expect("the time column resize handle is rendered");
+        let start = bounds.center();
+        let end = start + gpui::point(gpui::px(30.), gpui::px(0.));
+        visual.simulate_mouse_down(start, gpui::MouseButton::Left, gpui::Modifiers::default());
+        visual.simulate_mouse_move(end, gpui::MouseButton::Left, gpui::Modifiers::default());
+        visual.simulate_mouse_up(end, gpui::MouseButton::Left, gpui::Modifiers::default());
+        drop(visual);
+        let after = window
+            .update(cx, |app, _, _| app.settings.table.column_widths[0])
+            .unwrap();
+        assert!(
+            after > before,
+            "drag widened the column: {before} -> {after}"
+        );
+    }
+
+    #[gpui::test]
+    fn settings_chips_apply_their_value(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        window
+            .update(cx, |app, _, _| app.show_settings = true)
+            .unwrap();
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+        let bounds = visual
+            .debug_bounds("font-large")
+            .expect("the font size chip is rendered");
+        visual.simulate_click(bounds.center(), gpui::Modifiers::default());
+        drop(visual);
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!(app.settings.table.font_size, 2);
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
     fn selecting_an_event_syncs_the_note_buffer(cx: &mut gpui::TestAppContext) {
         let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
         let window = cx.add_window(|_, cx| {

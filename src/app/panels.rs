@@ -675,6 +675,7 @@ impl SyslumenApp {
             let key_entity = entity.clone();
             div()
                 .id(id)
+                .debug_selector(move || id.into())
                 .px_3()
                 .py_1()
                 .rounded_md()

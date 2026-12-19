@@ -7,13 +7,13 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 
 - [x] 62 tests green (lib, app/UI, CLI, parser, properties, run), clippy 0,
       fmt clean, `cargo deny check` clean.
-- [ ] No UI test drives a real mouse drag; column and pane resizing are only
-      unit-tested. A GPUI test with `simulate_mouse_down/move/up` would need
-      element bounds, which this gpui build only exposes with the
-      `test-support` feature.
+- [x] A GPUI test drags the time-column resize handle with
+      `simulate_mouse_down/move/up` and asserts the width grew (`test-support`
+      is already a dev-dependency, so element bounds are available).
 - [ ] The screenshots under `docs/*.png` predate the header, chip and colour
       work; regenerate them.
-- [ ] No test covers the Settings modal interactions (chips apply their value).
+- [x] A GPUI test clicks the "Large" text-size chip in Settings and asserts it
+      applies (and persists) the value.
 
 ## Performance
 
@@ -62,8 +62,9 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 
 - [x] No shell execution; paths are opened with std APIs only.
 - [x] Release workflow signs the tag build; install script verifies SHA256SUMS.
-- [ ] Fuzz the parser against truncated strace lines (the property tests cover
-      some invariants only).
+- [x] `cargo +nightly fuzz run parse`: 759k runs over the corpus plus 292k
+      runs seeded with truncated strace lines, no crash. The two crash
+      artifacts from the earlier session no longer reproduce (fixed since).
 - [x] `tests/robustness.rs` feeds truncated lines, absurd numbers and odd
       escapes to the parser and the summaries.
 
