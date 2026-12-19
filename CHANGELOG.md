@@ -21,6 +21,10 @@ All notable changes to Syslumen are documented here. The format follows
   repository) and a "Reset all settings" action.
 - A colour-blind safe theme using the Okabe-Ito hues (Settings -> Theme).
 
+### Changed
+
+- CI pins its GitHub Actions by commit SHA and runs Miri over the model.
+
 ### Fixed
 
 - A corrupt config file is moved aside (`config.json.broken`) instead of being

@@ -97,7 +97,6 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Fuzz the exporters and the flame/process/fd aggregators. **[S]**
 - [ ] Clean up the strace temp dir if the process is killed mid-run. **[S]**
 - [ ] HTML export: add a CSP and highlight the in-page filter hits. **[S]**
-- [ ] Pin GitHub Actions by commit SHA. **[S]**
 - [ ] SBOM in the release artifacts. **[S]**
 - [ ] Review the two unsafe blocks (mmap, from_utf8_unchecked) once more. **[S]**
 
@@ -122,7 +121,6 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] End-to-end follow test: append to a file and assert the table grows.
       **[M]**
 - [ ] Coverage gate in CI (llvm-cov). **[M]**
-- [ ] Miri for the model in CI. **[M]**
 - [ ] Mutation testing in CI for the model. **[L]**
 - [ ] Benchmark regression check in CI. **[L]**
 
