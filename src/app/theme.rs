@@ -239,6 +239,25 @@ pub(super) fn set_theme(theme: Theme) {
     );
 }
 
+/// A translucent version of a color, for tinted chip backgrounds.
+pub(super) fn tint(color: u32) -> u32 {
+    (color << 8) | 0x24
+}
+
+/// Reads the stored "#rrggbb" overrides into (role, color) pairs.
+pub(super) fn parse_palette_overrides(
+    overrides: &std::collections::HashMap<String, String>,
+) -> Vec<(String, u32)> {
+    overrides
+        .iter()
+        .filter_map(|(role, hex)| {
+            u32::from_str_radix(hex.trim_start_matches('#'), 16)
+                .ok()
+                .map(|color| (role.clone(), color))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -7,12 +7,22 @@ front end.
 src/
 ├── main.rs            CLI entry: --summary, --tab, --sort, --follow, stdin
 ├── app/
-│   ├── mod.rs         state, filters, follow, settings, main render
-│   ├── chrome.rs      header, tabs, footer and the filter bar
-│   ├── table.rs       virtualized event table
-│   ├── theme.rs       dark, light and high-contrast palettes
-│   ├── timeline.rs    per-thread timeline canvas
-│   └── panels.rs      detail, welcome, help, settings, diff, summary
+│   ├── mod.rs           app state, root view and the app tests
+│   ├── chrome.rs        header, tabs, footer and the filter bar
+│   ├── columns.rs       column-width fitting and drag limits
+│   ├── diff.rs          trace comparison rows
+│   ├── export.rs        CSV, JSON, Markdown and HTML export
+│   ├── follow.rs        live-follow polling and incremental append
+│   ├── input.rs         keyboard, mouse and selection handling
+│   ├── keymap.rs        default shortcuts and reserved keys
+│   ├── panels.rs        detail, welcome, help, settings, diff, summary
+│   ├── query.rs         filter query matcher
+│   ├── settings_ops.rs  settings, bookmarks, notes and saved filters
+│   ├── table.rs         virtualized event table
+│   ├── theme.rs         dark, light and high-contrast palettes
+│   ├── timeline.rs      per-thread timeline canvas
+│   ├── trace_ops.rs     opening, filtering and updating a trace
+│   └── widgets.rs       shared small view helpers
 ├── lib.rs
 └── model/
     ├── event.rs       Span, Event, Ret, EventFlags, ParseStats, Trace, TraceText

@@ -1,0 +1,556 @@
+use super::*;
+
+impl SyslumenApp {
+    pub(super) fn open_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        if paths.is_empty() {
+            return;
+        }
+        let total_size: u64 = paths
+            .iter()
+            .filter_map(|path| std::fs::metadata(path).ok())
+            .map(|meta| meta.len())
+            .sum();
+        if total_size > u32::MAX as u64 {
+            self.error = Some(AppError::File {
+                action: "Cannot open",
+                path: format!("{} files", paths.len()),
+                message: format!(
+                    "the combined trace is {:.1} GB; spans are 32-bit, so at most 4 GB can be merged",
+                    total_size as f64 / 1e9
+                ),
+            });
+            cx.notify();
+            return;
+        }
+        if total_size > MEMORY_WARNING_BYTES {
+            self.pending_open = Some((paths.to_vec(), total_size));
+            cx.notify();
+            return;
+        }
+        self.open_paths_now(paths, cx);
+    }
+
+    pub(super) fn open_paths_now(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        let paths = paths.to_vec();
+        crate::log::info(format_args!(
+            "opening {} file(s): {}",
+            paths.len(),
+            paths
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+        self.loading = true;
+        self.error = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let read_paths = paths.clone();
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    if read_paths.len() == 1 {
+                        syslumen::model::parse_file(&read_paths[0])
+                    } else {
+                        let mut texts = Vec::with_capacity(read_paths.len());
+                        for path in &read_paths {
+                            let bytes = std::fs::read(path)?;
+                            texts.push(String::from_utf8_lossy(&bytes).into_owned());
+                        }
+                        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+                        Ok::<_, std::io::Error>(syslumen::model::parse_many(&refs))
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.loading = false;
+                match loaded {
+                    Ok(trace) => {
+                        let label = paths
+                            .iter()
+                            .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
+                            .collect::<Vec<_>>()
+                            .join(" + ");
+                        crate::log::info(format_args!(
+                            "loaded {} events from {label}",
+                            trace.events.len()
+                        ));
+                        this.load_trace(trace, label.into());
+                        this.restore_bookmarks(&paths[0].display().to_string());
+                        this.restore_notes(&paths[0].display().to_string());
+                        this.settings.last_file = Some(paths[0].display().to_string());
+                        for path in &paths {
+                            this.settings.remember_recent(&path.display().to_string());
+                        }
+                        this.settings.save();
+                        this.follow_path = if paths.len() == 1 {
+                            Some(paths[0].clone())
+                        } else {
+                            None
+                        };
+                        this.last_len = this
+                            .follow_path
+                            .as_ref()
+                            .and_then(|path| std::fs::metadata(path).ok())
+                            .map(|meta| meta.len())
+                            .unwrap_or(0);
+                        if this.follow
+                            && let Some(path) = this.follow_path.clone()
+                        {
+                            this.follow_generation += 1;
+                            this.spawn_follow(path, cx);
+                        }
+                    }
+                    Err(err) => {
+                        this.error = Some(AppError::File {
+                            action: "Could not open",
+                            path: paths[0].display().to_string(),
+                            message: err.to_string(),
+                        });
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn load_trace(&mut self, trace: Trace, label: SharedString) {
+        self.label = label;
+        self.loaded = true;
+        self.error = None;
+        self.selected = None;
+        self.query.clear();
+        self.errors_only = false;
+        self.min_duration_index = 0;
+        self.zoom = 1.0;
+        self.pan = 0.5;
+        self.update_trace(trace);
+    }
+
+    pub(super) fn portal_error(err: &ashpd::Error) -> Option<String> {
+        match err {
+            ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled) => None,
+            other => Some(other.to_string()),
+        }
+    }
+
+    pub(super) fn pick_file(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut chosen: Vec<PathBuf> = Vec::new();
+            let mut error = None;
+            match SelectedFiles::open_file()
+                .title("Open a trace file")
+                .accept_label("Open")
+                .modal(true)
+                .multiple(true)
+                .filter(FileFilter::new("Trace files").glob("*.log").glob("*.txt"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        chosen = files
+                            .uris()
+                            .iter()
+                            .filter_map(|uri| url::Url::parse(uri.as_str()).ok())
+                            .filter_map(|url| url.to_file_path().ok())
+                            .collect();
+                    }
+                    Err(err) => error = Self::portal_error(&err),
+                },
+                Err(err) => error = Self::portal_error(&err),
+            }
+            let _ = this.update(cx, |this, cx| {
+                if !chosen.is_empty() {
+                    this.open_paths(&chosen, cx);
+                } else if let Some(message) = error {
+                    this.error = Some(AppError::Portal(message));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn export_visible(&mut self, cx: &mut Context<Self>) {
+        let format = self.settings.export_format;
+        let label = self.label.to_string();
+        let trace = self.trace.clone();
+        let indices = self.visible.clone();
+        cx.spawn(async move |this, cx| {
+            let mut chosen = None;
+            let mut error: Option<AppError> = None;
+            match SelectedFiles::save_file()
+                .title("Export visible events")
+                .accept_label("Save")
+                .current_name(format.file_name())
+                .modal(true)
+                .filter(FileFilter::new(format.label()).glob(format.glob()))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        chosen = files
+                            .uris()
+                            .first()
+                            .and_then(|uri| url::Url::parse(uri.as_str()).ok())
+                            .and_then(|url| url.to_file_path().ok());
+                    }
+                    Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
+                },
+                Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
+            }
+            let mut written = None;
+            if let Some(path) = &chosen {
+                let write_path = path.clone();
+                let label = label.clone();
+                let trace = trace.clone();
+                let task_indices = indices.clone();
+                let count = indices.len();
+                let result = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let file = std::fs::File::create(&write_path)?;
+                        let mut out = std::io::BufWriter::new(file);
+                        write_export(&mut out, format, &label, &trace, &task_indices)?;
+                        std::io::Write::flush(&mut out)
+                    })
+                    .await;
+                match result {
+                    Ok(()) => written = Some((path.clone(), count)),
+                    Err(err) => {
+                        error = Some(AppError::File {
+                            action: "Could not write",
+                            path: path.display().to_string(),
+                            message: err.to_string(),
+                        })
+                    }
+                }
+            }
+            let _ = this.update(cx, |this, cx| {
+                if let Some(message) = error {
+                    this.error = Some(message);
+                    cx.notify();
+                } else if let Some((path, count)) = written {
+                    this.set_status(format!("Exported {count} events to {}", path.display()), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// True when the visible list can simply grow instead of being rebuilt.
+    pub(super) fn can_extend_visible(&self) -> bool {
+        self.query.is_empty()
+            && !self.errors_only
+            && !self.bookmarked_only
+            && !self.notes_only
+            && self.time_range.is_none()
+            && self
+                .custom_duration
+                .unwrap_or(MIN_DURATIONS[self.min_duration_index])
+                == 0
+            && self.sort.is_none()
+    }
+
+    pub(super) fn extend_visible(&mut self, first_new: usize) {
+        let trace = &self.trace;
+        let visible = Arc::make_mut(&mut self.visible);
+        let lanes = Arc::make_mut(&mut self.lanes);
+        for (offset, event) in trace.events[first_new..].iter().enumerate() {
+            let index = first_new + offset;
+            visible.push(index as u32);
+            match lanes.iter_mut().find(|lane| lane.pid == event.pid) {
+                Some(lane) => lane.events.push(index as u32),
+                None => lanes.push(Lane {
+                    pid: event.pid,
+                    events: vec![index as u32],
+                }),
+            }
+        }
+    }
+
+    /// Adds the new events to the summary instead of recomputing it from all.
+    pub(super) fn extend_summary(&mut self, first_new: usize) {
+        let mut summary = self.summary.clone();
+        let events = &self.trace.events[first_new..];
+        let text = self.trace.text.as_str();
+        for event in events {
+            if event.kind != EventKind::Syscall {
+                continue;
+            }
+            let name = event.name.as_str(text);
+            let failed = matches!(&event.ret, Ret::Errno(_));
+            let duration = event.dur_ns.unwrap_or(0);
+            summary.syscalls += 1;
+            if failed {
+                summary.errors += 1;
+            }
+            match summary.by_name.iter_mut().find(|agg| agg.name == name) {
+                Some(agg) => agg.record(duration, failed),
+                None => {
+                    let mut agg = NameAgg::new(name.to_owned());
+                    agg.record(duration, failed);
+                    summary.by_name.push(agg);
+                }
+            }
+        }
+        summary
+            .by_name
+            .sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+        self.summary = summary;
+    }
+
+    /// Recomputes the summary extras from every event.
+    pub(super) fn recompute_insights(&mut self) {
+        self.slowest = Vec::new();
+        self.errno_counts = Vec::new();
+        self.extend_insights(0);
+    }
+
+    /// Adds new events to the slowest list and the errno counts.
+    pub(super) fn extend_insights(&mut self, first_new: usize) {
+        const SLOWEST: usize = 10;
+        let mut errno: HashMap<String, usize> = self.errno_counts.iter().cloned().collect();
+        let mut slowest = std::mem::take(&mut self.slowest);
+        for index in first_new..self.trace.events.len() {
+            let event = &self.trace.events[index];
+            if let Some(duration) = event.dur_ns {
+                let keep = slowest.len() < SLOWEST
+                    || slowest.last().is_some_and(|&last| {
+                        duration > self.trace.events[last as usize].dur_ns.unwrap_or(0)
+                    });
+                if keep {
+                    slowest.push(index as u32);
+                    slowest.sort_by_key(|&i| {
+                        std::cmp::Reverse(self.trace.events[i as usize].dur_ns.unwrap_or(0))
+                    });
+                    slowest.truncate(SLOWEST);
+                }
+            }
+            if let Ret::Errno(span) = &event.ret {
+                *errno
+                    .entry(span.as_str(self.trace.text.as_str()).to_owned())
+                    .or_default() += 1;
+            }
+        }
+        let mut errno_counts: Vec<(String, usize)> = errno.into_iter().collect();
+        errno_counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        self.slowest = slowest;
+        self.errno_counts = errno_counts;
+    }
+
+    pub(super) fn update_trace(&mut self, trace: Trace) {
+        self.summary = trace.summary();
+        self.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
+        self.t_max = trace
+            .events
+            .iter()
+            .map(|e| e.t_ns)
+            .max()
+            .unwrap_or(1)
+            .max(self.t_min + 1);
+        self.trace = Arc::new(trace);
+        self.recompute_insights();
+        if self
+            .selected
+            .is_some_and(|index| index >= self.trace.events.len())
+        {
+            self.selected = None;
+        }
+        self.apply_filter();
+    }
+
+    /// Leaves the trace view and shows the welcome screen again.
+    pub(super) fn go_home(&mut self, cx: &mut Context<Self>) {
+        self.follow = false;
+        self.follow_generation += 1;
+        self.follow_path = None;
+        self.loaded = false;
+        self.loading = false;
+        self.error = None;
+        self.label = "no trace open".into();
+        self.trace = Arc::new(Trace {
+            text: TraceText::Owned(String::new()),
+            events: Vec::new(),
+            stats: Default::default(),
+        });
+        self.summary = Summary::default();
+        self.slowest.clear();
+        self.errno_counts.clear();
+        self.selected = None;
+        self.query.clear();
+        self.errors_only = false;
+        self.bookmarked_only = false;
+        self.notes_only = false;
+        self.min_duration_index = 0;
+        self.time_range = None;
+        self.sort = None;
+        self.zoom = 1.0;
+        self.pan = 0.5;
+        self.apply_filter();
+        cx.notify();
+    }
+
+    pub(super) fn apply_filter(&mut self) {
+        let query = self.query.to_ascii_lowercase();
+        let min_duration = self
+            .custom_duration
+            .unwrap_or(MIN_DURATIONS[self.min_duration_index]);
+        let errors_only = self.errors_only;
+        let bookmarked_only = self.bookmarked_only;
+        let notes_only = self.notes_only;
+        let time_range = self.time_range;
+        let bookmarks = self.bookmarks.clone();
+        let text = self.trace.text.as_str();
+        let matcher = QueryMatcher::new(&query);
+
+        let mut visible = Vec::with_capacity(self.trace.events.len());
+        let mut lanes: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (index, event) in self.trace.events.iter().enumerate() {
+            if errors_only && !event.flags.contains(EventFlags::ERROR) {
+                continue;
+            }
+            if bookmarked_only && !bookmarks.contains(&index) {
+                continue;
+            }
+            if notes_only && !self.notes.contains_key(&index) {
+                continue;
+            }
+            if let Some((start, end)) = time_range
+                && (event.t_ns < start || event.t_ns > end)
+            {
+                continue;
+            }
+            if min_duration > 0 && event.dur_ns.unwrap_or(0) < min_duration {
+                continue;
+            }
+            if !matcher.matches(event, text) {
+                continue;
+            }
+            visible.push(index as u32);
+            lanes.entry(event.pid).or_default().push(index as u32);
+        }
+
+        let mut lanes: Vec<Lane> = lanes
+            .into_iter()
+            .map(|(pid, events)| Lane { pid, events })
+            .collect();
+        lanes.sort_by(|a, b| b.events.len().cmp(&a.events.len()).then(a.pid.cmp(&b.pid)));
+
+        if let Some((column, ascending)) = self.sort {
+            let events = &self.trace.events;
+            let text = self.trace.text.as_str();
+            visible.sort_by(|&a, &b| {
+                let ea = &events[a as usize];
+                let eb = &events[b as usize];
+                let ordering = match column {
+                    SortColumn::Time => ea.t_ns.cmp(&eb.t_ns),
+                    SortColumn::Pid => ea.pid.cmp(&eb.pid),
+                    SortColumn::Syscall => ea.name.as_str(text).cmp(eb.name.as_str(text)),
+                    SortColumn::Result => ret_key(&ea.ret).cmp(&ret_key(&eb.ret)),
+                    SortColumn::Duration => ea.dur_ns.unwrap_or(0).cmp(&eb.dur_ns.unwrap_or(0)),
+                };
+                if ascending {
+                    ordering
+                } else {
+                    ordering.reverse()
+                }
+            });
+        }
+
+        self.visible = Arc::new(visible);
+        self.lanes = Arc::new(lanes);
+    }
+
+    /// Coalesces keystrokes so a large trace is filtered once, not per key.
+    pub(super) fn schedule_filter(&mut self, cx: &mut Context<Self>) {
+        self.filter_generation += 1;
+        let generation = self.filter_generation;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(120))
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.filter_generation == generation {
+                    this.apply_filter();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn load_demo(&mut self, cx: &mut Context<Self>) {
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        self.load_trace(trace, "demo.log".into());
+        cx.notify();
+    }
+
+    pub(super) fn pick_compare(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let mut chosen = None;
+            let mut error = None;
+            match SelectedFiles::open_file()
+                .title("Choose a trace to compare")
+                .accept_label("Compare")
+                .modal(true)
+                .multiple(false)
+                .filter(FileFilter::new("Trace files").glob("*.log").glob("*.txt"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        chosen = files
+                            .uris()
+                            .first()
+                            .and_then(|uri| url::Url::parse(uri.as_str()).ok())
+                            .and_then(|url| url.to_file_path().ok());
+                    }
+                    Err(err) => error = Self::portal_error(&err),
+                },
+                Err(err) => error = Self::portal_error(&err),
+            }
+            let Some(path) = chosen else {
+                if let Some(message) = error {
+                    let _ = this.update(cx, |this, cx| {
+                        this.error = Some(AppError::Portal(message));
+                        cx.notify();
+                    });
+                }
+                return;
+            };
+            let read_path = path.clone();
+            let loaded = cx
+                .background_executor()
+                .spawn(async move { syslumen::model::parse_file(&read_path) })
+                .await;
+            let label = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("trace")
+                .to_owned();
+            let _ = this.update(cx, |this, cx| {
+                match loaded {
+                    Ok(trace) => {
+                        this.compare = Some(Arc::new(trace));
+                        this.compare_label = Some(label.into());
+                        this.tab = Tab::Diff;
+                    }
+                    Err(err) => {
+                        this.error = Some(AppError::File {
+                            action: "Could not open",
+                            path: path.display().to_string(),
+                            message: err.to_string(),
+                        });
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
