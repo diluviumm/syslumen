@@ -250,8 +250,13 @@ impl SyslumenApp {
                             .border_color(rgb(palette().surface))
                             .bg(rgb(background))
                             .id(("row", event_index))
-                            // Roving tab index: only the selected row is in the tab order.
-                            .tab_stop(is_selected)
+                            // Roving tab index: the selected row is in the tab order,
+                            // or the first row while nothing is selected.
+                            .tab_stop(
+                                is_selected
+                                    || (selected_index.is_none()
+                                        && visible.first() == Some(&(event_index as u32))),
+                            )
                             .focus(|style| style.border_color(rgb(accent())))
                             .hover(|style| style.bg(rgb(palette().surface)))
                             .tooltip(Self::tooltip_builder(row_tip.clone()))
