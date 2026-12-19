@@ -9,9 +9,7 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let label = self.label.clone();
-        let trace = self.trace.clone();
-        let summary = self.summary.clone();
-        let stats = trace.stats;
+        let stats = self.trace.stats;
         let modal = self.show_help || self.show_settings || self.show_export_menu;
         let tip_open = self.tip("Open a trace file from disk.", cx);
         let tip_settings = self.tip(
@@ -20,6 +18,8 @@ impl SyslumenApp {
         );
         let tip_help = self.tip("Open help: concepts, colors, filters and shortcuts.", cx);
         let tip_home = self.tip("Back to the home screen.", cx);
+        let summary = &self.summary;
+        let event_count = self.trace.events.len();
         let header = div()
             .flex()
             .items_center()
@@ -111,7 +111,7 @@ impl SyslumenApp {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(stat(trace.events.len().to_string(), "events", accent()))
+                            .child(stat(event_count.to_string(), "events", accent()))
                             .child(stat(
                                 summary.syscalls.to_string(),
                                 "syscalls",

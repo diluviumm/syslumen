@@ -174,7 +174,7 @@ impl SyslumenApp {
             if let Some(limit) = limit {
                 width = width.min(limit);
             }
-            self.settings.table.args_width = width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+            self.settings.table.args_width = width.clamp(ARGS_MIN_WIDTH, MAX_COLUMN_WIDTH);
             return;
         }
         let current = self

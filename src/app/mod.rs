@@ -397,10 +397,32 @@ impl SyslumenApp {
     }
 
     fn nearest_event(&self, time_ns: f64) -> Option<usize> {
+        let events = &self.trace.events;
+        if self.sort.is_none() {
+            // The visible list follows trace order, which is chronological,
+            // so the nearest event sits on one side of the insertion point.
+            let at = self
+                .visible
+                .partition_point(|&index| (events[index as usize].t_ns as f64) < time_ns);
+            let before = at
+                .checked_sub(1)
+                .map(|position| self.visible[position] as usize);
+            let after = self.visible.get(at).map(|&index| index as usize);
+            return match (before, after) {
+                (Some(a), Some(b)) => {
+                    let da = (events[a].t_ns as f64 - time_ns).abs();
+                    let db = (events[b].t_ns as f64 - time_ns).abs();
+                    Some(if da <= db { a } else { b })
+                }
+                (Some(a), None) => Some(a),
+                (None, Some(b)) => Some(b),
+                (None, None) => None,
+            };
+        }
         self.visible
             .iter()
             .map(|&index| {
-                let event = &self.trace.events[index as usize];
+                let event = &events[index as usize];
                 (index as usize, (event.t_ns as f64 - time_ns).abs())
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -1232,6 +1254,32 @@ mod tests {
     }
 
     #[gpui::test]
+    fn ignores_modifier_only_keys_when_capturing(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| {
+                window.focus(&app.root_focus, cx);
+                app.show_settings = true;
+                app.capturing_shortcut = Some("errors");
+            })
+            .unwrap();
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("shift").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                assert!(app.settings.keymap.get("errors").is_none());
+                assert_eq!(app.capturing_shortcut, Some("errors"));
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
     fn captures_a_new_shortcut(cx: &mut gpui::TestAppContext) {
         use gpui::AppContext as _;
         let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
@@ -1403,10 +1451,12 @@ mod tests {
                 let total: f32 = app.settings.table.column_widths.iter().sum::<f32>()
                     + app.settings.table.args_width;
                 assert!(total <= super::available_width(942.0) + 0.01);
-                // Args itself can be dragged too.
+                // Args itself can be dragged too, but never below its minimum.
                 app.settings.table.args_width = 464.0;
                 app.resize_by(5, 30.0, None);
                 assert_eq!(app.settings.table.args_width, 494.0);
+                app.resize_by(5, -10_000.0, None);
+                assert_eq!(app.settings.table.args_width, super::ARGS_MIN_WIDTH);
                 assert!(
                     super::column_limit(200.0, &crate::settings::DEFAULT_COLUMN_WIDTHS, 400.0, 0)
                         >= 40.0
@@ -1478,6 +1528,11 @@ mod tests {
             .update(cx, |app, _, _| {
                 assert_eq!(app.nearest_event(second), Some(1));
                 assert_eq!(app.nearest_event(second - 1.0), Some(1));
+                assert_eq!(app.nearest_event(0.0), Some(0));
+                // A sorted view keeps the linear fallback correct.
+                app.sort = Some((SortColumn::Time, true));
+                app.apply_filter();
+                assert_eq!(app.nearest_event(second), Some(1));
                 assert_eq!(app.nearest_event(0.0), Some(0));
             })
             .unwrap();

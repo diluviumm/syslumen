@@ -219,10 +219,11 @@ impl Settings {
         // Unit tests must never touch the real user config.
         #[cfg(test)]
         {
-            Some(
-                std::env::temp_dir()
-                    .join(format!("syslumen-test-config-{}.json", std::process::id())),
-            )
+            Some(std::env::temp_dir().join(format!(
+                "syslumen-test-config-{}-{:?}.json",
+                std::process::id(),
+                std::thread::current().id()
+            )))
         }
         #[cfg(not(test))]
         {

@@ -40,7 +40,7 @@ impl NameAgg {
     /// Adds one call to the aggregate.
     pub fn record(&mut self, duration_ns: u64, failed: bool) {
         self.count += 1;
-        self.total_ns += duration_ns;
+        self.total_ns = self.total_ns.saturating_add(duration_ns);
         if failed {
             self.errors += 1;
         }

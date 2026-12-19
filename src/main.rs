@@ -15,11 +15,23 @@ fn main() {
     let first = args.next();
 
     if first.as_deref() == Some("--summary") {
-        let path = match args.next() {
+        let mut path: Option<String> = None;
+        let mut json = false;
+        for arg in args {
+            match arg.as_str() {
+                "--json" => json = true,
+                _ if path.is_none() => path = Some(arg),
+                other => {
+                    eprintln!("unexpected argument: {other}");
+                    std::process::exit(2);
+                }
+            }
+        }
+        let path = match path {
             Some(path) => path,
             None if !std::io::IsTerminal::is_terminal(&std::io::stdin()) => "-".to_owned(),
             None => {
-                eprintln!("usage: syslumen --summary <trace-file>");
+                eprintln!("usage: syslumen --summary <trace-file> [--json]");
                 std::process::exit(2);
             }
         };
@@ -31,7 +43,6 @@ fn main() {
                 std::process::exit(1);
             })
         };
-        let json = args.next().as_deref() == Some("--json");
         let result = if json {
             print_summary_json(&text)
         } else {
@@ -58,11 +69,11 @@ fn main() {
         match arg.as_str() {
             "--tab" => {
                 let Some(name) = rest.next() else {
-                    eprintln!("usage: syslumen --tab <events|timeline|summary> <trace-file>");
+                    eprintln!("usage: syslumen --tab <events|timeline|summary|diff> <trace-file>");
                     std::process::exit(2);
                 };
                 tab = app::Tab::from_name(&name).unwrap_or_else(|| {
-                    eprintln!("unknown tab: {name} (expected events, timeline or summary)");
+                    eprintln!("unknown tab: {name} (expected events, timeline, summary or diff)");
                     std::process::exit(2);
                 });
             }
@@ -149,6 +160,20 @@ fn main() {
                 std::process::exit(1);
             })
         } else {
+            // Spans are 32-bit, so the merged text must stay under 4 GB.
+            let total_bytes: u64 = paths
+                .iter()
+                .filter_map(|path| std::fs::metadata(path).ok())
+                .map(|meta| meta.len())
+                .sum();
+            if total_bytes > u32::MAX as u64 {
+                eprintln!(
+                    "cannot merge {} files: {:.1} GB is more than the 4 GB span limit",
+                    paths.len(),
+                    total_bytes as f64 / 1e9
+                );
+                std::process::exit(1);
+            }
             let mut texts = Vec::new();
             for path in &paths {
                 texts.push(read_text(path).unwrap_or_else(|err| {

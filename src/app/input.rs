@@ -343,7 +343,12 @@ impl SyslumenApp {
             cx.notify();
             return;
         }
-        if RESERVED_KEYS.contains(&key.as_str()) {
+        if RESERVED_KEYS.contains(&key.as_str())
+            || matches!(
+                key.as_str(),
+                "shift" | "control" | "alt" | "super" | "platform" | "function" | "capslock"
+            )
+        {
             return;
         }
         for (id, _, _) in SHORTCUTS {

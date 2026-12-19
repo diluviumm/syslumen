@@ -475,7 +475,7 @@ impl SyslumenApp {
             .child(
                 div()
                     .w(px(680.))
-                    .max_h(px(780.))
+                    .max_h_full()
                     .overflow_hidden()
                     .rounded_lg()
                     .bg(rgb(palette().panel))
@@ -518,11 +518,13 @@ impl SyslumenApp {
                     )
                     .child(
                         div()
+                            .id("help-scroll")
                             .flex()
                             .flex_col()
+                            .flex_1()
                             .gap_3()
                             .p_4()
-                            .overflow_hidden()
+                            .overflow_y_scroll()
                             .child(section(
                                 "What am I looking at?",
                                 "strace records every system call a program makes. A system call is a request from the program to the kernel: open a file, read data, allocate memory, start a thread. Each row is one call with its arguments, result and duration.",
@@ -967,7 +969,7 @@ impl SyslumenApp {
                                     .child(chip(
                                         "reset-colors",
                                         "Reset colors",
-                                        self.settings.colors.palette_overrides.is_empty(),
+                                        false,
                                         entity.clone(),
                                         |this| this.reset_palette(),
                                     )),

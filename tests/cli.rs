@@ -78,3 +78,33 @@ fn non_utf8_traces_still_open() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("events=2"), "{stdout}");
 }
+
+#[test]
+fn summary_json_flag_can_come_first() {
+    let output = run(&["--summary", "--json", "samples/demo.log"]);
+    assert!(output.status.success());
+    let value: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("stdout is valid JSON");
+    assert!(value["events"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn refuses_to_merge_more_than_4_gb() {
+    let dir = std::env::temp_dir();
+    let first = dir.join(format!("syslumen-merge-a-{}.log", std::process::id()));
+    let second = dir.join(format!("syslumen-merge-b-{}.log", std::process::id()));
+    for path in [&first, &second] {
+        // Sparse files: the sizes are real, the disk use is not.
+        let file = std::fs::File::create(path).unwrap();
+        file.set_len(2_200_000_000).unwrap();
+    }
+    let output = run(&[first.to_str().unwrap(), second.to_str().unwrap()]);
+    std::fs::remove_file(&first).unwrap();
+    std::fs::remove_file(&second).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("4 GB"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
