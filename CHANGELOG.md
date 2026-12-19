@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.19] - 2026-12-19
+
 ### Fixed
 
 - Column widths are fitted to the window at render time, so the args column
