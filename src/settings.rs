@@ -175,6 +175,9 @@ pub enum ExportFormat {
     Json,
     Markdown,
     Html,
+    /// Chrome trace-event JSON, also read by Perfetto.
+    #[serde(rename = "chrome")]
+    ChromeTrace,
 }
 
 impl ExportFormat {
@@ -184,6 +187,7 @@ impl ExportFormat {
             Self::Json => "JSON",
             Self::Markdown => "Markdown",
             Self::Html => "HTML",
+            Self::ChromeTrace => "Chrome trace",
         }
     }
 
@@ -193,6 +197,7 @@ impl ExportFormat {
             Self::Json => "syslumen-export.json",
             Self::Markdown => "syslumen-export.md",
             Self::Html => "syslumen-export.html",
+            Self::ChromeTrace => "syslumen-trace.json",
         }
     }
 
@@ -202,6 +207,7 @@ impl ExportFormat {
             Self::Json => "*.json",
             Self::Markdown => "*.md",
             Self::Html => "*.html",
+            Self::ChromeTrace => "*.json",
         }
     }
 }

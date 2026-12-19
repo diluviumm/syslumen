@@ -1131,6 +1131,24 @@ mod tests {
         assert!(html.contains("<td>openat</td>"));
         assert!(html.contains("&lt;&amp;&gt;"));
         assert!(!html.contains("<&>"));
+
+        let mut chrome = Vec::new();
+        write_export(
+            &mut chrome,
+            ExportFormat::ChromeTrace,
+            "t.log",
+            &trace,
+            &indices,
+        )
+        .unwrap();
+        let chrome: serde_json::Value =
+            serde_json::from_slice(&chrome).expect("the Chrome trace export is valid JSON");
+        let events = chrome["traceEvents"].as_array().unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["name"], "openat");
+        assert_eq!(events[0]["ph"], "X");
+        assert_eq!(events[0]["pid"], 1);
+        assert!(events[0]["dur"].as_f64().unwrap() > 0.0);
     }
 
     #[gpui::test]

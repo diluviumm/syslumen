@@ -54,8 +54,9 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
 - Diff tab comparing the open trace with a second one, syscall by syscall.
 - Bookmarks (`b` or the star button) and reusable saved filters.
 - Per-event notes, saved per trace, with a notes-only filter.
-- Open and export dialogs through the desktop portal; CSV, JSON, Markdown or a
-  self-contained HTML report (with an in-page filter) of the filtered events.
+- Open and export dialogs through the desktop portal; CSV, JSON, Markdown, a
+  self-contained HTML report (with an in-page filter), or Chrome trace-event
+  JSON for chrome://tracing and Perfetto, of the filtered events.
 - Settings (theme and colors, row density, text size, tooltip delay, keyboard
   shortcuts, column widths, window size, bookmarks, notes, saved filters,
   recent files) persisted in `~/.config/syslumen/config.json` - see

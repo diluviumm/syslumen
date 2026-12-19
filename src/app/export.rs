@@ -138,6 +138,46 @@ pub(super) fn write_export(
             writeln!(out, "<script>{HTML_SCRIPT}</script>")?;
             writeln!(out, "</body></html>")?;
         }
+        ExportFormat::ChromeTrace => {
+            // Trace Event Format, as read by chrome://tracing and Perfetto.
+            // Timestamps are microseconds; each thread is its own track.
+            write!(out, "{{\"traceEvents\":[")?;
+            let mut first = true;
+            for &index in indices {
+                let event = &trace.events[index as usize];
+                if !first {
+                    write!(out, ",")?;
+                }
+                first = false;
+                let ts = event.t_ns as f64 / 1000.0;
+                let args = format!(
+                    "{{\"result\":\"{}\",\"args\":\"{}\"}}",
+                    json_escape(&SyslumenApp::ret_text(event, text)),
+                    json_escape(event.args.as_str(text)),
+                );
+                match event.dur_ns {
+                    Some(dur) => write!(
+                        out,
+                        "\n  {{\"name\":\"{}\",\"cat\":\"syscall\",\"ph\":\"X\",\"ts\":{ts:.3},\"dur\":{:.3},\"pid\":{},\"tid\":{},\"args\":{args}}}",
+                        json_escape(event.name.as_str(text)),
+                        dur as f64 / 1000.0,
+                        event.pid,
+                        event.pid,
+                    )?,
+                    None => write!(
+                        out,
+                        "\n  {{\"name\":\"{}\",\"cat\":\"syscall\",\"ph\":\"i\",\"s\":\"t\",\"ts\":{ts:.3},\"pid\":{},\"tid\":{},\"args\":{args}}}",
+                        json_escape(event.name.as_str(text)),
+                        event.pid,
+                        event.pid,
+                    )?,
+                }
+            }
+            writeln!(
+                out,
+                "\n],\"displayTimeUnit\":\"ms\",\"metadata\":{{\"source\":\"Syslumen\"}}}}"
+            )?;
+        }
     }
     Ok(())
 }

@@ -19,7 +19,7 @@ Missing keys fall back to the defaults, so a partial file is fine.
 | `bookmarks` | map | File name -> bookmarked event indices |
 | `notes` | map | File name -> event index -> note |
 | `font_size` | number | Table font size |
-| `export_format` | `"csv"` \| `"json"` \| `"markdown"` \| `"html"` | Default format of the Export menu |
+| `export_format` | `"csv"` \| `"json"` \| `"markdown"` \| `"html"` \| `"chrome"` | Default format of the Export menu (`chrome` is Chrome trace-event JSON) |
 | `window_width`, `window_height` | number | Last window size |
 | `theme` | `"dark"` \| `"light"` \| `"highcontrast"` | Base palette |
 | `column_widths` | number[5] | time, pid, syscall, result, duration |

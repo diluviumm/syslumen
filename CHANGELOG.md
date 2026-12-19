@@ -17,6 +17,8 @@ All notable changes to Syslumen are documented here. The format follows
 - Tabbing into the event table selects the focused row (also Enter or Space),
   and the events list exposes the visible count to screen readers.
 - A GPUI test drags a column handle; another clicks a Settings chip.
+- Export as Chrome trace-event JSON (read by chrome://tracing and Perfetto),
+  alongside CSV, JSON, Markdown and HTML.
 
 ### Changed
 

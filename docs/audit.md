@@ -47,8 +47,7 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
       wrapping instead of horizontal squeeze.
 - [ ] Empty states for the timeline and summary tabs.
 - [ ] The welcome screen could list recent files more prominently.
-- [?] Whether the semantic chip colours should return (they are now one
-      `button` colour by request).
+- [x] Chip colours stay one `button` colour (Mael, 2026-12-19).
 
 ## Developer
 

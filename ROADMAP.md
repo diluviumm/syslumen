@@ -5,8 +5,6 @@ Not a promise, just the current direction.
 ## Next
 
 - Full sequence diff (LCS) between two traces.
-- Export the visible events as Chrome/Perfetto trace-event JSON, so a trace can
-  be opened in chrome://tracing or Perfetto next to the native view.
 - Resolve `strace -k` stack lines to function and source line with addr2line
   (strace-tui does this today; Syslumen currently keeps the raw stack text).
 - Attach to a running process (`strace -p`); needs ptrace permission, which

@@ -623,6 +623,7 @@ impl SyslumenApp {
                     .child(
                         div()
                             .flex()
+                            .flex_wrap()
                             .gap_2()
                             .child(format_button(
                                 "export-csv",
@@ -639,7 +640,16 @@ impl SyslumenApp {
                                 ExportFormat::Markdown,
                                 entity.clone(),
                             ))
-                            .child(format_button("export-html", ExportFormat::Html, entity)),
+                            .child(format_button(
+                                "export-html",
+                                ExportFormat::Html,
+                                entity.clone(),
+                            ))
+                            .child(format_button(
+                                "export-chrome",
+                                ExportFormat::ChromeTrace,
+                                entity,
+                            )),
                     )
                     .child(
                         div()
