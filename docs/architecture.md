@@ -17,6 +17,7 @@ src/
 │   ├── input.rs         keyboard, mouse and selection handling
 │   ├── keymap.rs        default shortcuts and reserved keys
 │   ├── panels.rs        detail, welcome, help, settings, diff, summary
+│   ├── proctree.rs      process tree from the clone/fork returns
 │   ├── query.rs         filter query matcher
 │   ├── settings_ops.rs  settings, bookmarks, notes and saved filters
 │   ├── table.rs         virtualized event table

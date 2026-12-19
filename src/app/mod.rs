@@ -27,6 +27,7 @@ mod follow;
 mod input;
 mod keymap;
 mod panels;
+mod proctree;
 mod query;
 mod settings_ops;
 mod table;
@@ -259,6 +260,8 @@ pub struct SyslumenApp {
     trace_generation: u64,
     fd_table: fds::FdTable,
     fd_generation: Option<u64>,
+    process_tree: Vec<proctree::ProcessNode>,
+    process_tree_generation: Option<u64>,
     diff_cache: Option<(u64, usize, DiffData)>,
 }
 
@@ -356,6 +359,8 @@ impl SyslumenApp {
             trace_generation: 0,
             fd_table: Vec::new(),
             fd_generation: None,
+            process_tree: Vec::new(),
+            process_tree_generation: None,
             diff_cache: None,
         };
         this.apply_filter();

@@ -1382,6 +1382,47 @@ impl SyslumenApp {
             .into_any_element()
     }
 
+    /// One flat row per process, indented by depth.
+    fn process_rows(nodes: &[proctree::ProcessNode], depth: usize) -> Vec<Div> {
+        let mut rows = Vec::new();
+        for node in nodes {
+            rows.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .text_xs()
+                    .child(
+                        div()
+                            .w(px(10. * depth as f32))
+                            .flex_shrink_0()
+                            .child(if depth > 0 { "└" } else { "" }),
+                    )
+                    .child(
+                        div()
+                            .w(px(64.))
+                            .text_right()
+                            .text_color(rgb(muted()))
+                            .child(node.pid.to_string()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .child(node.executable.clone().unwrap_or_default()),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgb(muted()))
+                            .child(format!("{} events", node.events)),
+                    ),
+            );
+            rows.extend(Self::process_rows(&node.children, depth + 1));
+        }
+        rows
+    }
+
     pub(super) fn render_summary(
         &mut self,
         entity: Entity<Self>,
@@ -1412,6 +1453,10 @@ impl SyslumenApp {
         if self.fd_generation != Some(self.trace_generation) {
             self.fd_table = fds::build(&self.trace);
             self.fd_generation = Some(self.trace_generation);
+        }
+        if self.process_tree_generation != Some(self.trace_generation) {
+            self.process_tree = proctree::build(&self.trace);
+            self.process_tree_generation = Some(self.trace_generation);
         }
         let tip = self.tip("Click to show only this syscall in the events table.", cx);
         let max_count = self
@@ -1604,6 +1649,22 @@ impl SyslumenApp {
                 ),
             );
         }
+        rows = rows.child(div().pt_3().text_sm().child("Processes"));
+        if self.process_tree.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No processes in this trace."),
+            );
+        }
+        for row in Self::process_rows(&self.process_tree, 0)
+            .into_iter()
+            .take(200)
+        {
+            rows = rows.child(row);
+        }
+
         rows = rows.child(div().pt_3().text_sm().child("Open file descriptors"));
         if self.fd_table.is_empty() {
             rows = rows.child(

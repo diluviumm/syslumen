@@ -24,6 +24,8 @@ All notable changes to Syslumen are documented here. The format follows
 - The Diff tab aligns both traces (bounded Myers LCS) and lists the changed
   events with the unchanged runs collapsed; `--compare <FILE>` loads the
   comparison trace from the command line.
+- The Summary tab shows the process tree inferred from clone/fork return
+  values, with each process's executable and event count.
 
 ### Changed
 

@@ -15,7 +15,6 @@ Not a promise, just the current direction.
 - More input formats (`perf trace`, bpftrace).
 - Distribution packages beyond the AppImage.
 - Flame graph view of syscall durations.
-- Process tree view (which thread spawned which).
 
 ## Done
 
