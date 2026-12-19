@@ -97,7 +97,7 @@ pub(super) fn write_export(
             writeln!(out, "<!doctype html>")?;
             writeln!(
                 out,
-                "<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+                "<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'\">"
             )?;
             writeln!(out, "<title>Syslumen - {}</title>", html_escape(label))?;
             writeln!(out, "<style>{HTML_STYLE}</style></head><body>")?;
