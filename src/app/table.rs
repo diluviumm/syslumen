@@ -27,6 +27,7 @@ impl SyslumenApp {
             .id(id)
             .w(px(width))
             .flex_shrink_0()
+            .truncate()
             .rounded_sm()
             .hover(|style| style.bg(rgb(palette().surface)))
             .tooltip(Self::tooltip_builder(tip))
@@ -88,11 +89,12 @@ impl SyslumenApp {
         visible: Arc<Vec<u32>>,
         entity: Entity<Self>,
         selected_index: Option<usize>,
+        window_width: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
         let row_height = self.settings.density.row_height();
-        let widths = self.settings.column_widths;
+        let widths = fit_columns(self.settings.column_widths, window_width);
         let has_rows = !self.visible.is_empty();
         let bookmarks = self.bookmarks.clone();
         let notes = self.notes.clone();
@@ -160,6 +162,7 @@ impl SyslumenApp {
                     .id("col-args")
                     .flex_1()
                     .min_w_0()
+                    .truncate()
                     .tooltip(Self::tooltip_builder(args_tip))
                     .tooltip_show_delay(Self::tooltip_delay())
                     .child("args"),
@@ -254,6 +257,7 @@ impl SyslumenApp {
                                 div()
                                     .w(px(widths[0]))
                                     .flex_shrink_0()
+                                    .truncate()
                                     .child(Self::format_time(event.t_ns)),
                             )
                             .child(

@@ -66,18 +66,35 @@ const MEMORY_WARNING_BYTES: u64 = 1_500_000_000;
 
 const MIN_COLUMN_WIDTH: f32 = 40.0;
 const MAX_COLUMN_WIDTH: f32 = 400.0;
+/// The args column never shrinks below this, so its header cannot collapse.
+const ARGS_MIN_WIDTH: f32 = 160.0;
+const COLUMN_GAP: f32 = 8.0;
+const COLUMN_PADDING: f32 = 16.0;
+
+fn available_width(window_width: f32) -> f32 {
+    (window_width - 5.0 * COLUMN_GAP - COLUMN_PADDING).max(200.0)
+}
+
+/// Fits the stored widths into the window, always keeping room for args.
+fn fit_columns(widths: [f32; 5], window_width: f32) -> [f32; 5] {
+    let available = available_width(window_width);
+    let fixed: f32 = widths.iter().sum();
+    if fixed + ARGS_MIN_WIDTH <= available {
+        return widths;
+    }
+    let scale = ((available - ARGS_MIN_WIDTH) / fixed).max(0.0);
+    widths.map(|width| (width * scale).max(MIN_COLUMN_WIDTH))
+}
 
 /// Widest a column may become while still leaving room for the args column.
 fn column_limit(window_width: f32, widths: &[f32; 5], index: usize) -> f32 {
-    const GAPS_AND_PADDING: f32 = 5.0 * 8.0 + 16.0;
-    const ARGS_MIN: f32 = 160.0;
     let others: f32 = widths
         .iter()
         .enumerate()
         .filter(|(position, _)| *position != index)
         .map(|(_, width)| *width)
         .sum();
-    (window_width - GAPS_AND_PADDING - ARGS_MIN - others).max(MIN_COLUMN_WIDTH)
+    (available_width(window_width) - ARGS_MIN_WIDTH - others).max(MIN_COLUMN_WIDTH)
 }
 
 /// Global shortcuts: action id, default key and the label shown in Settings.
@@ -2128,11 +2145,13 @@ impl Render for SyslumenApp {
 
         let content: AnyElement = match active_tab {
             Tab::Events => {
+                let window_width = window.bounds().size.width.as_f32();
                 let table = self.render_events(
                     trace.clone(),
                     visible.clone(),
                     entity.clone(),
                     selected,
+                    window_width,
                     cx,
                 );
                 let mut panes = div().flex().flex_1().overflow_hidden().child(table);
@@ -3336,6 +3355,17 @@ mod tests {
         assert!(hit("re:^read$", read));
         assert!(!hit("-re:open", open));
         assert!(hit("re:(?i)OPENAT", open));
+    }
+
+    #[test]
+    fn fits_columns_into_the_window() {
+        let widths = [400.0, 400.0, 400.0, 400.0, 400.0];
+        let fitted = super::fit_columns(widths, 942.0);
+        let total: f32 = fitted.iter().sum();
+        assert!(total + super::ARGS_MIN_WIDTH <= super::available_width(942.0) + 0.01);
+        assert!(fitted.iter().all(|width| *width >= super::MIN_COLUMN_WIDTH));
+        // A wide window keeps the stored widths.
+        assert_eq!(super::fit_columns(widths, 4000.0), widths);
     }
 
     #[test]

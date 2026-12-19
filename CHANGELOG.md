@@ -6,6 +6,13 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Column widths are fitted to the window at render time, so the args column
+  keeps a readable minimum (its header can no longer collapse) and the right
+  columns stay reachable after the window shrinks.
+- The time and args cells truncate instead of wrapping onto a second line.
+
 ## [0.5.18] - 2026-12-19
 
 ### Fixed
