@@ -14,7 +14,6 @@ Not a promise, just the current direction.
 - Workspace with several traces open at once.
 - More input formats (`perf trace`, bpftrace).
 - Distribution packages beyond the AppImage.
-- Flame graph view of syscall durations.
 
 ## Done
 

@@ -13,6 +13,7 @@ src/
 │   ├── diff.rs          trace comparison rows
 │   ├── export.rs        CSV, JSON, Markdown, HTML and Chrome trace export
 │   ├── fds.rs           open file descriptors replayed from -y annotations
+│   ├── flame.rs         flame graph of the -k call stacks
 │   ├── follow.rs        live-follow polling and incremental append
 │   ├── input.rs         keyboard, mouse and selection handling
 │   ├── keymap.rs        default shortcuts and reserved keys

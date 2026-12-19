@@ -525,8 +525,8 @@ impl SyslumenApp {
                                 "Drag a file anywhere into this window, or start Syslumen from a terminal with a path: syslumen trace.log. No file yet? Use the bundled demo trace on the welcome screen.",
                             ))
                             .child(section(
-                                "The three tabs",
-                                "Events is the full table. Timeline draws calls over time, one lane per thread: a wider block means a slower call. Summary ranks syscalls by how often they run and how much time they take.",
+                                "The tabs",
+                                "Events is the full table. Timeline draws calls over time, one lane per thread: a wider block means a slower call. Summary ranks syscalls by how often they run and how much time they take, with the process tree and open files. Diff compares two traces. Flame shows the time in each call stack.",
                             ))
                             .child(section(
                                 "Filtering",
@@ -534,7 +534,7 @@ impl SyslumenApp {
                             ))
                             .child(section(
                                 "Keyboard",
-                                "j / k or arrow keys: move between events. 1 2 3 4: switch tabs. esc: close. Everything else is configurable in Settings -> Keyboard shortcuts; the defaults are / filter, ? help, e errors, d duration, x bookmarks, i notes, f follow, o open, s settings, b bookmark, n note and y copy.",
+                                "j / k or arrow keys: move between events. 1-5: switch tabs. esc: close. Everything else is configurable in Settings -> Keyboard shortcuts; the defaults are / filter, ? help, e errors, d duration, x bookmarks, i notes, f follow, o open, s settings, b bookmark, n note and y copy.",
                             ))
                             .child(section(
                                 "Reading a row",

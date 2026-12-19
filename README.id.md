@@ -57,6 +57,7 @@ berat; Syslumen adalah penjelajah desktop native.
   minimum.
 - Panel detail: args terurai, nilai kembali, flags, salin, dan tutup.
 - Timeline per thread dengan zoom/pan, diwarnai per kategori syscall.
+- Flame graph dari stack `strace -k`, dibobot durasi syscall.
 - Ringkasan syscall per jumlah, total waktu dan jumlah error, plus process tree
   (dari return clone/fork) dan daftar file descriptor terbuka hasil replay
   anotasi `-y`.
@@ -180,6 +181,10 @@ Timeline per thread:
 Ringkasan:
 
 ![Summary](docs/summary.png)
+
+Flame graph (dari stack `strace -k`):
+
+![Flame graph](docs/flame.png)
 
 Diff:
 

@@ -26,6 +26,8 @@ All notable changes to Syslumen are documented here. The format follows
   comparison trace from the command line.
 - The Summary tab shows the process tree inferred from clone/fork return
   values, with each process's executable and event count.
+- A Flame tab renders the `strace -k` call stacks as a flame graph weighted by
+  syscall duration (empty state when a trace has no stacks).
 
 ### Changed
 

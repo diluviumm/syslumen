@@ -118,6 +118,7 @@ impl SyslumenApp {
                     Tab::Timeline => "2",
                     Tab::Summary => "3",
                     Tab::Diff => "4",
+                    Tab::Flame => "5",
                 }),
             key_entity,
             focusable,

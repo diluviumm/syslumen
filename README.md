@@ -50,6 +50,7 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
   `syscall:`, `path:`, `errno:`), `-term` exclusion, errors only, minimum duration.
 - Detail pane with parsed args, return value, flags, copy and close.
 - Per-thread timeline with zoom and pan, colored by syscall category.
+- Flame graph of the `strace -k` call stacks, weighted by syscall duration.
 - Summary of syscalls by count, total time and error count, plus the process
   tree (from clone/fork returns) and the open file descriptors replayed from
   the `-y` annotations.
@@ -173,6 +174,10 @@ Per-thread timeline:
 Summary:
 
 ![Summary](docs/summary.png)
+
+Flame graph (from `strace -k` stacks):
+
+![Flame graph](docs/flame.png)
 
 Help panel:
 

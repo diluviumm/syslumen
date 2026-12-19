@@ -229,6 +229,10 @@ impl SyslumenApp {
                 self.tab = Tab::Diff;
                 cx.notify();
             }
+            "5" => {
+                self.tab = Tab::Flame;
+                cx.notify();
+            }
             "escape" => {
                 if self.selected.is_some() {
                     self.selected = None;

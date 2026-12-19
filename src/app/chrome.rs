@@ -248,6 +248,7 @@ impl SyslumenApp {
             "Compare the open trace against a second one, syscall by syscall.",
             cx,
         );
+        let tip_flame = self.tip("Time in each call stack, from the strace -k stacks.", cx);
         let tab_bar = div()
             .flex()
             .items_center()
@@ -290,6 +291,15 @@ impl SyslumenApp {
                 Tab::Diff,
                 active_tab,
                 tip_diff,
+                !modal,
+            ))
+            .child(Self::tab_button(
+                entity.clone(),
+                "tab-flame",
+                "Flame",
+                Tab::Flame,
+                active_tab,
+                tip_flame,
                 !modal,
             ));
         tab_bar.into_any_element()

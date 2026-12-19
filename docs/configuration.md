@@ -51,4 +51,4 @@ Unknown roles are ignored. The full role list is in `src/app/theme.rs`.
 
 `keymap` stores only the shortcuts you changed; everything else uses the
 defaults shown in Settings -> Keyboard shortcuts. Reserved keys (arrows,
-Enter, Esc, `1`-`4`, `j`, `k`) cannot be assigned.
+Enter, Esc, `1`-`5`, `j`, `k`) cannot be assigned.

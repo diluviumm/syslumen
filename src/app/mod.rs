@@ -23,6 +23,7 @@ mod columns;
 mod diff;
 mod export;
 mod fds;
+mod flame;
 mod follow;
 mod input;
 mod keymap;
@@ -112,6 +113,7 @@ pub enum Tab {
     Timeline,
     Summary,
     Diff,
+    Flame,
 }
 
 impl Tab {
@@ -121,6 +123,7 @@ impl Tab {
             "timeline" => Some(Self::Timeline),
             "summary" => Some(Self::Summary),
             "diff" => Some(Self::Diff),
+            "flame" => Some(Self::Flame),
             _ => None,
         }
     }
@@ -262,6 +265,10 @@ pub struct SyslumenApp {
     fd_generation: Option<u64>,
     process_tree: Vec<proctree::ProcessNode>,
     process_tree_generation: Option<u64>,
+    flame_tree: Vec<flame::FlameNode>,
+    flame_total: u64,
+    flame_stacks: usize,
+    flame_generation: Option<u64>,
     diff_cache: Option<(u64, usize, DiffData)>,
 }
 
@@ -361,6 +368,10 @@ impl SyslumenApp {
             fd_generation: None,
             process_tree: Vec::new(),
             process_tree_generation: None,
+            flame_tree: Vec::new(),
+            flame_total: 0,
+            flame_stacks: 0,
+            flame_generation: None,
             diff_cache: None,
         };
         this.apply_filter();
@@ -579,6 +590,7 @@ impl Render for SyslumenApp {
             Tab::Timeline => self.render_timeline(entity.clone(), cx),
             Tab::Summary => self.render_summary(entity.clone(), cx),
             Tab::Diff => self.render_diff(entity.clone(), cx),
+            Tab::Flame => self.render_flame(entity.clone(), cx),
         };
 
         let body: AnyElement = if self.loaded {
@@ -1005,6 +1017,41 @@ mod tests {
     }
 
     #[gpui::test]
+    fn renders_the_flame_graph(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let text = "\
+1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000004>
+ > /lib/libc.so.6(open64+0x3b) [0x7f1]
+ > /bin/cat(main+0x1a) [0x5501]
+1 10:00:00.000010 read(3, \"x\", 1) = 1 <0.000002>
+ > /lib/libc.so.6(read+0x10) [0x7f2]
+ > /bin/cat(main+0x1a) [0x5501]
+";
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(
+                Some(syslumen::model::parse(text)),
+                "stacks.log",
+                Tab::Flame,
+                None,
+                false,
+                None,
+                cx,
+            )
+        });
+        cx.update_window(gpui::AnyWindowHandle::from(window), |_, window, cx| {
+            window.draw(cx).clear(cx)
+        })
+        .unwrap();
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!(app.flame_total, 6_000);
+                assert_eq!(app.flame_stacks, 2);
+                assert_eq!(app.flame_tree.len(), 1);
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
     fn renders_empty_states(cx: &mut gpui::TestAppContext) {
         use gpui::AppContext as _;
         let window = cx.add_window(|_, cx| {
@@ -1039,7 +1086,13 @@ mod tests {
         let window = cx.add_window(|_, cx| {
             SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
         });
-        for tab in [Tab::Events, Tab::Timeline, Tab::Summary, Tab::Diff] {
+        for tab in [
+            Tab::Events,
+            Tab::Timeline,
+            Tab::Summary,
+            Tab::Diff,
+            Tab::Flame,
+        ] {
             window
                 .update(cx, |app, _, _| {
                     app.tab = tab;

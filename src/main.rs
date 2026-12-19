@@ -72,11 +72,15 @@ fn main() {
             "--tab" => {
                 tab_given = true;
                 let Some(name) = rest.next() else {
-                    eprintln!("usage: syslumen --tab <events|timeline|summary|diff> <trace-file>");
+                    eprintln!(
+                        "usage: syslumen --tab <events|timeline|summary|diff|flame> <trace-file>"
+                    );
                     std::process::exit(2);
                 };
                 tab = app::Tab::from_name(&name).unwrap_or_else(|| {
-                    eprintln!("unknown tab: {name} (expected events, timeline, summary or diff)");
+                    eprintln!(
+                        "unknown tab: {name} (expected events, timeline, summary, diff or flame)"
+                    );
                     std::process::exit(2);
                 });
             }
@@ -281,7 +285,7 @@ Arguments:
                         merged in time order
 
 Options:
-  --tab <NAME>          events | timeline | summary | diff
+  --tab <NAME>          events | timeline | summary | diff | flame
   --sort <COLUMN>       time | pid | syscall | result | duration
                         add :asc or :desc to pick the direction
   --follow              reload the trace when the file grows
