@@ -784,8 +784,21 @@ impl Drop for SyslumenApp {
 mod tests {
     use super::{
         ExportFormat, QueryMatcher, Settings, SortColumn, SyslumenApp, Tab, contains_ci,
-        csv_escape, json_escape, markdown_escape, timeline_window, write_export,
+        csv_escape, follow::near_bottom, json_escape, markdown_escape, timeline_window,
+        write_export,
     };
+
+    #[test]
+    fn follow_jump_only_happens_at_the_bottom() {
+        // Exactly at the bottom.
+        assert!(near_bottom(500.0, 500.0, 24.0));
+        // Within one row of it (the last row is partly visible).
+        assert!(near_bottom(480.0, 500.0, 24.0));
+        // Scrolled up: follow must not yank the view.
+        assert!(!near_bottom(200.0, 500.0, 24.0));
+        // Nothing to scroll.
+        assert!(near_bottom(0.0, 0.0, 24.0));
+    }
 
     #[test]
     fn csv_cells_are_escaped_and_sanitized() {

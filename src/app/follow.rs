@@ -1,6 +1,26 @@
 use super::*;
 
+/// True when the list is scrolled to (or within one row of) the bottom, so
+/// follow mode may keep jumping to the newest event.
+pub(super) fn near_bottom(offset_y: f32, max_y: f32, row: f32) -> bool {
+    offset_y + row >= max_y
+}
+
 impl SyslumenApp {
+    /// Whether the events list is at the bottom right now.
+    pub(super) fn at_bottom(&self) -> bool {
+        let state = self.scroll_handle.0.borrow();
+        let row = state
+            .last_item_size
+            .map(|size| size.item.height)
+            .unwrap_or_else(|| px(1.0));
+        near_bottom(
+            state.base_handle.offset().y.into(),
+            state.base_handle.max_offset().y.into(),
+            row.into(),
+        )
+    }
+
     pub(super) fn toggle_follow(&mut self, cx: &mut Context<Self>) {
         self.follow = !self.follow;
         self.follow_generation += 1;
@@ -131,7 +151,10 @@ impl SyslumenApp {
                                 }
                                 this.extend_summary(events_before);
                                 this.extend_insights(events_before);
-                                if !this.visible.is_empty() {
+                                // Keep jumping to the newest event only while
+                                // the user is at the bottom; scrolling up
+                                // pauses the jump and reading resumes.
+                                if !this.visible.is_empty() && this.at_bottom() {
                                     this.scroll_handle.scroll_to_item(
                                         this.visible.len() - 1,
                                         ScrollStrategy::Bottom,
@@ -167,7 +190,7 @@ impl SyslumenApp {
                             this.update_trace(trace);
                             this.follow_state =
                                 Some(AppendState::from_trace(&this.trace, len as usize));
-                            if !this.visible.is_empty() {
+                            if !this.visible.is_empty() && this.at_bottom() {
                                 this.scroll_handle
                                     .scroll_to_item(this.visible.len() - 1, ScrollStrategy::Bottom);
                             }

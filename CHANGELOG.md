@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Follow mode only jumps to the newest event while the list is at the
+  bottom: scrolling up pauses the jump, scrolling back resumes it.
 - `g` / `G` jump to the first / last event and page up / page down move 20
   rows, next to the existing `j` / `k` and arrow keys.
 - `--export <FORMAT> <FILE>` writes the trace as CSV, JSON, Markdown, HTML or
