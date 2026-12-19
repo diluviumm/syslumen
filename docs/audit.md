@@ -72,5 +72,7 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 
 - [x] Release workflow builds the tarball, AppImage and `tour.mp4` on every tag.
 - [ ] crates.io is rate limited today (0.5.23 not published yet).
-- [ ] `README.md` and the man page should mention the config file and keymap.
+- [x] Already covered: the README documents the config path, the rebindable
+      shortcuts and docs/configuration.md; the man page FILES entry names the
+      config file, shortcuts and the Settings screen.
 - [ ] AUR package? `[?]` - only if Mael wants it.
