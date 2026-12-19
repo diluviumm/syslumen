@@ -1,7 +1,7 @@
 //! Color palettes and the active theme.
 
 use std::sync::RwLock;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use crate::settings::Theme;
 
@@ -200,9 +200,12 @@ pub(super) const EDITABLE_ROLES: &[&str] = &["accent", "button", "error_text", "
 
 /// User color overrides, applied on top of the active theme.
 static OVERRIDES: RwLock<Vec<(String, u32)>> = RwLock::new(Vec::new());
+/// Fast path: most sessions never override a color.
+static HAS_OVERRIDES: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn set_overrides(overrides: Vec<(String, u32)>) {
     if let Ok(mut slot) = OVERRIDES.write() {
+        HAS_OVERRIDES.store(!overrides.is_empty(), Ordering::Relaxed);
         *slot = overrides;
     }
 }
@@ -213,6 +216,9 @@ pub(super) fn palette() -> Palette {
         2 => &HIGH_CONTRAST,
         _ => &DARK,
     };
+    if !HAS_OVERRIDES.load(Ordering::Relaxed) {
+        return *base;
+    }
     let mut palette = *base;
     if let Ok(overrides) = OVERRIDES.read() {
         for (role, color) in overrides.iter() {
