@@ -64,10 +64,13 @@ fn main() {
     let mut follow = false;
     let mut paths: Vec<String> = Vec::new();
     let mut run: Option<String> = None;
+    let mut compare: Option<String> = None;
+    let mut tab_given = false;
     let mut rest = first.into_iter().chain(args);
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--tab" => {
+                tab_given = true;
                 let Some(name) = rest.next() else {
                     eprintln!("usage: syslumen --tab <events|timeline|summary|diff> <trace-file>");
                     std::process::exit(2);
@@ -78,6 +81,13 @@ fn main() {
                 });
             }
             "--follow" => follow = true,
+            "--compare" => {
+                let Some(path) = rest.next() else {
+                    eprintln!("usage: syslumen --compare <trace-file>");
+                    std::process::exit(2);
+                };
+                compare = Some(path);
+            }
             "--run" => {
                 let Some(command) = rest.next() else {
                     eprintln!("usage: syslumen --run <command>");
@@ -203,6 +213,19 @@ fn main() {
         Some((trace, label)) => (Some(trace), label),
         None => (None, "no trace open".to_owned()),
     };
+    let compare = compare.map(|path| {
+        let trace =
+            syslumen::model::parse_file(std::path::Path::new(&path)).unwrap_or_else(|err| {
+                eprintln!("failed to read {path}: {err}");
+                std::process::exit(1);
+            });
+        let label = std::path::Path::new(&path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&path)
+            .to_owned();
+        (trace, label)
+    });
 
     let startup = settings::Settings::load();
     application().run(move |cx: &mut App| {
@@ -225,6 +248,16 @@ fn main() {
                 let view = cx.new(|cx| {
                     app::SyslumenApp::new(trace, label, tab, sort, follow, source_path, cx)
                 });
+                if let Some((compare_trace, compare_label)) = compare {
+                    view.update(cx, |app, cx| {
+                        app.set_compare(compare_trace, compare_label);
+                        // An explicit --tab wins over the Diff switch.
+                        if tab_given {
+                            app.select_tab(tab);
+                        }
+                        cx.notify();
+                    });
+                }
                 window.focus(&view.read(cx).root_focus(), cx);
                 view
             },
@@ -252,6 +285,7 @@ Options:
   --sort <COLUMN>       time | pid | syscall | result | duration
                         add :asc or :desc to pick the direction
   --follow              reload the trace when the file grows
+  --compare <FILE>      open FILE as the comparison for the Diff tab
   --run <COMMAND>       run a command under strace and open its trace
   --summary <FILE>      print a terminal summary and exit
                         add --json for machine-readable output

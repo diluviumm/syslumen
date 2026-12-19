@@ -259,6 +259,7 @@ pub struct SyslumenApp {
     trace_generation: u64,
     fd_table: fds::FdTable,
     fd_generation: Option<u64>,
+    diff_cache: Option<(u64, usize, DiffData)>,
 }
 
 impl SyslumenApp {
@@ -355,6 +356,7 @@ impl SyslumenApp {
             trace_generation: 0,
             fd_table: Vec::new(),
             fd_generation: None,
+            diff_cache: None,
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
@@ -472,6 +474,19 @@ impl SyslumenApp {
             });
         })
         .detach();
+    }
+
+    /// Switches the visible tab.
+    pub fn select_tab(&mut self, tab: Tab) {
+        self.tab = tab;
+    }
+
+    /// Loads a comparison trace and switches to the Diff tab.
+    pub fn set_compare(&mut self, trace: Trace, label: impl Into<SharedString>) {
+        self.compare = Some(Arc::new(trace));
+        self.compare_label = Some(label.into());
+        self.diff_cache = None;
+        self.tab = Tab::Diff;
     }
 
     pub fn root_focus(&self) -> FocusHandle {
@@ -937,6 +952,49 @@ mod tests {
                 app.select_event(0, cx);
                 assert_eq!(app.selected, Some(0));
                 assert!(app.note_buffer.is_empty());
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn renders_the_sequence_diff(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let text = include_str!("../../samples/demo.log");
+        let altered: String = text
+            .lines()
+            .enumerate()
+            .filter(|(index, _)| index % 40 != 0)
+            .map(|(_, line)| line)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(
+                Some(syslumen::model::parse(text)),
+                "demo.log",
+                Tab::Diff,
+                None,
+                false,
+                None,
+                cx,
+            )
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        window
+            .update(cx, |app, _, _| {
+                app.set_compare(syslumen::model::parse(&altered), "altered.log");
+            })
+            .unwrap();
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, _, _| {
+                let data = app.diff_data().expect("diff data");
+                assert!(!data.rows.is_empty());
+                assert!(
+                    data.sequence
+                        .iter()
+                        .any(|line| matches!(line, super::DiffLine::Removed { .. }))
+                );
             })
             .unwrap();
     }

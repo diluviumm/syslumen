@@ -4,7 +4,6 @@ Not a promise, just the current direction.
 
 ## Next
 
-- Full sequence diff (LCS) between two traces.
 - Resolve `strace -k` stack lines to function and source line with addr2line
   (strace-tui does this today; Syslumen currently keeps the raw stack text).
 - Attach to a running process (`strace -p`); needs ptrace permission, which

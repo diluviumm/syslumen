@@ -1150,7 +1150,12 @@ impl SyslumenApp {
             .child("Compare with a trace...")
         };
 
-        let Some(rows) = self.diff_rows() else {
+        let label = self
+            .compare_label
+            .clone()
+            .unwrap_or_else(|| "comparison".into());
+        let divergence = self.sequence_divergence();
+        let Some(data) = self.diff_data() else {
             return div()
                 .flex()
                 .flex_col()
@@ -1174,7 +1179,7 @@ impl SyslumenApp {
                 .into_any_element();
         };
 
-        let label = self.compare_label.as_deref().unwrap_or("comparison");
+        let rows = &data.rows;
         let header = div()
             .flex()
             .items_center()
@@ -1197,7 +1202,7 @@ impl SyslumenApp {
                         .text_xs()
                         .hover(|style| style.bg(rgb(palette().hover))),
                     entity.clone(),
-                    !self.modal_open(),
+                    focusable,
                     |this, _cx| {
                         this.compare = None;
                         this.compare_label = None;
@@ -1207,7 +1212,7 @@ impl SyslumenApp {
                 .child("clear"),
             );
 
-        let sequence_note = match self.sequence_divergence() {
+        let sequence_note = match divergence {
             None => div()
                 .px_3()
                 .py_2()
@@ -1248,6 +1253,7 @@ impl SyslumenApp {
             .id("diff-table")
             .flex()
             .flex_col()
+            .flex_1()
             .overflow_y_scroll()
             .children(rows.iter().map(|row| {
                 let delta = row.base_calls as i64 - row.other_calls as i64;
@@ -1312,6 +1318,58 @@ impl SyslumenApp {
                     )
             }));
 
+        let sequence_section = div()
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(rgb(border()))
+            .child(
+                div()
+                    .px_3()
+                    .py_1()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child(format!(
+                        "Sequence diff: {} events aligned{}",
+                        data.compared,
+                        if data.sequence_truncated {
+                            " (truncated)"
+                        } else {
+                            ""
+                        }
+                    )),
+            )
+            .child(
+                div()
+                    .id("sequence-diff")
+                    .flex()
+                    .flex_col()
+                    .max_h(px(200.))
+                    .overflow_y_scroll()
+                    .px_3()
+                    .pb_2()
+                    .children(data.sequence.iter().map(|line| {
+                        match line {
+                            DiffLine::Equal { len } => div()
+                                .text_xs()
+                                .text_color(rgb(muted()))
+                                .child(format!("= {len} unchanged")),
+                            DiffLine::Removed { index, text } => div()
+                                .text_xs()
+                                .text_color(rgb(error_text()))
+                                .child(format!("- #{} {text}", index + 1)),
+                            DiffLine::Added { index, text } => div()
+                                .text_xs()
+                                .text_color(rgb(accent()))
+                                .child(format!("+ #{} {text}", index + 1)),
+                            DiffLine::Note(note) => div()
+                                .text_xs()
+                                .text_color(rgb(palette().warning))
+                                .child(note.clone()),
+                        }
+                    })),
+            );
+
         div()
             .flex()
             .flex_col()
@@ -1320,6 +1378,7 @@ impl SyslumenApp {
             .child(sequence_note)
             .child(table_header)
             .child(table)
+            .child(sequence_section)
             .into_any_element()
     }
 

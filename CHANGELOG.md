@@ -21,6 +21,9 @@ All notable changes to Syslumen are documented here. The format follows
   alongside CSV, JSON, Markdown and HTML.
 - The Summary tab replays the `-y` annotations into the open file descriptors
   per thread (last known path, kept after exit).
+- The Diff tab aligns both traces (bounded Myers LCS) and lists the changed
+  events with the unchanged runs collapsed; `--compare <FILE>` loads the
+  comparison trace from the command line.
 
 ### Changed
 

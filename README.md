@@ -52,7 +52,8 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
 - Per-thread timeline with zoom and pan, colored by syscall category.
 - Summary of syscalls by count, total time and error count, plus the open file
   descriptors replayed from the `-y` annotations.
-- Diff tab comparing the open trace with a second one, syscall by syscall.
+- Diff tab comparing the open trace with a second one, syscall by syscall
+  and as an aligned sequence diff (LCS). `--compare other.log` loads it from the CLI.
 - Bookmarks (`b` or the star button) and reusable saved filters.
 - Per-event notes, saved per trace, with a notes-only filter.
 - Open and export dialogs through the desktop portal; CSV, JSON, Markdown, a

@@ -94,3 +94,281 @@ pub(super) fn ret_key(ret: &Ret) -> (u8, i64) {
         Ret::Unknown => (2, 0),
     }
 }
+
+/// How many events of each trace the sequence diff looks at.
+const MAX_COMPARE_EVENTS: usize = 100_000;
+/// Maximum edit distance before the alignment gives up.
+const MAX_EDIT_DISTANCE: usize = 256;
+/// Maximum rendered diff lines kept.
+const MAX_DIFF_LINES: usize = 500;
+
+/// One line of the aligned sequence diff.
+pub(super) enum DiffLine {
+    /// A run of identical events.
+    Equal { len: usize },
+    /// An event only in the open trace.
+    Removed { index: usize, text: String },
+    /// An event only in the comparison trace.
+    Added { index: usize, text: String },
+    /// A run that could not be aligned.
+    Note(String),
+}
+
+/// Everything the Diff tab needs, computed once per trace pair.
+pub(super) struct DiffData {
+    pub rows: Vec<DiffRow>,
+    pub sequence: Vec<DiffLine>,
+    pub sequence_truncated: bool,
+    pub compared: usize,
+}
+
+impl SyslumenApp {
+    /// Summary comparison plus aligned sequence diff, cached until the trace
+    /// or the comparison changes.
+    pub(super) fn diff_data(&mut self) -> Option<&DiffData> {
+        let other = self.compare.clone()?;
+        let key = (self.trace_generation, Arc::as_ptr(&other) as usize);
+        let fresh = self
+            .diff_cache
+            .as_ref()
+            .is_some_and(|(generation, pointer, _)| (*generation, *pointer) == key);
+        if !fresh {
+            let rows = self.diff_rows().unwrap_or_default();
+            let (sequence, sequence_truncated, compared) = align_traces(&self.trace, &other);
+            self.diff_cache = Some((
+                key.0,
+                key.1,
+                DiffData {
+                    rows,
+                    sequence,
+                    sequence_truncated,
+                    compared,
+                },
+            ));
+        }
+        self.diff_cache.as_ref().map(|(_, _, data)| data)
+    }
+}
+
+fn align_traces(base: &Trace, other: &Trace) -> (Vec<DiffLine>, bool, usize) {
+    let limit = MAX_COMPARE_EVENTS
+        .min(base.events.len())
+        .min(other.events.len());
+    let text = base.text.as_str();
+    let other_text = other.text.as_str();
+    let a: Vec<String> = base.events[..limit]
+        .iter()
+        .map(|event| event_signature(Some(event), text))
+        .collect();
+    let b: Vec<String> = other.events[..limit]
+        .iter()
+        .map(|event| event_signature(Some(event), other_text))
+        .collect();
+    let (lines, alignment_truncated) = align(&a, &b, MAX_EDIT_DISTANCE);
+    let truncated = alignment_truncated || limit < base.events.len() || limit < other.events.len();
+    (lines, truncated, limit)
+}
+
+fn describe(signature: &str) -> String {
+    signature.chars().take(140).collect()
+}
+
+/// Bounded Myers diff: common prefix and suffix are trimmed first, and the
+/// middle is aligned only while the edit distance stays under `max_d`.
+fn align(a: &[String], b: &[String], max_d: usize) -> (Vec<DiffLine>, bool) {
+    let mut prefix = 0;
+    while prefix < a.len() && prefix < b.len() && a[prefix] == b[prefix] {
+        prefix += 1;
+    }
+    let mut suffix = 0;
+    while suffix < a.len() - prefix
+        && suffix < b.len() - prefix
+        && a[a.len() - 1 - suffix] == b[b.len() - 1 - suffix]
+    {
+        suffix += 1;
+    }
+    let middle_a = &a[prefix..a.len() - suffix];
+    let middle_b = &b[prefix..b.len() - suffix];
+
+    let mut lines = Vec::new();
+    if prefix > 0 {
+        lines.push(DiffLine::Equal { len: prefix });
+    }
+    let mut truncated = false;
+    match myers(middle_a, middle_b, max_d) {
+        Some(ops) => {
+            for op in ops {
+                match op {
+                    Op::Equal(len) => match lines.last_mut() {
+                        Some(DiffLine::Equal { len: last }) => *last += len,
+                        _ => lines.push(DiffLine::Equal { len }),
+                    },
+                    Op::Remove(index) => lines.push(DiffLine::Removed {
+                        index: prefix + index,
+                        text: describe(&middle_a[index]),
+                    }),
+                    Op::Insert(index) => lines.push(DiffLine::Added {
+                        index: prefix + index,
+                        text: describe(&middle_b[index]),
+                    }),
+                }
+            }
+        }
+        None => {
+            truncated = true;
+            lines.push(DiffLine::Note(format!(
+                "too different to align (edit distance above {max_d}): {} events here, {} there",
+                middle_a.len(),
+                middle_b.len()
+            )));
+        }
+    }
+    if suffix > 0 {
+        lines.push(DiffLine::Equal { len: suffix });
+    }
+    if lines.len() > MAX_DIFF_LINES {
+        lines.truncate(MAX_DIFF_LINES);
+        truncated = true;
+    }
+    (lines, truncated)
+}
+
+/// A shortest edit script, in order.
+enum Op {
+    Equal(usize),
+    Remove(usize),
+    Insert(usize),
+}
+
+fn myers(a: &[String], b: &[String], max_d: usize) -> Option<Vec<Op>> {
+    let n = a.len() as isize;
+    let m = b.len() as isize;
+    let cap = max_d.min((n + m) as usize);
+    let offset = cap as isize + 1;
+    let mut v = vec![0isize; 2 * cap + 3];
+    let mut trace: Vec<Vec<isize>> = Vec::new();
+    for d in 0..=cap as isize {
+        trace.push(v.clone());
+        let mut k = -d;
+        while k <= d {
+            let index = (k + offset) as usize;
+            let mut x = if k == -d || (k != d && v[index - 1] < v[index + 1]) {
+                v[index + 1]
+            } else {
+                v[index - 1] + 1
+            };
+            let mut y = x - k;
+            while x < n && y < m && a[x as usize] == b[y as usize] {
+                x += 1;
+                y += 1;
+            }
+            v[index] = x;
+            if x >= n && y >= m {
+                return Some(backtrack(&trace, n, m, d, offset));
+            }
+            k += 2;
+        }
+    }
+    None
+}
+
+fn backtrack(trace: &[Vec<isize>], n: isize, m: isize, last_d: isize, offset: isize) -> Vec<Op> {
+    let mut x = n;
+    let mut y = m;
+    let mut ops = Vec::new();
+    let mut d = last_d;
+    while d >= 0 {
+        let v = &trace[d as usize];
+        let k = x - y;
+        let index = (k + offset) as usize;
+        let previous_k = if k == -d || (k != d && v[index - 1] < v[index + 1]) {
+            k + 1
+        } else {
+            k - 1
+        };
+        let previous_x = v[(previous_k + offset) as usize];
+        let previous_y = previous_x - previous_k;
+        while x > previous_x && y > previous_y {
+            x -= 1;
+            y -= 1;
+            match ops.last_mut() {
+                Some(Op::Equal(count)) => *count += 1,
+                _ => ops.push(Op::Equal(1)),
+            }
+        }
+        if d > 0 {
+            if x == previous_x {
+                ops.push(Op::Insert((y - 1) as usize));
+                y -= 1;
+            } else {
+                ops.push(Op::Remove((x - 1) as usize));
+                x -= 1;
+            }
+        }
+        d -= 1;
+    }
+    ops.reverse();
+    ops
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn myers_edit_script_is_a_valid_alignment() {
+        let a = strings(&["a", "b", "c", "d"]);
+        let b = strings(&["a", "c", "d", "e"]);
+        let ops = myers(&a, &b, 16).unwrap();
+        let (mut ai, mut bi) = (0usize, 0usize);
+        let (mut base, mut other) = (Vec::new(), Vec::new());
+        for op in ops {
+            match op {
+                Op::Equal(run) => {
+                    for _ in 0..run {
+                        assert_eq!(a[ai], b[bi]);
+                        base.push(ai);
+                        other.push(bi);
+                        ai += 1;
+                        bi += 1;
+                    }
+                }
+                Op::Remove(index) => {
+                    assert_eq!(index, ai);
+                    base.push(index);
+                    ai += 1;
+                }
+                Op::Insert(index) => {
+                    assert_eq!(index, bi);
+                    other.push(index);
+                    bi += 1;
+                }
+            }
+        }
+        assert_eq!(base, (0..a.len()).collect::<Vec<_>>());
+        assert_eq!(other, (0..b.len()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn align_trims_equal_ends() {
+        let a = strings(&["same", "x", "y", "tail"]);
+        let b = strings(&["same", "z", "tail"]);
+        let (lines, truncated) = align(&a, &b, 16);
+        assert!(!truncated);
+        assert!(matches!(lines.first(), Some(DiffLine::Equal { len: 1 })));
+        assert!(matches!(lines.last(), Some(DiffLine::Equal { len: 1 })));
+    }
+
+    #[test]
+    fn align_gives_up_when_too_different() {
+        let a: Vec<String> = (0..50).map(|i| i.to_string()).collect();
+        let b: Vec<String> = (100..150).map(|i| i.to_string()).collect();
+        let (lines, truncated) = align(&a, &b, 4);
+        assert!(truncated);
+        assert!(lines.iter().any(|line| matches!(line, DiffLine::Note(_))));
+    }
+}
