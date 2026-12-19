@@ -377,6 +377,11 @@ impl SyslumenApp {
         this
     }
 
+    /// True while an overlay owns the keyboard.
+    fn modal_open(&self) -> bool {
+        self.show_help || self.show_settings || self.show_export_menu
+    }
+
     fn tip(&mut self, text: &'static str, cx: &mut Context<Self>) -> Entity<TooltipView> {
         if let Some(tip) = self.tooltips.get(text) {
             return tip.clone();
@@ -596,46 +601,43 @@ impl Render for SyslumenApp {
                     *size as f64 / 1e9
                 ))
                 .child(
-                    div()
-                        .id("confirm-open")
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(rgb(accent()))
-                        .bg(rgb(palette().accent_bg))
-                        .hover(|style| style.bg(rgb(palette().accent_hover)))
-                        .on_click({
-                            let entity = entity.clone();
+                    activate_button(
+                        div()
+                            .id("confirm-open")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(accent()))
+                            .bg(rgb(palette().accent_bg))
+                            .hover(|style| style.bg(rgb(palette().accent_hover))),
+                        entity.clone(),
+                        !self.modal_open(),
+                        {
                             let paths = paths.clone();
-                            move |_, _, cx| {
-                                entity.update(cx, |this, cx| {
-                                    this.pending_open = None;
-                                    this.open_paths_now(&paths, cx);
-                                });
+                            move |this, cx| {
+                                this.pending_open = None;
+                                this.open_paths_now(&paths, cx);
                             }
-                        })
-                        .child("Open anyway"),
+                        },
+                    )
+                    .child("Open anyway"),
                 )
                 .child(
-                    div()
-                        .id("cancel-open")
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(rgb(border()))
-                        .hover(|style| style.bg(rgb(palette().hover)))
-                        .on_click({
-                            let entity = entity.clone();
-                            move |_, _, cx| {
-                                entity.update(cx, |this, cx| {
-                                    this.pending_open = None;
-                                    cx.notify();
-                                });
-                            }
-                        })
-                        .child("Cancel"),
+                    activate_button(
+                        div()
+                            .id("cancel-open")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        !self.modal_open(),
+                        |this, _cx| this.pending_open = None,
+                    )
+                    .child("Cancel"),
                 )
         });
 

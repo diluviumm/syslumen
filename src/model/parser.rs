@@ -214,7 +214,9 @@ fn parse_lines(
 /// Parses several traces and merges their events in chronological order.
 ///
 /// Spans are rebased into one combined text buffer, so events from every
-/// source stay readable through the merged [`Trace::text`].
+/// source stay readable through the merged [`Trace::text`]. The combined text
+/// must stay below 4 GB (spans are 32-bit); the CLI and the GUI check the file
+/// sizes before calling this.
 pub fn parse_many(texts: &[&str]) -> Trace {
     if texts.len() <= 1 {
         return parse(texts.first().copied().unwrap_or(""));

@@ -23,34 +23,32 @@ impl SyslumenApp {
             }
             _ => "",
         };
-        let mut cell = div()
-            .id(id)
-            .w(px(width))
-            .flex_shrink_0()
-            .truncate()
-            .rounded_sm()
-            .hover(|style| style.bg(rgb(palette().surface)))
-            .tooltip(Self::tooltip_builder(tip))
-            .tooltip_show_delay(Self::tooltip_delay())
-            .on_click({
-                let entity = entity.clone();
-                move |_, _, cx| {
-                    entity.update(cx, |this, cx| {
-                        this.sort = match this.sort {
-                            Some((active, ascending)) if active == column => {
-                                if ascending {
-                                    Some((column, false))
-                                } else {
-                                    None
-                                }
-                            }
-                            _ => Some((column, true)),
-                        };
-                        this.apply_filter();
-                        cx.notify();
-                    });
-                }
-            });
+        let mut cell = activate_button(
+            div()
+                .id(id)
+                .w(px(width))
+                .flex_shrink_0()
+                .truncate()
+                .rounded_sm()
+                .hover(|style| style.bg(rgb(palette().surface)))
+                .tooltip(Self::tooltip_builder(tip))
+                .tooltip_show_delay(Self::tooltip_delay()),
+            entity.clone(),
+            true,
+            move |this, _cx| {
+                this.sort = match this.sort {
+                    Some((active, ascending)) if active == column => {
+                        if ascending {
+                            Some((column, false))
+                        } else {
+                            None
+                        }
+                    }
+                    _ => Some((column, true)),
+                };
+                this.apply_filter();
+            },
+        );
         if right {
             cell = cell.text_right();
         }

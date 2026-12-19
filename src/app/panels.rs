@@ -70,82 +70,83 @@ impl SyslumenApp {
                                 .items_center()
                                 .gap_1()
                                 .child(
-                                    div()
-                                        .id("bookmark")
-                                        .px_2()
-                                        .py_1()
-                                        .rounded_md()
-                                        .border_1()
-                                        .border_color(rgb(palette().button))
-                                        .bg(rgba(tint(palette().warning)))
-                                        .text_color(rgb(palette().button))
-                                        .text_xs()
-                                        .hover(|style| style.bg(rgb(palette().warning_bg)))
-                                        .tooltip(Self::tooltip_builder(bookmark_tip))
-                                        .tooltip_show_delay(Self::tooltip_delay())
-                                        .on_click({
-                                            let entity = entity.clone();
-                                            move |_, _, cx| {
-                                                entity.update(cx, |this, cx| {
-                                                    this.toggle_bookmark(index, cx);
-                                                });
-                                            }
-                                        })
-                                        .child(if bookmarked { "starred" } else { "star" }),
+                                    activate_button(
+                                        div()
+                                            .id("bookmark")
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(rgb(palette().button))
+                                            .bg(rgba(tint(palette().warning)))
+                                            .text_color(rgb(palette().button))
+                                            .text_xs()
+                                            .hover(|style| style.bg(rgb(palette().warning_bg)))
+                                            .tooltip(Self::tooltip_builder(bookmark_tip))
+                                            .tooltip_show_delay(Self::tooltip_delay()),
+                                        entity.clone(),
+                                        !self.modal_open(),
+                                        move |this, cx| this.toggle_bookmark(index, cx),
+                                    )
+                                    .child(if bookmarked {
+                                        "starred"
+                                    } else {
+                                        "star"
+                                    }),
                                 )
                                 .child(
-                                    div()
-                                        .id("copy-raw")
-                                        .px_2()
-                                        .py_1()
-                                        .rounded_md()
-                                        .border_1()
-                                        .border_color(rgb(palette().button))
-                                        .bg(rgba(tint(palette().cat_file)))
-                                        .text_color(rgb(palette().button))
-                                        .text_xs()
-                                        .hover(|style| style.bg(rgb(palette().hover)))
-                                        .tooltip(Self::tooltip_builder(copy_tip.clone()))
-                                        .tooltip_show_delay(Self::tooltip_delay())
-                                        .on_click({
+                                    activate_button(
+                                        div()
+                                            .id("copy-raw")
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(rgb(palette().button))
+                                            .bg(rgba(tint(palette().cat_file)))
+                                            .text_color(rgb(palette().button))
+                                            .text_xs()
+                                            .hover(|style| style.bg(rgb(palette().hover)))
+                                            .tooltip(Self::tooltip_builder(copy_tip.clone()))
+                                            .tooltip_show_delay(Self::tooltip_delay()),
+                                        entity.clone(),
+                                        !self.modal_open(),
+                                        {
                                             let raw = event.raw.as_str(text).to_owned();
-                                            let entity = entity.clone();
-                                            move |_, _, cx| {
+                                            move |this, cx| {
                                                 cx.write_to_clipboard(ClipboardItem::new_string(
                                                     raw.clone(),
                                                 ));
-                                                entity.update(cx, |this, cx| {
-                                                    this.copied = true;
-                                                    cx.notify();
-                                                });
+                                                this.copied = true;
                                             }
-                                        })
-                                        .child(if self.copied { "copied" } else { "copy" }),
+                                        },
+                                    )
+                                    .child(if self.copied {
+                                        "copied"
+                                    } else {
+                                        "copy"
+                                    }),
                                 )
                                 .child(
-                                    div()
-                                        .id("close-detail")
-                                        .px_2()
-                                        .py_1()
-                                        .rounded_md()
-                                        .border_1()
-                                        .border_color(rgb(error_text()))
-                                        .bg(rgba(tint(error_text())))
-                                        .text_color(rgb(error_text()))
-                                        .text_xs()
-                                        .hover(|style| style.bg(rgb(palette().error_bg)))
-                                        .tooltip(Self::tooltip_builder(close_tip.clone()))
-                                        .tooltip_show_delay(Self::tooltip_delay())
-                                        .on_click({
-                                            let entity = entity.clone();
-                                            move |_, _, cx| {
-                                                entity.update(cx, |this, cx| {
-                                                    this.selected = None;
-                                                    cx.notify();
-                                                });
-                                            }
-                                        })
-                                        .child("close"),
+                                    activate_button(
+                                        div()
+                                            .id("close-detail")
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(rgb(error_text()))
+                                            .bg(rgba(tint(error_text())))
+                                            .text_color(rgb(error_text()))
+                                            .text_xs()
+                                            .hover(|style| style.bg(rgb(palette().error_bg)))
+                                            .tooltip(Self::tooltip_builder(close_tip.clone()))
+                                            .tooltip_show_delay(Self::tooltip_delay()),
+                                        entity.clone(),
+                                        !self.modal_open(),
+                                        |this, _cx| this.selected = None,
+                                    )
+                                    .child("close"),
                                 ),
                         ),
                 )
@@ -277,48 +278,42 @@ impl SyslumenApp {
                     .gap_2()
                     .mt_2()
                     .child(
-                        div()
-                            .id("open-file-welcome")
-                            .px_3()
-                            .py_1()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(rgb(accent()))
-                            .bg(rgb(palette().accent_bg))
-                            .hover(|style| style.bg(rgb(palette().accent_hover)))
-                            .tooltip(Self::tooltip_builder(open_tip))
-                            .tooltip_show_delay(Self::tooltip_delay())
-                            .on_click({
-                                let entity = entity.clone();
-                                move |_, _, cx| {
-                                    entity.update(cx, |this, cx| {
-                                        this.pick_file(cx);
-                                    });
-                                }
-                            })
-                            .child("Open a file..."),
+                        activate_button(
+                            div()
+                                .id("open-file-welcome")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(rgb(accent()))
+                                .bg(rgb(palette().accent_bg))
+                                .hover(|style| style.bg(rgb(palette().accent_hover)))
+                                .tooltip(Self::tooltip_builder(open_tip))
+                                .tooltip_show_delay(Self::tooltip_delay()),
+                            entity.clone(),
+                            !self.modal_open(),
+                            move |this, cx| this.pick_file(cx),
+                        )
+                        .child("Open a file..."),
                     )
                     .child(
-                        div()
-                            .id("open-demo")
-                            .px_3()
-                            .py_1()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(rgb(border()))
-                            .bg(rgb(panel()))
-                            .hover(|style| style.bg(rgb(palette().hover)))
-                            .tooltip(Self::tooltip_builder(demo_tip))
-                            .tooltip_show_delay(Self::tooltip_delay())
-                            .on_click({
-                                let entity = entity.clone();
-                                move |_, _, cx| {
-                                    entity.update(cx, |this, cx| {
-                                        this.load_demo(cx);
-                                    });
-                                }
-                            })
-                            .child("Open the bundled demo trace"),
+                        activate_button(
+                            div()
+                                .id("open-demo")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(rgb(border()))
+                                .bg(rgb(panel()))
+                                .hover(|style| style.bg(rgb(palette().hover)))
+                                .tooltip(Self::tooltip_builder(demo_tip))
+                                .tooltip_show_delay(Self::tooltip_delay()),
+                            entity.clone(),
+                            !self.modal_open(),
+                            move |this, cx| this.load_demo(cx),
+                        )
+                        .child("Open the bundled demo trace"),
                     ),
             )
             .child(
@@ -365,27 +360,26 @@ impl SyslumenApp {
                             ),
                     )
                     .child(
-                        div()
-                            .id("run-command")
-                            .px_3()
-                            .py_1()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(rgb(accent()))
-                            .bg(rgb(palette().accent_bg))
-                            .text_xs()
-                            .hover(|style| style.bg(rgb(palette().accent_hover)))
-                            .on_click({
-                                let entity = entity.clone();
-                                move |_, _, cx| {
-                                    entity.update(cx, |this, cx| this.run_command(cx));
-                                }
-                            })
-                            .child(if self.running_command.is_some() {
-                                "running..."
-                            } else {
-                                "run under strace"
-                            }),
+                        activate_button(
+                            div()
+                                .id("run-command")
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(rgb(accent()))
+                                .bg(rgb(palette().accent_bg))
+                                .text_xs()
+                                .hover(|style| style.bg(rgb(palette().accent_hover))),
+                            entity.clone(),
+                            !self.modal_open(),
+                            move |this, cx| this.run_command(cx),
+                        )
+                        .child(if self.running_command.is_some() {
+                            "running..."
+                        } else {
+                            "run under strace"
+                        }),
                     ),
             )
             .children(self.running_command.as_ref().map(|command| {
@@ -416,37 +410,36 @@ impl SyslumenApp {
                                 .and_then(|name| name.to_str())
                                 .unwrap_or(path)
                                 .to_owned();
-                            div()
-                                .id(("recent", index))
-                                .w_full()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap_2()
-                                .px_3()
-                                .py_1()
-                                .rounded_md()
-                                .border_1()
-                                .border_color(rgb(border()))
-                                .bg(rgb(panel()))
-                                .text_xs()
-                                .hover(|style| style.bg(rgb(palette().hover)))
-                                .on_click({
-                                    let entity = entity.clone();
+                            activate_button(
+                                div()
+                                    .id(("recent", index))
+                                    .w_full()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_md()
+                                    .border_1()
+                                    .border_color(rgb(border()))
+                                    .bg(rgb(panel()))
+                                    .text_xs()
+                                    .hover(|style| style.bg(rgb(palette().hover))),
+                                entity.clone(),
+                                !self.modal_open(),
+                                {
                                     let path = path.clone();
-                                    move |_, _, cx| {
-                                        entity.update(cx, |this, cx| {
-                                            this.open_paths(&[PathBuf::from(&path)], cx);
-                                        });
-                                    }
-                                })
-                                .child(name)
-                                .child(
-                                    div()
-                                        .text_color(rgb(muted()))
-                                        .truncate()
-                                        .child(path.clone()),
-                                )
+                                    move |this, cx| this.open_paths(&[PathBuf::from(&path)], cx)
+                                },
+                            )
+                            .child(name)
+                            .child(
+                                div()
+                                    .text_color(rgb(muted()))
+                                    .truncate()
+                                    .child(path.clone()),
+                            )
                         },
                     ))
             }))
@@ -495,25 +488,21 @@ impl SyslumenApp {
                             .border_color(rgb(border()))
                             .child(div().text_base().child("Help"))
                             .child(
-                                div()
-                                    .id("close-help")
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_md()
-                                    .border_1()
-                                    .border_color(rgb(border()))
-                                    .text_xs()
-                                    .hover(|style| style.bg(rgb(palette().hover)))
-                                    .on_click({
-                                        let entity = entity.clone();
-                                        move |_, _, cx| {
-                                            entity.update(cx, |this, cx| {
-                                                this.show_help = false;
-                                                cx.notify();
-                                            });
-                                        }
-                                    })
-                                    .child("close"),
+                                activate_button(
+                                    div()
+                                        .id("close-help")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(border()))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(palette().hover))),
+                                    entity.clone(),
+                                    true,
+                                    |this, _cx| this.show_help = false,
+                                )
+                                .child("close"),
                             ),
                     )
                     .child(
@@ -570,36 +559,34 @@ impl SyslumenApp {
         let current = self.settings.export_format;
         let count = self.visible.len();
         let format_button = |id: &'static str, format: ExportFormat, entity: Entity<Self>| {
-            div()
-                .id(id)
-                .flex_1()
-                .px_3()
-                .py_2()
-                .rounded_md()
-                .border_1()
-                .border_color(rgb(if format == current {
-                    accent()
-                } else {
-                    border()
-                }))
-                .bg(rgb(if format == current {
-                    palette().accent_bg
-                } else {
-                    panel()
-                }))
-                .text_color(rgb(if format == current { accent() } else { text() }))
-                .hover(|style| style.bg(rgb(palette().hover)))
-                .on_click({
-                    let entity = entity.clone();
-                    move |_, _, cx| {
-                        entity.update(cx, |this, cx| {
-                            this.set_export_format(format);
-                            this.export_visible(cx);
-                            cx.notify();
-                        });
-                    }
-                })
-                .child(format.label())
+            activate_button(
+                div()
+                    .id(id)
+                    .flex_1()
+                    .px_3()
+                    .py_2()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if format == current {
+                        accent()
+                    } else {
+                        border()
+                    }))
+                    .bg(rgb(if format == current {
+                        palette().accent_bg
+                    } else {
+                        panel()
+                    }))
+                    .text_color(rgb(if format == current { accent() } else { text() }))
+                    .hover(|style| style.bg(rgb(palette().hover))),
+                entity,
+                true,
+                move |this, cx| {
+                    this.set_export_format(format);
+                    this.export_visible(cx);
+                },
+            )
+            .child(format.label())
         };
         div()
             .absolute()
@@ -755,24 +742,20 @@ impl SyslumenApp {
                             .border_color(rgb(border()))
                             .child(div().text_base().child("Settings"))
                             .child(
-                                div()
-                                    .id("close-settings")
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_md()
-                                    .border_1()
-                                    .border_color(rgb(border()))
-                                    .text_xs()
-                                    .hover(|style| style.bg(rgb(palette().hover)))
-                                    .on_click({
-                                        let entity = entity.clone();
-                                        move |_, _, cx| {
-                                            entity.update(cx, |this, cx| {
-                                                this.show_settings = false;
-                                                cx.notify();
-                                            });
-                                        }
-                                    })
+                                    activate_button(
+                                    div()
+                                        .id("close-settings")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(border()))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(palette().hover))),
+                                        entity.clone(),
+                                        true,
+                                        |this, _cx| this.show_settings = false,
+                                    )
                                     .child("close"),
                             ),
                     )
@@ -887,35 +870,30 @@ impl SyslumenApp {
                                                     let color = palette().get(role).unwrap_or(0);
                                                     let active =
                                                         self.editing_color == Some(position);
-                                                    div()
-                                                        .id(("role", position as u32))
-                                                        .flex()
-                                                        .items_center()
-                                                        .gap_1()
-                                                        .px_2()
-                                                        .py_1()
-                                                        .rounded_md()
-                                                        .border_1()
-                                                        .border_color(rgb(if active {
-                                                            accent()
-                                                        } else {
-                                                            border()
-                                                        }))
-                                                        .bg(rgba(tint(color)))
-                                                        .text_xs()
-                                                        .hover(|style| {
-                                                            style.bg(rgb(palette().hover))
-                                                        })
-                                                        .on_click({
-                                                            let entity = entity.clone();
-                                                            move |_, _, cx| {
-                                                                entity.update(cx, |this, cx| {
-                                                                    this.editing_color =
-                                                                        Some(position);
-                                                                    cx.notify();
-                                                                });
-                                                            }
-                                                        })
+                                                        activate_button(
+                                                        div()
+                                                            .id(("role", position as u32))
+                                                            .flex()
+                                                            .items_center()
+                                                            .gap_1()
+                                                            .px_2()
+                                                            .py_1()
+                                                            .rounded_md()
+                                                            .border_1()
+                                                            .border_color(rgb(if active {
+                                                                accent()
+                                                            } else {
+                                                                border()
+                                                            }))
+                                                            .bg(rgba(tint(color)))
+                                                            .text_xs()
+                                                            .hover(|style| {
+                                                                style.bg(rgb(palette().hover))
+                                                            }),
+                                                            entity.clone(),
+                                                            true,
+                                                            move |this, _cx| this.editing_color = Some(position),
+                                                        )
                                                         .child(
                                                             div()
                                                                 .w(px(10.))
@@ -937,31 +915,22 @@ impl SyslumenApp {
                                                     |(position, color)| {
                                                         let color = *color;
                                                         let role = (*role).to_owned();
-                                                        div()
-                                                            .id(("swatch", position as u32))
-                                                            .w(px(20.))
-                                                            .h(px(20.))
-                                                            .rounded_md()
-                                                            .border_1()
-                                                            .border_color(rgb(border()))
-                                                            .bg(rgb(color))
-                                                            .hover(|style| {
-                                                                style.border_color(rgb(accent()))
-                                                            })
-                                                            .on_click({
-                                                                let entity = entity.clone();
-                                                                move |_, _, cx| {
-                                                                    entity.update(
-                                                                        cx,
-                                                                        |this, cx| {
-                                                                            this.set_palette_color(
-                                                                                &role, color,
-                                                                            );
-                                                                            cx.notify();
-                                                                        },
-                                                                    );
-                                                                }
-                                                            })
+                                                            activate_button(
+                                                            div()
+                                                                .id(("swatch", position as u32))
+                                                                .w(px(20.))
+                                                                .h(px(20.))
+                                                                .rounded_md()
+                                                                .border_1()
+                                                                .border_color(rgb(border()))
+                                                                .bg(rgb(color))
+                                                                .hover(|style| {
+                                                                    style.border_color(rgb(accent()))
+                                                                }),
+                                                                entity.clone(),
+                                                                true,
+                                                                move |this, _cx| this.set_palette_color(&role, color),
+                                                            )
                                                     },
                                                 ))
                                         })
@@ -1030,40 +999,35 @@ impl SyslumenApp {
                                                 .text_xs()
                                                 .child(div().flex_1().child(*label))
                                                 .child(
-                                                    div()
-                                                        .id(("key", position as u32))
-                                                        .px_2()
-                                                        .py_1()
-                                                        .rounded_md()
-                                                        .border_1()
-                                                        .border_color(rgb(if capturing {
-                                                            accent()
-                                                        } else {
-                                                            border()
-                                                        }))
-                                                        .bg(rgb(if capturing {
-                                                            palette().accent_bg
-                                                        } else {
-                                                            panel()
-                                                        }))
-                                                        .text_color(rgb(if capturing {
-                                                            accent()
-                                                        } else {
-                                                            text()
-                                                        }))
-                                                        .hover(|style| {
-                                                            style.bg(rgb(palette().hover))
-                                                        })
-                                                        .on_click({
-                                                            let entity = entity.clone();
-                                                            move |_, _, cx| {
-                                                                entity.update(cx, |this, cx| {
-                                                                    this.capturing_shortcut =
-                                                                        Some(action_id);
-                                                                    cx.notify();
-                                                                });
-                                                            }
-                                                        })
+                                                        activate_button(
+                                                        div()
+                                                            .id(("key", position as u32))
+                                                            .px_2()
+                                                            .py_1()
+                                                            .rounded_md()
+                                                            .border_1()
+                                                            .border_color(rgb(if capturing {
+                                                                accent()
+                                                            } else {
+                                                                border()
+                                                            }))
+                                                            .bg(rgb(if capturing {
+                                                                palette().accent_bg
+                                                            } else {
+                                                                panel()
+                                                            }))
+                                                            .text_color(rgb(if capturing {
+                                                                accent()
+                                                            } else {
+                                                                text()
+                                                            }))
+                                                            .hover(|style| {
+                                                                style.bg(rgb(palette().hover))
+                                                            }),
+                                                            entity.clone(),
+                                                            true,
+                                                            move |this, _cx| this.capturing_shortcut = Some(action_id),
+                                                        )
                                                         .child(if capturing {
                                                             "press a key...".to_owned()
                                                         } else {
@@ -1146,27 +1110,28 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tip_compare = self.tip("Choose a second trace to compare against the open one.", cx);
+        let focusable = !self.modal_open();
         let compare_entity = entity.clone();
         let compare_button = move || {
             let entity = compare_entity.clone();
-            div()
-                .id("compare-button")
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .border_1()
-                .border_color(rgb(border()))
-                .bg(rgb(panel()))
-                .text_xs()
-                .hover(|style| style.bg(rgb(palette().hover)))
-                .tooltip(Self::tooltip_builder(tip_compare.clone()))
-                .tooltip_show_delay(Self::tooltip_delay())
-                .on_click(move |_, _, cx| {
-                    entity.update(cx, |this, cx| {
-                        this.pick_compare(cx);
-                    });
-                })
-                .child("Compare with a trace...")
+            activate_button(
+                div()
+                    .id("compare-button")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(border()))
+                    .bg(rgb(panel()))
+                    .text_xs()
+                    .hover(|style| style.bg(rgb(palette().hover)))
+                    .tooltip(Self::tooltip_builder(tip_compare.clone()))
+                    .tooltip_show_delay(Self::tooltip_delay()),
+                entity.clone(),
+                focusable,
+                move |this, cx| this.pick_compare(cx),
+            )
+            .child("Compare with a trace...")
         };
 
         let Some(rows) = self.diff_rows() else {
@@ -1205,27 +1170,25 @@ impl SyslumenApp {
             .child(div().text_sm().child(format!("Diff against {label}")))
             .child(compare_button())
             .child(
-                div()
-                    .id("clear-compare")
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(border()))
-                    .text_xs()
-                    .hover(|style| style.bg(rgb(palette().hover)))
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
-                                this.compare = None;
-                                this.compare_label = None;
-                                this.tab = Tab::Events;
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .child("clear"),
+                activate_button(
+                    div()
+                        .id("clear-compare")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(border()))
+                        .text_xs()
+                        .hover(|style| style.bg(rgb(palette().hover))),
+                    entity.clone(),
+                    !self.modal_open(),
+                    |this, _cx| {
+                        this.compare = None;
+                        this.compare_label = None;
+                        this.tab = Tab::Events;
+                    },
+                )
+                .child("clear"),
             );
 
         let sequence_note = match self.sequence_divergence() {
@@ -1417,34 +1380,33 @@ impl SyslumenApp {
             let duration = Self::format_dur(event.dur_ns);
             let when = Self::format_time(event.t_ns);
             rows = rows.child(
-                div()
-                    .id(("slowest", index))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_xs()
-                    .rounded_sm()
-                    .px_1()
-                    .hover(|style| style.bg(rgb(palette().hover)))
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
-                                this.selected = Some(index as usize);
-                                this.tab = Tab::Events;
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .child(div().w(px(80.)).text_color(rgb(muted())).child(when))
-                    .child(div().w(px(140.)).truncate().child(name))
-                    .child(
-                        div()
-                            .w(px(80.))
-                            .text_right()
-                            .text_color(rgb(accent()))
-                            .child(duration),
-                    ),
+                activate_button(
+                    div()
+                        .id(("slowest", index))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .rounded_sm()
+                        .px_1()
+                        .hover(|style| style.bg(rgb(palette().hover))),
+                    entity.clone(),
+                    !self.modal_open(),
+                    move |this, _cx| {
+                        this.selected = Some(index as usize);
+                        this.tab = Tab::Events;
+                    },
+                )
+                .focus(|style| style.bg(rgb(palette().hover)))
+                .child(div().w(px(80.)).text_color(rgb(muted())).child(when))
+                .child(div().w(px(140.)).truncate().child(name))
+                .child(
+                    div()
+                        .w(px(80.))
+                        .text_right()
+                        .text_color(rgb(accent()))
+                        .child(duration),
+                ),
             );
         }
         rows = rows.child(div().pt_3().text_sm().child("Errors by errno"));
@@ -1459,28 +1421,27 @@ impl SyslumenApp {
         for (position, (name, count)) in self.errno_counts.iter().enumerate() {
             let query = format!("errno:{name}");
             rows = rows.child(
-                div()
-                    .id(("errno", position as u32))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_xs()
-                    .rounded_sm()
-                    .px_1()
-                    .hover(|style| style.bg(rgb(palette().hover)))
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
-                                this.query = query.clone();
-                                this.apply_filter();
-                                this.tab = Tab::Events;
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .child(div().w(px(140.)).child(name.clone()))
-                    .child(div().text_color(rgb(error_text())).child(count.to_string())),
+                activate_button(
+                    div()
+                        .id(("errno", position as u32))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .rounded_sm()
+                        .px_1()
+                        .hover(|style| style.bg(rgb(palette().hover))),
+                    entity.clone(),
+                    !self.modal_open(),
+                    move |this, _cx| {
+                        this.query = query.clone();
+                        this.apply_filter();
+                        this.tab = Tab::Events;
+                    },
+                )
+                .focus(|style| style.bg(rgb(palette().hover)))
+                .child(div().w(px(140.)).child(name.clone()))
+                .child(div().text_color(rgb(error_text())).child(count.to_string())),
             );
         }
         rows = rows.child(
@@ -1501,68 +1462,67 @@ impl SyslumenApp {
             let frac = agg.count as f32 / max_count;
             let name = agg.name.clone();
             rows = rows.child(
-                div()
-                    .id(("summary-row", index))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_xs()
-                    .rounded_sm()
-                    .px_1()
-                    .hover(|style| style.bg(rgb(palette().hover)))
-                    .tooltip(Self::tooltip_builder(tip.clone()))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
-                                this.query = name.clone();
-                                this.apply_filter();
-                                this.tab = Tab::Events;
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .child(div().w(px(140.)).truncate().child(agg.name.clone()))
-                    .child(
-                        div()
-                            .w(px(180.))
-                            .h(px(8.))
-                            .bg(rgb(palette().surface))
-                            .rounded_sm()
-                            .child(
-                                div()
-                                    .h_full()
-                                    .w(px(180. * frac))
-                                    .bg(rgb(accent()))
-                                    .rounded_sm(),
-                            ),
-                    )
-                    .child(div().w(px(60.)).text_right().child(agg.count.to_string()))
-                    .child(
-                        div()
-                            .w(px(80.))
-                            .text_right()
-                            .child(Self::format_dur(Some(agg.total_ns))),
-                    )
-                    .child(
-                        div()
-                            .w(px(70.))
-                            .text_right()
-                            .text_color(rgb(muted()))
-                            .child(Self::format_dur(Some(agg.percentile(0.95)))),
-                    )
-                    .child(
-                        div()
-                            .w(px(50.))
-                            .text_right()
-                            .text_color(if agg.errors > 0 {
-                                rgb(error_text())
-                            } else {
-                                rgb(muted())
-                            })
-                            .child(agg.errors.to_string()),
-                    ),
+                activate_button(
+                    div()
+                        .id(("summary-row", index))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .rounded_sm()
+                        .px_1()
+                        .hover(|style| style.bg(rgb(palette().hover)))
+                        .tooltip(Self::tooltip_builder(tip.clone()))
+                        .tooltip_show_delay(Self::tooltip_delay()),
+                    entity.clone(),
+                    !self.modal_open(),
+                    move |this, _cx| {
+                        this.query = name.clone();
+                        this.apply_filter();
+                        this.tab = Tab::Events;
+                    },
+                )
+                .focus(|style| style.bg(rgb(palette().hover)))
+                .child(div().w(px(140.)).truncate().child(agg.name.clone()))
+                .child(
+                    div()
+                        .w(px(180.))
+                        .h(px(8.))
+                        .bg(rgb(palette().surface))
+                        .rounded_sm()
+                        .child(
+                            div()
+                                .h_full()
+                                .w(px(180. * frac))
+                                .bg(rgb(accent()))
+                                .rounded_sm(),
+                        ),
+                )
+                .child(div().w(px(60.)).text_right().child(agg.count.to_string()))
+                .child(
+                    div()
+                        .w(px(80.))
+                        .text_right()
+                        .child(Self::format_dur(Some(agg.total_ns))),
+                )
+                .child(
+                    div()
+                        .w(px(70.))
+                        .text_right()
+                        .text_color(rgb(muted()))
+                        .child(Self::format_dur(Some(agg.percentile(0.95)))),
+                )
+                .child(
+                    div()
+                        .w(px(50.))
+                        .text_right()
+                        .text_color(if agg.errors > 0 {
+                            rgb(error_text())
+                        } else {
+                            rgb(muted())
+                        })
+                        .child(agg.errors.to_string()),
+                ),
             );
         }
         rows.into_any_element()

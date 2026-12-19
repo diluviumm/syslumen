@@ -6,6 +6,7 @@ impl SyslumenApp {
         entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let focusable = !self.modal_open();
         let zoom_out_tip = self.tip("Zoom out and show a wider time range.", cx);
         let zoom_in_tip = self.tip("Zoom in to inspect a narrow time range.", cx);
         let pan_left_tip = self.tip("Move the visible time range to the left.", cx);
@@ -51,6 +52,7 @@ impl SyslumenApp {
                     this.zoom = (this.zoom / 2.0).max(1.0);
                 },
                 zoom_out_tip.clone(),
+                focusable,
             ))
             .child(Self::control_button(
                 entity.clone(),
@@ -60,6 +62,7 @@ impl SyslumenApp {
                     this.zoom = (this.zoom * 2.0).min(512.0);
                 },
                 zoom_in_tip.clone(),
+                focusable,
             ))
             .child(Self::control_button(
                 entity.clone(),
@@ -69,6 +72,7 @@ impl SyslumenApp {
                     this.pan = (this.pan - 0.25 / this.zoom).max(0.0);
                 },
                 pan_left_tip.clone(),
+                focusable,
             ))
             .child(Self::control_button(
                 entity.clone(),
@@ -78,6 +82,7 @@ impl SyslumenApp {
                     this.pan = (this.pan + 0.25 / this.zoom).min(1.0);
                 },
                 pan_right_tip.clone(),
+                focusable,
             ))
             .child(Self::control_button(
                 entity.clone(),
@@ -88,6 +93,7 @@ impl SyslumenApp {
                     this.pan = 0.5;
                 },
                 reset_tip.clone(),
+                focusable,
             ))
             .child(Self::control_button(
                 entity.clone(),
@@ -99,6 +105,7 @@ impl SyslumenApp {
                     this.apply_filter();
                 },
                 range_tip,
+                focusable,
             ))
             .child(
                 div()

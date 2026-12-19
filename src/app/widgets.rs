@@ -131,29 +131,57 @@ impl SyslumenApp {
         label: &'static str,
         action: fn(&mut Self),
         tip: Entity<TooltipView>,
+        focusable: bool,
     ) -> impl IntoElement {
-        div()
-            .id(id)
-            .px_2()
-            .py_1()
-            .rounded_md()
-            .bg(rgb(panel()))
-            .border_1()
-            .border_color(rgb(border()))
-            .text_xs()
-            .hover(|style| style.bg(rgb(palette().hover)))
-            .tooltip(Self::tooltip_builder(tip))
-            .tooltip_show_delay(Self::tooltip_delay())
-            .on_click(move |_, _, cx| {
+        activate_button(
+            div()
+                .id(id)
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .bg(rgb(panel()))
+                .border_1()
+                .border_color(rgb(border()))
+                .text_xs()
+                .hover(|style| style.bg(rgb(palette().hover)))
+                .tooltip(Self::tooltip_builder(tip))
+                .tooltip_show_delay(Self::tooltip_delay())
+                .child(label)
+                .role(Role::Button)
+                .aria_label(label),
+            entity,
+            focusable,
+            move |this, _cx| action(this),
+        )
+    }
+}
+
+/// Adds a click handler plus keyboard activation (Tab stop, focus ring,
+/// Enter or Space) to a stateful element.
+pub(super) fn activate_button(
+    el: gpui::Stateful<Div>,
+    entity: Entity<SyslumenApp>,
+    focusable: bool,
+    action: impl Fn(&mut SyslumenApp, &mut Context<SyslumenApp>) + Clone + 'static,
+) -> gpui::Stateful<Div> {
+    let click_entity = entity.clone();
+    let click_action = action.clone();
+    el.tab_stop(focusable)
+        .focus(|style| style.border_color(rgb(accent())))
+        .on_click(move |_, _, cx| {
+            click_entity.update(cx, |this, cx| {
+                click_action(this, cx);
+                cx.notify();
+            });
+        })
+        .on_key_down(move |event: &KeyDownEvent, _, cx| {
+            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                 entity.update(cx, |this, cx| {
-                    action(this);
+                    action(this, cx);
                     cx.notify();
                 });
-            })
-            .child(label)
-            .role(Role::Button)
-            .aria_label(label)
-    }
+            }
+        })
 }
 
 /// Inserts zero-width spaces into long unbroken runs, so a narrow pane can

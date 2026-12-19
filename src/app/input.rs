@@ -184,7 +184,7 @@ impl SyslumenApp {
             return;
         }
         // An open modal owns the keyboard: only Escape does something.
-        if self.show_help || self.show_settings || self.show_export_menu {
+        if self.modal_open() {
             if event.keystroke.key.as_str() == "escape" {
                 self.show_help = false;
                 self.show_settings = false;

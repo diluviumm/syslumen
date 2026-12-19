@@ -10,7 +10,7 @@ impl SyslumenApp {
     ) -> AnyElement {
         let label = self.label.clone();
         let stats = self.trace.stats;
-        let modal = self.show_help || self.show_settings || self.show_export_menu;
+        let modal = self.modal_open();
         let tip_open = self.tip("Open a trace file from disk.", cx);
         let tip_settings = self.tip(
             "Settings: row density, tooltip delay and restoring the last trace.",
@@ -230,7 +230,7 @@ impl SyslumenApp {
         entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let modal = self.show_help || self.show_settings || self.show_export_menu;
+        let modal = self.modal_open();
         let active_tab = self.tab;
         let tip_events = self.tip(
             "Table of every syscall: time, thread, syscall, arguments, result, duration.",
@@ -301,7 +301,7 @@ impl SyslumenApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let modal = self.show_help || self.show_settings || self.show_export_menu;
+        let modal = self.modal_open();
         let total_events = self.trace.events.len();
         let errors_only = self.errors_only;
         let follow = self.follow;
@@ -385,25 +385,23 @@ impl SyslumenApp {
                             }),
                     )
                     .children((!query.is_empty()).then(|| {
-                        div()
-                            .id("clear-filter")
-                            .px_1()
-                            .rounded_sm()
-                            .text_color(rgb(muted()))
-                            .hover(|style| style.bg(rgb(palette().hover)))
-                            .tooltip(Self::tooltip_builder(tip_clear))
-                            .tooltip_show_delay(Self::tooltip_delay())
-                            .on_click({
-                                let entity = entity.clone();
-                                move |_, _, cx| {
-                                    entity.update(cx, |this, cx| {
-                                        this.query.clear();
-                                        this.apply_filter();
-                                        cx.notify();
-                                    });
-                                }
-                            })
-                            .child("x")
+                        activate_button(
+                            div()
+                                .id("clear-filter")
+                                .px_1()
+                                .rounded_sm()
+                                .text_color(rgb(muted()))
+                                .hover(|style| style.bg(rgb(palette().hover)))
+                                .tooltip(Self::tooltip_builder(tip_clear))
+                                .tooltip_show_delay(Self::tooltip_delay()),
+                            entity.clone(),
+                            !modal,
+                            |this, _cx| {
+                                this.query.clear();
+                                this.apply_filter();
+                            },
+                        )
+                        .child("x")
                     }))
                     .tab_stop(!modal)
                     .focus(|style| style.border_color(rgb(accent())))
@@ -530,26 +528,23 @@ impl SyslumenApp {
                     )),
             )
             .children(has_filter.then(|| {
-                div()
-                    .id("save-filter")
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(border()))
-                    .bg(rgb(panel()))
-                    .hover(|style| style.bg(rgb(palette().hover)))
-                    .tooltip(Self::tooltip_builder(tip_save_filter))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
-                                this.save_current_filter(cx);
-                            });
-                        }
-                    })
-                    .child("+ save filter")
+                activate_button(
+                    div()
+                        .id("save-filter")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(border()))
+                        .bg(rgb(panel()))
+                        .hover(|style| style.bg(rgb(palette().hover)))
+                        .tooltip(Self::tooltip_builder(tip_save_filter))
+                        .tooltip_show_delay(Self::tooltip_delay()),
+                    entity.clone(),
+                    !modal,
+                    move |this, cx| this.save_current_filter(cx),
+                )
+                .child("+ save filter")
             }))
             .child(
                 div()
@@ -589,29 +584,27 @@ impl SyslumenApp {
                     })),
             )
             .children(time_range.map(|(start, end)| {
-                div()
-                    .id("time-range-chip")
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(accent()))
-                    .bg(rgb(palette().accent_bg))
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
-                                this.time_range = None;
-                                this.apply_filter();
-                                cx.notify();
-                            });
-                        }
-                    })
-                    .child(format!(
-                        "{} - {}  x",
-                        Self::format_time(start),
-                        Self::format_time(end)
-                    ))
+                activate_button(
+                    div()
+                        .id("time-range-chip")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(accent()))
+                        .bg(rgb(palette().accent_bg)),
+                    entity.clone(),
+                    !modal,
+                    |this, _cx| {
+                        this.time_range = None;
+                        this.apply_filter();
+                    },
+                )
+                .child(format!(
+                    "{} - {}  x",
+                    Self::format_time(start),
+                    Self::format_time(end)
+                ))
             }))
             .child(
                 div()
@@ -745,45 +738,43 @@ impl SyslumenApp {
                                 .border_color(rgb(border()))
                                 .bg(rgb(panel()))
                                 .child(
-                                    div()
-                                        .id(("saved-filter", index))
-                                        .px_1()
-                                        .rounded_sm()
-                                        .hover(|style| style.bg(rgb(palette().hover)))
-                                        .tooltip(Self::tooltip_builder(tip_saved_filter.clone()))
-                                        .tooltip_show_delay(Self::tooltip_delay())
-                                        .on_click({
-                                            let entity = entity.clone();
-                                            move |_, _, cx| {
-                                                entity.update(cx, |this, cx| {
-                                                    this.apply_saved_filter(index, cx);
-                                                });
-                                            }
-                                        })
-                                        .child(saved.label.clone()),
+                                    activate_button(
+                                        div()
+                                            .id(("saved-filter", index))
+                                            .px_1()
+                                            .rounded_sm()
+                                            .hover(|style| style.bg(rgb(palette().hover)))
+                                            .tooltip(Self::tooltip_builder(
+                                                tip_saved_filter.clone(),
+                                            ))
+                                            .tooltip_show_delay(Self::tooltip_delay()),
+                                        entity.clone(),
+                                        !modal,
+                                        move |this, cx| this.apply_saved_filter(index, cx),
+                                    )
+                                    .child(saved.label.clone()),
                                 )
                                 .child(
-                                    div()
-                                        .id(("delete-filter", index))
-                                        .px_1()
-                                        .rounded_sm()
-                                        .text_color(rgb(muted()))
-                                        .hover(|style| {
-                                            style
-                                                .bg(rgb(palette().error_bg))
-                                                .text_color(rgb(error_text()))
-                                        })
-                                        .tooltip(Self::tooltip_builder(tip_delete_filter.clone()))
-                                        .tooltip_show_delay(Self::tooltip_delay())
-                                        .on_click({
-                                            let entity = entity.clone();
-                                            move |_, _, cx| {
-                                                entity.update(cx, |this, cx| {
-                                                    this.delete_saved_filter(index, cx);
-                                                });
-                                            }
-                                        })
-                                        .child("x"),
+                                    activate_button(
+                                        div()
+                                            .id(("delete-filter", index))
+                                            .px_1()
+                                            .rounded_sm()
+                                            .text_color(rgb(muted()))
+                                            .hover(|style| {
+                                                style
+                                                    .bg(rgb(palette().error_bg))
+                                                    .text_color(rgb(error_text()))
+                                            })
+                                            .tooltip(Self::tooltip_builder(
+                                                tip_delete_filter.clone(),
+                                            ))
+                                            .tooltip_show_delay(Self::tooltip_delay()),
+                                        entity.clone(),
+                                        !modal,
+                                        move |this, cx| this.delete_saved_filter(index, cx),
+                                    )
+                                    .child("x"),
                                 )
                         },
                     ))

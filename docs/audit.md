@@ -81,33 +81,33 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 
 Fresh pass over every source file, test, doc and packaging script.
 
-- [ ] README and README.id still show the old performance table; update it
+- [x] README and README.id still show the old performance table; update it
       with the measured 100/200 MB numbers.
-- [ ] README roadmap repeats ROADMAP.md and lists closed items (multi-line
+- [x] README roadmap repeats ROADMAP.md and lists closed items (multi-line
       args). ROADMAP still lists "resize table columns", already shipped.
-- [ ] README `--tab` example omits `diff`.
-- [ ] CHANGELOG `[Unreleased]` does not mention this session's changes.
-- [ ] `--tab` error text in main.rs omits `diff`.
-- [ ] `syslumen a.log b.log` has no 4 GB guard before `parse_many`, so spans
+- [x] README `--tab` example omits `diff`.
+- [x] CHANGELOG `[Unreleased]` does not mention this session's changes.
+- [x] `--tab` error text in main.rs omits `diff`.
+- [x] `syslumen a.log b.log` has no 4 GB guard before `parse_many`, so spans
       would silently truncate (the GUI guards this, the CLI does not).
-- [ ] `parse_many` casts the combined length to u32: document the limit.
-- [ ] `run.rs` writes its strace log to a predictable path in the temp dir;
+- [x] `parse_many` casts the combined length to u32: document the limit.
+- [x] `run.rs` writes its strace log to a predictable path in the temp dir;
       use a private unique directory.
-- [ ] The args column can be dragged below `ARGS_MIN_WIDTH` (resize_by clamps
+- [x] The args column can be dragged below `ARGS_MIN_WIDTH` (resize_by clamps
       to the generic minimum).
-- [ ] `nearest_event` scans every visible event on each timeline mouse move;
+- [x] `nearest_event` scans every visible event on each timeline mouse move;
       binary search when the list is in time order.
-- [ ] The Help panel clips its content on short windows (no scroll).
-- [ ] `capture_key` accepts modifier-only keys ("shift", "control") as
+- [x] The Help panel clips its content on short windows (no scroll).
+- [x] `capture_key` accepts modifier-only keys ("shift", "control") as
       shortcuts.
-- [ ] `--summary --json` only works with `--json` after the file.
-- [ ] The "Reset colors" chip looks active when no color is overridden.
-- [ ] Unit tests share one temporary config path, so parallel tests write the
+- [x] `--summary --json` only works with `--json` after the file.
+- [x] The "Reset colors" chip looks active when no color is overridden.
+- [x] Unit tests share one temporary config path, so parallel tests write the
       same file.
-- [ ] `NameAgg::record` adds durations with `+=`: saturate instead.
-- [ ] `render_header` clones the whole summary on every frame.
-- [ ] `mutants.out.old/` is tracked in git (mutation-test scratch output).
-- [ ] The release tarball misses docs/configuration.md and README.id.md.
-- [ ] Many clickable controls are not tab stops (detail star/copy/close,
+- [x] `NameAgg::record` adds durations with `+=`: saturate instead.
+- [x] `render_header` clones the whole summary on every frame.
+- [x] `mutants.out.old/` is tracked in git (mutation-test scratch output).
+- [x] The release tarball misses docs/configuration.md and README.id.md.
+- [x] Many clickable controls are not tab stops (detail star/copy/close,
       export formats, recent files, summary rows, modal close buttons, color
       chips and swatches, key chips, compare buttons).
