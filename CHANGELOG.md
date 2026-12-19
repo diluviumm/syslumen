@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.20] - 2026-12-19
+
 ### Fixed
 
 - Table rows are full width. They used to size to their content, so each row
