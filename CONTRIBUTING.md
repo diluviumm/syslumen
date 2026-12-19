@@ -36,8 +36,9 @@ cargo install cargo-llvm-cov --locked
 cargo llvm-cov --summary-only
 ```
 
-Baseline: 54.9% of lines overall, 89% in `src/model/parser.rs` (UI code is
-mostly exercised by the GPUI smoke tests).
+Baseline (2026-12-19): 76.1% of lines overall, 94.7% in
+`src/model/parser.rs` (UI code is mostly exercised by the GPUI smoke tests).
+CI fails below 72% lines.
 
 `tests/property.rs` feeds the parser line soup, arbitrary Unicode and
 unfinished/resumed pairs; it runs on stable as part of `cargo test`.

@@ -31,6 +31,10 @@ jobs:
         run: |
           cargo build --no-default-features --lib
           cargo test --no-default-features
+      - name: Coverage
+        run: |
+          cargo install cargo-llvm-cov --locked
+          cargo llvm-cov --summary-only --fail-under-lines 72
       - name: Dependency policy
         run: |
           cargo install cargo-deny --locked

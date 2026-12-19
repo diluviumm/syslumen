@@ -28,7 +28,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
-- CI pins its GitHub Actions by commit SHA and runs Miri over the model.
+- CI pins its GitHub Actions by commit SHA, runs Miri over the model and
+  fails when line coverage drops below 72% (currently 76.1%).
 
 ### Fixed
 
