@@ -72,7 +72,8 @@ aggregation):
 
 | Trace | Lines | Parse time | Peak RSS |
 |---|---|---|---|
-| 115 MB | 975,000 | 398 ms | 300 MB |
+| 100 MB | 1.07M | 1.7 s | 296 MB |
+| 200 MB | 2.13M | 3.2 s | 585 MB |
 
 Memory grows linearly with the file: with `--summary` on synthetic traces, a
 100 MB trace (1.07M events) peaks at 296 MB RSS in 1.7 s and a 200 MB one

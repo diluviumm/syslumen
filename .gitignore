@@ -5,3 +5,7 @@
 fuzz/target
 fuzz/artifacts
 fuzz/corpus
+
+# cargo-mutants scratch output
+/mutants.out
+/mutants.out.*

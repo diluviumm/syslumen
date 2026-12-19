@@ -10,10 +10,42 @@ All notable changes to Syslumen are documented here. The format follows
 
 - `docs/configuration.md` documents every config field and the palette
   override format.
+- Long paths and argument blobs in the detail pane get soft wrap points, so a
+  narrow pane wraps them instead of clipping.
+- Empty states for the timeline and summary tabs.
+- The recent-files list on the welcome screen shows the name and the path.
+- Tabbing into the event table selects the focused row (also Enter or Space),
+  and the events list exposes the visible count to screen readers.
+- A GPUI test drags a column handle; another clicks a Settings chip.
 
 ### Changed
 
-- `docs/audit.md` tracks the open findings of the review loop.
+- `src/app/mod.rs` (3487 lines) split into focused modules: columns, diff,
+  export, follow, input, keymap, query, settings_ops, trace_ops, widgets.
+- `Settings` grouped into window, table and colors sub-structs (still stored
+  flat in the config file).
+- A narrowing filter reuses the previous filter pass instead of rescanning
+  the whole trace; the filter bar no longer clones the trace or the query.
+- The help panel scrolls instead of clipping on short windows.
+- The timeline finds the hovered event by binary search.
+- The docs screenshots are regenerated from the current build.
+
+### Fixed
+
+- The header no longer keeps the previous file's directory after going home.
+- The args column cannot be dragged below its minimum width.
+- Modifier-only keys are no longer captured as shortcuts.
+- `--summary --json` accepts `--json` before the file name.
+- Merging several files on the command line is rejected above 4 GB instead of
+  truncating spans.
+- The `run under strace` log lives in a private temp directory.
+- Durations saturate instead of wrapping in the summary.
+- Unit tests use one config file per test thread.
+
+### Removed
+
+- `mutants.out/` and `mutants.out.old/` mutation-test scratch output from the
+  repository (they stay on disk, now ignored).
 
 ## [0.5.23] - 2026-12-19
 

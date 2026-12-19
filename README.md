@@ -110,7 +110,7 @@ syslumen trace.log
 Open a specific view:
 
 ```sh
-syslumen --tab timeline trace.log   # events | timeline | summary
+syslumen --tab timeline trace.log   # events | timeline | summary | diff
 syslumen --sort duration:desc trace.log
 syslumen --run "ls /etc"
 ```
@@ -196,13 +196,15 @@ runs the full parser and aggregation):
 
 | Trace | Lines | Parse time | Peak RSS |
 |---|---|---|---|
-| 115 MB | 975,000 | 398 ms | 300 MB |
+| 100 MB | 1.07M | 1.7 s | 296 MB |
+| 200 MB | 2.13M | 3.2 s | 585 MB |
+
+Memory grows linearly (about 2.9x the file size), so a 1.5 GB trace needs
+around 4.4 GB of RAM - the app warns before opening one.
 
 ## Roadmap
 
-- Focus-triggered tooltips and a screen-reader audit.
-- Multi-line syscall arguments.
-- Distribution packages beyond the AppImage.
+See [ROADMAP.md](ROADMAP.md) for what comes next.
 
 ## License
 
