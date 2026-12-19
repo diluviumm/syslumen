@@ -124,7 +124,8 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] deb / rpm / Flatpak / Snap / Nix flake. **[L]** **[?]**
 - [ ] Publish 0.5.23 to crates.io. ****[blocked]**** needs Mael's token.
 - [ ] `cargo publish` step in the release workflow (with a token secret). **[?]**
-- [ ] Release script that bumps the version everywhere.
+- [x] `packaging/bump_version.py <version> [--write]` bumps Cargo.toml, the
+      man page and the CHANGELOG (dry run by default).
 - [ ] README walkthrough with a real trace and its output.
 - [ ] Architecture doc kept in sync (it is updated per change now). **[S]**
 
