@@ -1,5 +1,8 @@
 use super::*;
 
+/// Rows a Page Up / Page Down jump moves the selection.
+const PAGE_ROWS: usize = 20;
+
 impl SyslumenApp {
     pub(super) fn on_note_key_down(
         &mut self,
@@ -239,6 +242,11 @@ impl SyslumenApp {
             "k" | "up" => self.move_selection(-1, cx),
             "home" => self.select_visible(0, cx),
             "end" => self.select_visible(usize::MAX, cx),
+            "g" if keystroke.modifiers.shift => self.select_visible(usize::MAX, cx),
+            "G" => self.select_visible(usize::MAX, cx),
+            "g" => self.select_visible(0, cx),
+            "pageup" => self.move_selection(-(PAGE_ROWS as isize), cx),
+            "pagedown" => self.move_selection(PAGE_ROWS as isize, cx),
             "1" => {
                 self.tab = Tab::Events;
                 cx.notify();

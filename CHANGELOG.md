@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- `g` / `G` jump to the first / last event and page up / page down move 20
+  rows, next to the existing `j` / `k` and arrow keys.
 - `--export <FORMAT> <FILE>` writes the trace as CSV, JSON, Markdown, HTML or
   Chrome trace JSON from the command line and exits (`-` prints to stdout).
 - Settings can be exported to and imported from a JSON file (Settings ->

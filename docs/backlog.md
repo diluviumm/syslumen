@@ -48,7 +48,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Frozen columns on horizontal scroll. **[M]**
 - [ ] Right-click context menu on a row (bookmark, copy, filter by pid). **[M]**
 - [ ] Multi-row selection and bulk copy/bookmark. **[M]**
-- [ ] `g`/`G` and page up/down navigation. **[S]**
+- [x] `g`/`G` and page up/down navigation. **[S]**
 - [ ] Command palette (fuzzy action search). **[M]**
 - [ ] Undo/redo for filter and sort state. **[M]**
 - [ ] Copy the detail fields individually. **[S]**

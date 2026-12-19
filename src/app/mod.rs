@@ -1422,6 +1422,53 @@ mod tests {
     }
 
     #[gpui::test]
+    fn navigation_keys_jump(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("shift-g").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!(
+                    app.selected,
+                    Some(app.visible[app.visible.len() - 1] as usize)
+                )
+            })
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("g").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!(app.selected, Some(app.visible[0] as usize))
+            })
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("pagedown").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                let expected = 20.min(app.visible.len() - 1);
+                assert_eq!(app.selected, Some(app.visible[expected] as usize))
+            })
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("pageup").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                assert_eq!(app.selected, Some(app.visible[0] as usize))
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
     fn incremental_summary_and_visible_match_a_full_rebuild(cx: &mut gpui::TestAppContext) {
         let first = "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000004>\n";
         let second = "1 10:00:00.000010 read(3, \"x\", 1) = -1 ENOENT <0.000002>\n";
