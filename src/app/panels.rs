@@ -1485,7 +1485,7 @@ impl SyslumenApp {
                 .into_any_element();
         }
         if self.fd_generation != Some(self.trace_generation) {
-            self.fd_table = fds::build(&self.trace);
+            self.fd_report = fds::build(&self.trace);
             self.fd_generation = Some(self.trace_generation);
         }
         if self.process_tree_generation != Some(self.trace_generation) {
@@ -1736,7 +1736,7 @@ impl SyslumenApp {
         }
 
         rows = rows.child(div().pt_3().text_sm().child("Open file descriptors"));
-        if self.fd_table.is_empty() {
+        if self.fd_report.table.is_empty() {
             rows = rows.child(
                 div()
                     .text_xs()
@@ -1748,14 +1748,15 @@ impl SyslumenApp {
                 rows.child(div().text_xs().text_color(rgb(muted())).child(
                     "Replayed from the -y annotations; the last known path per descriptor.",
                 ));
-            for (pid, fds) in self.fd_table.iter().take(6) {
-                rows = rows.child(
-                    div()
-                        .pt_2()
-                        .text_xs()
-                        .text_color(rgb(muted()))
-                        .child(format!("thread {pid}")),
-                );
+            for (pid, fds) in self.fd_report.table.iter().take(6) {
+                let exited = self.fd_report.exited.contains(pid);
+                rows = rows.child(div().pt_2().text_xs().text_color(rgb(muted())).child(
+                    if exited {
+                        format!("thread {pid} (exited, {} left open)", fds.len())
+                    } else {
+                        format!("thread {pid}")
+                    },
+                ));
                 for (fd, path) in fds.iter().take(15) {
                     rows = rows.child(
                         div()
@@ -1774,6 +1775,27 @@ impl SyslumenApp {
                             .child(div().flex_1().truncate().child(path.clone())),
                     );
                 }
+            }
+        }
+        if !self.fd_report.repeated.is_empty() {
+            rows = rows.child(div().pt_3().text_sm().child("Opened more than once"));
+            for (path, count) in &self.fd_report.repeated {
+                rows = rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_1()
+                        .text_xs()
+                        .child(
+                            div()
+                                .w(px(48.))
+                                .text_right()
+                                .text_color(rgb(palette().warning))
+                                .child(format!("{count}x")),
+                        )
+                        .child(div().flex_1().truncate().child(path.clone())),
+                );
             }
         }
         rows.into_any_element()

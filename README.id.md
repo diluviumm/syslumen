@@ -61,8 +61,9 @@ berat; Syslumen adalah penjelajah desktop native.
 - Timeline per thread dengan zoom/pan, diwarnai per kategori syscall.
 - Flame graph dari stack `strace -k`, dibobot durasi syscall.
 - Ringkasan syscall per jumlah, total waktu dan jumlah error, plus process tree
-  (dari return clone/fork) dan daftar file descriptor terbuka hasil replay
-  anotasi `-y`.
+  (dari return clone/fork), daftar file descriptor terbuka hasil replay anotasi
+  `-y` (yang bocor dan yang dibuka berulang ditandai) dan baris gagal parse
+  beserta alasannya.
 - Tab Diff membandingkan trace terbuka dengan trace kedua, per syscall dan
   sebagai sequence diff (LCS) yang sudah disejajarkan. `--compare other.log`
   memuatnya dari CLI.

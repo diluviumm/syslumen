@@ -54,8 +54,9 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
 - Per-thread timeline with zoom and pan, colored by syscall category.
 - Flame graph of the `strace -k` call stacks, weighted by syscall duration.
 - Summary of syscalls by count, total time and error count, plus the process
-  tree (from clone/fork returns) and the open file descriptors replayed from
-  the `-y` annotations.
+  tree (from clone/fork returns), the open file descriptors replayed from the
+  `-y` annotations (with leaks and repeatedly opened files flagged) and the
+  unparsed lines with their reasons.
 - Diff tab comparing the open trace with a second one, syscall by syscall
   and as an aligned sequence diff (LCS). `--compare other.log` loads it from the CLI.
 - Bookmarks (`b` or the star button) and reusable saved filters.

@@ -11,16 +11,62 @@ use super::*;
 /// Open descriptors per thread: (pid, sorted (fd, path) pairs).
 pub(super) type FdTable = Vec<(u32, Vec<(i32, String)>)>;
 
-/// Builds the fd table by replaying every event of the trace.
-pub(super) fn build(trace: &Trace) -> FdTable {
+/// Syscalls whose return annotation names a resource that was opened.
+const OPENING: &[&str] = &[
+    "open",
+    "openat",
+    "openat2",
+    "creat",
+    "socket",
+    "socketpair",
+    "accept",
+    "accept4",
+    "pipe",
+    "pipe2",
+    "eventfd",
+    "eventfd2",
+    "epoll_create",
+    "epoll_create1",
+    "inotify_init",
+    "inotify_init1",
+    "memfd_create",
+    "shm_open",
+];
+
+/// Everything the Summary's file section shows.
+#[derive(Default)]
+pub(super) struct FdReport {
+    /// Last known path per descriptor, per thread.
+    pub table: FdTable,
+    /// Threads that exited while descriptors were still listed.
+    pub exited: Vec<u32>,
+    /// Paths opened more than once, most opened first.
+    pub repeated: Vec<(String, usize)>,
+}
+
+/// Builds the fd report by replaying every event of the trace.
+pub(super) fn build(trace: &Trace) -> FdReport {
     let text = trace.text.as_str();
     let mut table: HashMap<u32, std::collections::BTreeMap<i32, String>> = HashMap::new();
+    let mut exited = std::collections::BTreeSet::new();
+    let mut opens: HashMap<String, usize> = HashMap::new();
     for event in &trace.events {
         let fds = table.entry(event.pid).or_default();
+        let mut last = None;
         for (fd, path) in annotations(event.raw.as_str(text)) {
             fds.insert(fd, path.to_owned());
+            last = Some(path);
         }
-        if event.name.as_str(text) == "close"
+        let name = event.name.as_str(text);
+        if OPENING.contains(&name)
+            && let Some(path) = last
+        {
+            *opens.entry(path.to_owned()).or_default() += 1;
+        }
+        if event.kind == EventKind::Exit {
+            exited.insert(event.pid);
+        }
+        if name == "close"
             && matches!(event.ret, Ret::Int(0))
             && let Some(fd) = first_number(event.args.as_str(text))
         {
@@ -33,7 +79,19 @@ pub(super) fn build(trace: &Trace) -> FdTable {
         .map(|(pid, fds)| (pid, fds.into_iter().collect()))
         .collect();
     table.sort_by_key(|(pid, _)| *pid);
-    table
+    let exited: Vec<u32> = exited
+        .into_iter()
+        .filter(|pid| table.iter().any(|(open, _)| open == pid))
+        .collect();
+    let mut repeated: Vec<(String, usize)> =
+        opens.into_iter().filter(|(_, count)| *count > 1).collect();
+    repeated.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    repeated.truncate(10);
+    FdReport {
+        table,
+        exited,
+        repeated,
+    }
 }
 
 /// The `N<path>` annotations in one line, in order.
@@ -91,20 +149,30 @@ mod tests {
 2 10:00:00.000040 +++ exited with 0 +++
 ";
         let trace = syslumen::model::parse(text);
+        let report = build(&trace);
         assert_eq!(
-            build(&trace),
+            report.table,
             vec![(2, vec![(4, "TCP:[127.0.0.1:5000]".to_owned())])]
         );
+        // The thread exited with its socket still listed.
+        assert_eq!(report.exited, vec![2]);
     }
 
     #[test]
-    fn keeps_open_descriptors() {
+    fn keeps_open_descriptors_and_counts_repeated_opens() {
         let text = "\
 1 10:00:00.000000 openat(AT_FDCWD</tmp>, \"/a\", O_RDONLY) = 3</a> <0.000001>
 1 10:00:00.000010 openat(AT_FDCWD</tmp>, \"/b\", O_RDONLY) = 5</b> <0.000001>
-1 10:00:00.000020 close(3</a>) = 0 <0.000001>
+1 10:00:00.000020 openat(AT_FDCWD</tmp>, \"/b\", O_RDONLY) = 6</b> <0.000001>
+1 10:00:00.000030 close(3</a>) = 0 <0.000001>
 ";
         let trace = syslumen::model::parse(text);
-        assert_eq!(build(&trace), vec![(1, vec![(5, "/b".to_owned())])]);
+        let report = build(&trace);
+        assert_eq!(
+            report.table,
+            vec![(1, vec![(5, "/b".to_owned()), (6, "/b".to_owned())])]
+        );
+        assert!(report.exited.is_empty());
+        assert_eq!(report.repeated, vec![("/b".to_owned(), 2)]);
     }
 }
