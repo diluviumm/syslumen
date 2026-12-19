@@ -1,0 +1,387 @@
+use super::*;
+
+impl SyslumenApp {
+    pub(super) fn render_summary(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.summary.by_name.is_empty() {
+            return div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .gap_1()
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(muted()))
+                        .child("No syscall events to summarize"),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(palette().muted_dim))
+                        .child("Open another trace, or switch to the Events tab."),
+                )
+                .into_any_element();
+        }
+        if self.fd_generation != Some(self.trace_generation) {
+            self.fd_report = fds::build(&self.trace);
+            self.fd_generation = Some(self.trace_generation);
+        }
+        if self.process_tree_generation != Some(self.trace_generation) {
+            self.process_tree = proctree::build(&self.trace);
+            self.process_tree_generation = Some(self.trace_generation);
+        }
+        let tip = self.tip("Click to show only this syscall in the events table.", cx);
+        let max_count = self
+            .summary
+            .by_name
+            .iter()
+            .map(|a| a.count)
+            .max()
+            .unwrap_or(1)
+            .max(1) as f32;
+
+        let mut rows = div()
+            .id("summary-scroll")
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_3()
+            .flex_1()
+            .w_full()
+            .overflow_y_scroll();
+        rows = rows.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .pb_2()
+                .child(div().text_sm().child("Syscalls ranked by number of calls"))
+                .child(div().text_xs().text_color(rgb(muted())).child(
+                    "Time is the sum of the syscall durations, p95 is approximate (log2 buckets). Errors are calls that returned -1.",
+                )),
+        );
+        rows = rows.child(div().pt_3().text_sm().child("Slowest calls"));
+        if self.slowest.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No durations recorded."),
+            );
+        }
+        for &index in &self.slowest {
+            let event = &self.trace.events[index as usize];
+            let text = self.trace.text.as_str();
+            let name = event.name.as_str(text).to_owned();
+            let duration = Self::format_dur(event.dur_ns);
+            let when = Self::format_time(event.t_ns);
+            rows = rows.child(
+                activate_button(
+                    div()
+                        .id(("slowest", index))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .rounded_sm()
+                        .px_1()
+                        .hover(|style| style.bg(rgb(palette().hover))),
+                    entity.clone(),
+                    !self.modal_open(),
+                    move |this, _cx| {
+                        this.selected = Some(index as usize);
+                        this.tab = Tab::Events;
+                    },
+                )
+                .focus(|style| style.bg(rgb(palette().hover)))
+                .child(div().w(px(80.)).text_color(rgb(muted())).child(when))
+                .child(div().w(px(140.)).truncate().child(name))
+                .child(
+                    div()
+                        .w(px(80.))
+                        .text_right()
+                        .text_color(rgb(accent()))
+                        .child(duration),
+                ),
+            );
+        }
+        rows = rows.child(div().pt_3().text_sm().child("Errors by errno"));
+        if self.errno_counts.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No failed calls."),
+            );
+        }
+        for (position, (name, count)) in self.errno_counts.iter().enumerate() {
+            let query = format!("errno:{name}");
+            rows = rows.child(
+                activate_button(
+                    div()
+                        .id(("errno", position as u32))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .rounded_sm()
+                        .px_1()
+                        .hover(|style| style.bg(rgb(palette().hover))),
+                    entity.clone(),
+                    !self.modal_open(),
+                    move |this, _cx| {
+                        this.query = query.clone();
+                        this.apply_filter();
+                        this.tab = Tab::Events;
+                    },
+                )
+                .focus(|style| style.bg(rgb(palette().hover)))
+                .child(div().w(px(140.)).child(name.clone()))
+                .child(div().text_color(rgb(error_text())).child(count.to_string())),
+            );
+        }
+        rows = rows.child(
+            div()
+                .flex()
+                .gap_2()
+                .text_xs()
+                .text_color(rgb(muted()))
+                .pb_1()
+                .child(div().w(px(140.)).child("syscall"))
+                .child(div().w(px(180.)).child("share"))
+                .child(div().w(px(60.)).text_right().child("calls"))
+                .child(div().w(px(80.)).text_right().child("total time"))
+                .child(div().w(px(70.)).text_right().child("p95"))
+                .child(div().w(px(50.)).text_right().child("errors")),
+        );
+        for (index, agg) in self.summary.by_name.iter().take(40).enumerate() {
+            let frac = agg.count as f32 / max_count;
+            let name = agg.name.clone();
+            rows = rows.child(
+                activate_button(
+                    div()
+                        .id(("summary-row", index))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .rounded_sm()
+                        .px_1()
+                        .hover(|style| style.bg(rgb(palette().hover)))
+                        .tooltip(Self::tooltip_builder(tip.clone()))
+                        .tooltip_show_delay(Self::tooltip_delay()),
+                    entity.clone(),
+                    !self.modal_open(),
+                    move |this, _cx| {
+                        this.query = name.clone();
+                        this.apply_filter();
+                        this.tab = Tab::Events;
+                    },
+                )
+                .focus(|style| style.bg(rgb(palette().hover)))
+                .child(div().w(px(140.)).truncate().child(agg.name.clone()))
+                .child(
+                    div()
+                        .w(px(180.))
+                        .h(px(8.))
+                        .bg(rgb(palette().surface))
+                        .rounded_sm()
+                        .child(
+                            div()
+                                .h_full()
+                                .w(px(180. * frac))
+                                .bg(rgb(accent()))
+                                .rounded_sm(),
+                        ),
+                )
+                .child(div().w(px(60.)).text_right().child(agg.count.to_string()))
+                .child(
+                    div()
+                        .w(px(80.))
+                        .text_right()
+                        .child(Self::format_dur(Some(agg.total_ns))),
+                )
+                .child(
+                    div()
+                        .w(px(70.))
+                        .text_right()
+                        .text_color(rgb(muted()))
+                        .child(Self::format_dur(Some(agg.percentile(0.95)))),
+                )
+                .child(
+                    div()
+                        .w(px(50.))
+                        .text_right()
+                        .text_color(if agg.errors > 0 {
+                            rgb(error_text())
+                        } else {
+                            rgb(muted())
+                        })
+                        .child(agg.errors.to_string()),
+                ),
+            );
+        }
+        rows = rows.child(div().pt_3().text_sm().child("Processes"));
+        if self.process_tree.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No processes in this trace."),
+            );
+        }
+        for row in Self::process_rows(&self.process_tree, 0)
+            .into_iter()
+            .take(200)
+        {
+            rows = rows.child(row);
+        }
+
+        rows = rows.child(
+            div()
+                .pt_3()
+                .text_sm()
+                .child(format!("Unparsed lines ({})", self.trace.stats.unparsed)),
+        );
+        if self.trace.unparsed_lines.is_empty() {
+            rows = rows.child(div().text_xs().text_color(rgb(muted())).child(
+                if self.trace.stats.unparsed > 0 {
+                    "Too many to record individually."
+                } else {
+                    "Every line was parsed."
+                },
+            ));
+        }
+        for line in self.trace.unparsed_lines.iter().take(100) {
+            let text = line.raw.as_str(self.trace.text.as_str());
+            rows = rows.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .text_xs()
+                    .child(
+                        div()
+                            .w(px(150.))
+                            .flex_shrink_0()
+                            .text_color(rgb(muted()))
+                            .truncate()
+                            .child(line.reason),
+                    )
+                    .child(div().flex_1().truncate().child(text.trim_end().to_owned())),
+            );
+        }
+
+        rows = rows.child(div().pt_3().text_sm().child("Open file descriptors"));
+        if self.fd_report.table.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No -y annotations in this trace (capture with strace -y)."),
+            );
+        } else {
+            rows =
+                rows.child(div().text_xs().text_color(rgb(muted())).child(
+                    "Replayed from the -y annotations; the last known path per descriptor.",
+                ));
+            for (pid, fds) in self.fd_report.table.iter().take(6) {
+                let exited = self.fd_report.exited.contains(pid);
+                rows = rows.child(div().pt_2().text_xs().text_color(rgb(muted())).child(
+                    if exited {
+                        format!("thread {pid} (exited, {} left open)", fds.len())
+                    } else {
+                        format!("thread {pid}")
+                    },
+                ));
+                for (fd, path) in fds.iter().take(15) {
+                    rows = rows.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_1()
+                            .text_xs()
+                            .child(
+                                div()
+                                    .w(px(48.))
+                                    .text_right()
+                                    .text_color(rgb(muted()))
+                                    .child(fd.to_string()),
+                            )
+                            .child(div().flex_1().truncate().child(path.clone())),
+                    );
+                }
+            }
+        }
+        if !self.fd_report.repeated.is_empty() {
+            rows = rows.child(div().pt_3().text_sm().child("Opened more than once"));
+            for (path, count) in &self.fd_report.repeated {
+                rows = rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_1()
+                        .text_xs()
+                        .child(
+                            div()
+                                .w(px(48.))
+                                .text_right()
+                                .text_color(rgb(palette().warning))
+                                .child(format!("{count}x")),
+                        )
+                        .child(div().flex_1().truncate().child(path.clone())),
+                );
+            }
+        }
+        rows.into_any_element()
+    }
+
+    fn process_rows(nodes: &[proctree::ProcessNode], depth: usize) -> Vec<Div> {
+        let mut rows = Vec::new();
+        for node in nodes {
+            rows.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .text_xs()
+                    .child(
+                        div()
+                            .w(px(10. * depth as f32))
+                            .flex_shrink_0()
+                            .child(if depth > 0 { "└" } else { "" }),
+                    )
+                    .child(
+                        div()
+                            .w(px(64.))
+                            .text_right()
+                            .text_color(rgb(muted()))
+                            .child(node.pid.to_string()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .child(node.executable.clone().unwrap_or_default()),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgb(muted()))
+                            .child(format!("{} events", node.events)),
+                    ),
+            );
+            rows.extend(Self::process_rows(&node.children, depth + 1));
+        }
+        rows
+    }
+}

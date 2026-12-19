@@ -25,12 +25,14 @@ mod export;
 mod fds;
 mod flame;
 mod follow;
+mod help;
 mod input;
 mod keymap;
 mod panels;
 mod proctree;
 mod query;
 mod settings_ops;
+mod summary;
 mod symbols;
 mod table;
 mod theme;
@@ -705,8 +707,9 @@ impl Render for SyslumenApp {
             .text_color(rgb(text()))
             .text_size(px(match self.settings.table.font_size {
                 0 => 12.,
+                1 => 13.,
                 2 => 15.,
-                _ => 13.,
+                _ => 17.,
             }))
             .child(header)
             .children(confirm_bar)
@@ -1026,6 +1029,26 @@ mod tests {
                         .iter()
                         .any(|line| matches!(line, super::DiffLine::Removed { .. }))
                 );
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn resetting_settings_restores_defaults(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, _| {
+                app.settings.table.font_size = 3;
+                app.settings.colors.theme = super::Theme::Light;
+                app.settings
+                    .keymap
+                    .insert("errors".to_owned(), "q".to_owned());
+                app.reset_all_settings();
+                assert_eq!(app.settings.table.font_size, 1);
+                assert_eq!(app.settings.colors.theme, super::Theme::Dark);
+                assert!(app.settings.keymap.is_empty());
             })
             .unwrap();
     }

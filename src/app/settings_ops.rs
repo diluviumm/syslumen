@@ -1,5 +1,11 @@
 use super::*;
 
+/// Curated colors offered by the palette editor.
+const SWATCHES: &[u32] = &[
+    0x36c692, 0x4aa8ff, 0xb18cff, 0xff7b72, 0xffb454, 0x5ad1d1, 0xff9bd1, 0xa3e635, 0xf97316,
+    0xe879f9, 0x22d3ee, 0xfacc15, 0x94a3b8, 0x64748b, 0x1b2229, 0xffffff, 0x8b98a9, 0x0f6b48,
+];
+
 impl SyslumenApp {
     pub(super) fn toggle_bookmark(&mut self, index: usize, cx: &mut Context<Self>) {
         let mut bookmarks = (*self.bookmarks).clone();
@@ -139,6 +145,16 @@ impl SyslumenApp {
         }
     }
 
+    /// Back to factory defaults: settings, theme and palette overrides.
+    pub(super) fn reset_all_settings(&mut self) {
+        self.settings = Settings::default();
+        self.settings.save();
+        theme::set_theme(self.settings.colors.theme);
+        theme::set_overrides(Vec::new());
+        self.reset_columns();
+        self.apply_filter();
+    }
+
     pub(super) fn reset_layout(&mut self) {
         self.settings.table.detail_width = 320.0;
         self.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
@@ -220,5 +236,497 @@ impl SyslumenApp {
         self.settings.window.width = size.0;
         self.settings.window.height = size.1;
         self.save_settings_soon(cx);
+    }
+}
+
+impl SyslumenApp {
+    pub(super) fn render_settings(&self, entity: Entity<Self>) -> AnyElement {
+        let section = |title: &'static str, body: Div| {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(div().text_sm().child(title))
+                .child(body)
+        };
+        let chip = |id: &'static str,
+                    label: &'static str,
+                    active: bool,
+                    entity: Entity<Self>,
+                    apply: fn(&mut Self)| {
+            let key_entity = entity.clone();
+            div()
+                .id(id)
+                .debug_selector(move || id.into())
+                .px_3()
+                .py_1()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(if active { accent() } else { border() }))
+                .bg(rgb(if active { palette().accent_bg } else { panel() }))
+                .text_color(rgb(if active {
+                    palette().accent_soft
+                } else {
+                    text()
+                }))
+                .hover(|style| style.bg(rgb(palette().hover)))
+                .tab_stop(true)
+                .focus(|style| style.border_color(rgb(accent())))
+                .on_click(move |_, _, cx| {
+                    entity.update(cx, |this, cx| {
+                        apply(this);
+                        this.settings.save();
+                        cx.notify();
+                    });
+                })
+                .on_key_down({
+                    let entity = key_entity;
+                    move |event: &KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            entity.update(cx, |this, cx| {
+                                apply(this);
+                                this.settings.save();
+                                cx.notify();
+                            });
+                        }
+                    }
+                })
+                .child(label)
+        };
+
+        let density = self.settings.table.density;
+        let theme_choice = self.settings.colors.theme;
+        let font_size = self.settings.table.font_size;
+        let delay = self.settings.tooltip_delay_ms;
+        let restore = self.settings.window.restore_last;
+        let path = Settings::path()
+            .map(|path| path.display().to_string())
+            .unwrap_or_else(|| "~/.config/syslumen/config.json".to_owned());
+
+        div()
+            .id("settings-overlay")
+            .occlude()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .bg(rgba(0x000000cc))
+            .p_4()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .w(px(620.))
+                    .max_h_full()
+                    .rounded_lg()
+                    .bg(rgb(palette().panel))
+                    .border_1()
+                    .border_color(rgb(palette().border_strong))
+                    .shadow_lg()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px_4()
+                            .py_3()
+                            .border_b_1()
+                            .border_color(rgb(border()))
+                            .child(div().text_base().child("Settings"))
+                            .child(
+                                    activate_button(
+                                    div()
+                                        .id("close-settings")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(border()))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(palette().hover))),
+                                        entity.clone(),
+                                        true,
+                                        |this, _cx| this.show_settings = false,
+                                    )
+                                    .child("close"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_4()
+                            .p_4()
+                            .flex_1()
+                            .id("settings-scroll")
+                            .overflow_y_scroll()
+                            .child(section(
+                                "Text size",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "font-small",
+                                        "Small",
+                                        font_size == 0,
+                                        entity.clone(),
+                                        |this| this.settings.table.font_size = 0,
+                                    ))
+                                    .child(chip(
+                                        "font-medium",
+                                        "Medium",
+                                        font_size == 1,
+                                        entity.clone(),
+                                        |this| this.settings.table.font_size = 1,
+                                    ))
+                                    .child(chip(
+                                        "font-large",
+                                        "Large",
+                                        font_size == 2,
+                                        entity.clone(),
+                                        |this| this.settings.table.font_size = 2,
+                                    ))
+                                    .child(chip(
+                                        "font-huge",
+                                        "Extra large",
+                                        font_size >= 3,
+                                        entity.clone(),
+                                        |this| this.settings.table.font_size = 3,
+                                    )),
+                            ))
+                            .child(section(
+                                "Row density",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "density-compact",
+                                        Density::Compact.label(),
+                                        density == Density::Compact,
+                                        entity.clone(),
+                                        |this| this.settings.table.density = Density::Compact,
+                                    ))
+                                    .child(chip(
+                                        "density-comfortable",
+                                        Density::Comfortable.label(),
+                                        density == Density::Comfortable,
+                                        entity.clone(),
+                                        |this| this.settings.table.density = Density::Comfortable,
+                                    )),
+                            ))
+                            .child(section(
+                                "Theme",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "theme-dark",
+                                        Theme::Dark.label(),
+                                        theme_choice == Theme::Dark,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.colors.theme = Theme::Dark;
+                                            theme::set_theme(Theme::Dark);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "theme-light",
+                                        Theme::Light.label(),
+                                        theme_choice == Theme::Light,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.colors.theme = Theme::Light;
+                                            theme::set_theme(Theme::Light);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "theme-high-contrast",
+                                        Theme::HighContrast.label(),
+                                        theme_choice == Theme::HighContrast,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.colors.theme = Theme::HighContrast;
+                                            theme::set_theme(Theme::HighContrast);
+                                        },
+                                    )),
+                            ))
+                            .child(section(
+                                "Colors",
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(div().text_xs().text_color(rgb(muted())).child(
+                                        "Click a color name, then pick a new color. Every screen follows these roles.",
+                                    ))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_wrap()
+                                            .gap_1()
+                                            .children(super::theme::EDITABLE_ROLES.iter().enumerate().map(
+                                                |(position, role)| {
+                                                    let color = palette().get(role).unwrap_or(0);
+                                                    let active =
+                                                        self.editing_color == Some(position);
+                                                        activate_button(
+                                                        div()
+                                                            .id(("role", position as u32))
+                                                            .flex()
+                                                            .items_center()
+                                                            .gap_1()
+                                                            .px_2()
+                                                            .py_1()
+                                                            .rounded_md()
+                                                            .border_1()
+                                                            .border_color(rgb(if active {
+                                                                accent()
+                                                            } else {
+                                                                border()
+                                                            }))
+                                                            .bg(rgba(tint(color)))
+                                                            .text_xs()
+                                                            .hover(|style| {
+                                                                style.bg(rgb(palette().hover))
+                                                            }),
+                                                            entity.clone(),
+                                                            true,
+                                                            move |this, _cx| this.editing_color = Some(position),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .w(px(10.))
+                                                                .h(px(10.))
+                                                                .rounded_full()
+                                                                .bg(rgb(color)),
+                                                        )
+                                                        .child(role.to_string())
+                                                },
+                                            )),
+                                    )
+                                    .children(self.editing_color.and_then(|index| {
+                                        super::theme::EDITABLE_ROLES.get(index).map(|role| {
+                                            div()
+                                                .flex()
+                                                .flex_wrap()
+                                                .gap_1()
+                                                .children(SWATCHES.iter().enumerate().map(
+                                                    |(position, color)| {
+                                                        let color = *color;
+                                                        let role = (*role).to_owned();
+                                                            activate_button(
+                                                            div()
+                                                                .id(("swatch", position as u32))
+                                                                .w(px(20.))
+                                                                .h(px(20.))
+                                                                .rounded_md()
+                                                                .border_1()
+                                                                .border_color(rgb(border()))
+                                                                .bg(rgb(color))
+                                                                .hover(|style| {
+                                                                    style.border_color(rgb(accent()))
+                                                                }),
+                                                                entity.clone(),
+                                                                true,
+                                                                move |this, _cx| this.set_palette_color(&role, color),
+                                                            )
+                                                    },
+                                                ))
+                                        })
+                                    }))
+                                    .child(chip(
+                                        "reset-colors",
+                                        "Reset colors",
+                                        false,
+                                        entity.clone(),
+                                        |this| this.reset_palette(),
+                                    )),
+                            ))
+                            .child(section(
+                                "Table",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "reset-columns",
+                                        "Reset column widths",
+                                        false,
+                                        entity.clone(),
+                                        |this| this.reset_columns(),
+                                    ))
+                                    .child(chip(
+                                        "reset-layout",
+                                        "Reset panel layout",
+                                        false,
+                                        entity.clone(),
+                                        |this| this.reset_layout(),
+                                    ))
+                                    .child(chip(
+                                        "reset-all",
+                                        "Reset all settings",
+                                        false,
+                                        entity.clone(),
+                                        |this| this.reset_all_settings(),
+                                    ))
+                                    .child(chip(
+                                        "reset-table",
+                                        "Reset to the default table",
+                                        false,
+                                        entity.clone(),
+                                        |this| {
+                                            this.reset_columns();
+                                            this.sort = None;
+                                            this.query.clear();
+                                            this.errors_only = false;
+                                            this.min_duration_index = 0;
+                                            this.apply_filter();
+                                        },
+                                    )),
+                            ))
+                            .child(section(
+                                "Keyboard shortcuts",
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(div().text_xs().text_color(rgb(muted())).child(
+                                        "Click a key and press any key to change it. Esc cancels; reserved keys (arrows, Enter, Esc, 1-4, j/k) are ignored.",
+                                    ))
+                                    .children(SHORTCUTS.iter().enumerate().map(
+                                        |(position, (action, _, label))| {
+                                            let action_id = *action;
+                                            let key = self.key_for(action);
+                                            let capturing =
+                                                self.capturing_shortcut == Some(action_id);
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap_2()
+                                                .text_xs()
+                                                .child(div().flex_1().child(*label))
+                                                .child(
+                                                        activate_button(
+                                                        div()
+                                                            .id(("key", position as u32))
+                                                            .px_2()
+                                                            .py_1()
+                                                            .rounded_md()
+                                                            .border_1()
+                                                            .border_color(rgb(if capturing {
+                                                                accent()
+                                                            } else {
+                                                                border()
+                                                            }))
+                                                            .bg(rgb(if capturing {
+                                                                palette().accent_bg
+                                                            } else {
+                                                                panel()
+                                                            }))
+                                                            .text_color(rgb(if capturing {
+                                                                accent()
+                                                            } else {
+                                                                text()
+                                                            }))
+                                                            .hover(|style| {
+                                                                style.bg(rgb(palette().hover))
+                                                            }),
+                                                            entity.clone(),
+                                                            true,
+                                                            move |this, _cx| this.capturing_shortcut = Some(action_id),
+                                                        )
+                                                        .child(if capturing {
+                                                            "press a key...".to_owned()
+                                                        } else {
+                                                            key
+                                                        }),
+                                                )
+                                        },
+                                    )),
+                            ))
+                            .child(section(
+                                "Tooltip delay",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "tip-instant",
+                                        "Instant",
+                                        delay == 0,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.tooltip_delay_ms = 0;
+                                            TOOLTIP_DELAY_MS.store(0, Ordering::Relaxed);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "tip-normal",
+                                        "Normal (600 ms)",
+                                        delay == 600,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.tooltip_delay_ms = 600;
+                                            TOOLTIP_DELAY_MS.store(600, Ordering::Relaxed);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "tip-slow",
+                                        "Slow (1.2 s)",
+                                        delay == 1200,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.tooltip_delay_ms = 1200;
+                                            TOOLTIP_DELAY_MS.store(1200, Ordering::Relaxed);
+                                        },
+                                    )),
+                            ))
+                            .child(section(
+                                "Restore the last trace on launch",
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(chip(
+                                        "restore-on",
+                                        "On",
+                                        restore,
+                                        entity.clone(),
+                                        |this| this.settings.window.restore_last = true,
+                                    ))
+                                    .child(chip(
+                                        "restore-off",
+                                        "Off",
+                                        !restore,
+                                        entity.clone(),
+                                        |this| this.settings.window.restore_last = false,
+                                    )),
+                            ))
+                            .child(section(
+                                "About",
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .text_xs()
+                                    .text_color(rgb(muted()))
+                                    .child(format!(
+                                        "Syslumen {} - MIT license",
+                                        env!("CARGO_PKG_VERSION")
+                                    ))
+                                    .child(format!("Repository: {}", env!("CARGO_PKG_REPOSITORY")))
+                                    .child(
+                                        "A native syscall trace explorer built with Rust and GPUI.",
+                                    ),
+                            ))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(muted()))
+                                    .child(format!("Saved to {path}")),
+                            ),
+                    ),
+            )
+            .into_any_element()
     }
 }

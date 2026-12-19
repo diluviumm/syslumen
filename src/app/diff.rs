@@ -311,6 +311,270 @@ fn backtrack(trace: &[Vec<isize>], n: isize, m: isize, last_d: isize, offset: is
     ops
 }
 
+impl SyslumenApp {
+    pub(super) fn render_diff(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let tip_compare = self.tip("Choose a second trace to compare against the open one.", cx);
+        let focusable = !self.modal_open();
+        let compare_entity = entity.clone();
+        let compare_button = move || {
+            let entity = compare_entity.clone();
+            activate_button(
+                div()
+                    .id("compare-button")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(border()))
+                    .bg(rgb(panel()))
+                    .text_xs()
+                    .hover(|style| style.bg(rgb(palette().hover)))
+                    .tooltip(Self::tooltip_builder(tip_compare.clone()))
+                    .tooltip_show_delay(Self::tooltip_delay()),
+                entity.clone(),
+                focusable,
+                move |this, cx| this.pick_compare(cx),
+            )
+            .child("Compare with a trace...")
+        };
+
+        let label = self
+            .compare_label
+            .clone()
+            .unwrap_or_else(|| "comparison".into());
+        let divergence = self.sequence_divergence();
+        let Some(data) = self.diff_data() else {
+            return div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .size_full()
+                .text_color(rgb(muted()))
+                .child(
+                    div()
+                        .text_lg()
+                        .text_color(rgb(text()))
+                        .child("Compare two traces"),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .child("Open a second trace to see per-syscall differences."),
+                )
+                .child(compare_button())
+                .into_any_element();
+        };
+
+        let rows = &data.rows;
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_2()
+            .border_b_1()
+            .border_color(rgb(border()))
+            .child(div().text_sm().child(format!("Diff against {label}")))
+            .child(compare_button())
+            .child(
+                activate_button(
+                    div()
+                        .id("clear-compare")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(border()))
+                        .text_xs()
+                        .hover(|style| style.bg(rgb(palette().hover))),
+                    entity.clone(),
+                    focusable,
+                    |this, _cx| {
+                        this.compare = None;
+                        this.compare_label = None;
+                        this.tab = Tab::Events;
+                    },
+                )
+                .child("clear"),
+            );
+
+        let sequence_note = match divergence {
+            None => div()
+                .px_3()
+                .py_2()
+                .text_xs()
+                .text_color(rgb(accent()))
+                .child("No sequence difference in the first 100k events."),
+            Some((index, a, b)) => div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .px_3()
+                .py_2()
+                .text_xs()
+                .child(format!("First sequence difference at event #{}", index + 1))
+                .child(div().text_color(rgb(muted())).child(format!("this:  {a}")))
+                .child(div().text_color(rgb(muted())).child(format!("other: {b}"))),
+        };
+
+        let table_header = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_1()
+            .text_xs()
+            .text_color(rgb(muted()))
+            .border_b_1()
+            .border_color(rgb(border()))
+            .child(div().w(px(180.)).child("syscall"))
+            .child(div().w(px(72.)).text_right().child("this"))
+            .child(div().w(px(72.)).text_right().child("other"))
+            .child(div().w(px(72.)).text_right().child("delta"))
+            .child(div().w(px(96.)).text_right().child("this time"))
+            .child(div().w(px(96.)).text_right().child("other time"))
+            .child(div().flex_1().text_right().child("errors"));
+
+        let table = div()
+            .id("diff-table")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .overflow_y_scroll()
+            .children(rows.iter().map(|row| {
+                let delta = row.base_calls as i64 - row.other_calls as i64;
+                let error_delta = row.base_errors as i64 - row.other_errors as i64;
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .px_3()
+                    .py_1()
+                    .text_xs()
+                    .border_b_1()
+                    .border_color(rgb(palette().surface))
+                    .child(div().w(px(180.)).truncate().child(row.name.clone()))
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_right()
+                            .child(row.base_calls.to_string()),
+                    )
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_right()
+                            .child(row.other_calls.to_string()),
+                    )
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .text_right()
+                            .text_color(rgb(if delta > 0 {
+                                accent()
+                            } else if delta < 0 {
+                                muted()
+                            } else {
+                                text()
+                            }))
+                            .child(format!("{delta:+}")),
+                    )
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .text_right()
+                            .child(Self::format_dur(Some(row.base_ns))),
+                    )
+                    .child(
+                        div()
+                            .w(px(96.))
+                            .text_right()
+                            .child(Self::format_dur(Some(row.other_ns))),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_right()
+                            .text_color(rgb(if error_delta > 0 {
+                                error_text()
+                            } else {
+                                muted()
+                            }))
+                            .child(format!("{error_delta:+}")),
+                    )
+            }));
+
+        let sequence_section = div()
+            .flex()
+            .flex_col()
+            .border_t_1()
+            .border_color(rgb(border()))
+            .child(
+                div()
+                    .px_3()
+                    .py_1()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child(format!(
+                        "Sequence diff: {} events aligned{}",
+                        data.compared,
+                        if data.sequence_truncated {
+                            " (truncated)"
+                        } else {
+                            ""
+                        }
+                    )),
+            )
+            .child(
+                div()
+                    .id("sequence-diff")
+                    .flex()
+                    .flex_col()
+                    .max_h(px(200.))
+                    .overflow_y_scroll()
+                    .px_3()
+                    .pb_2()
+                    .children(data.sequence.iter().map(|line| {
+                        match line {
+                            DiffLine::Equal { len } => div()
+                                .text_xs()
+                                .text_color(rgb(muted()))
+                                .child(format!("= {len} unchanged")),
+                            DiffLine::Removed { index, text } => div()
+                                .text_xs()
+                                .text_color(rgb(error_text()))
+                                .child(format!("- #{} {text}", index + 1)),
+                            DiffLine::Added { index, text } => div()
+                                .text_xs()
+                                .text_color(rgb(accent()))
+                                .child(format!("+ #{} {text}", index + 1)),
+                            DiffLine::Note(note) => div()
+                                .text_xs()
+                                .text_color(rgb(palette().warning))
+                                .child(note.clone()),
+                        }
+                    })),
+            );
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .child(header)
+            .child(sequence_note)
+            .child(table_header)
+            .child(table)
+            .child(sequence_section)
+            .into_any_element()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -15,6 +15,11 @@ All notable changes to Syslumen are documented here. The format follows
 - `--filter <QUERY>`, `--errors` and `--min-duration <US>` open the GUI with
   that filter already applied.
 
+### Added
+
+- An Extra large text size, an About section in Settings (version, license,
+  repository) and a "Reset all settings" action.
+
 ### Fixed
 
 - A corrupt config file is moved aside (`config.json.broken`) instead of being

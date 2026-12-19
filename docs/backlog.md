@@ -75,12 +75,9 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Tooltips on every control (some new ones have none). **[S]**
 - [ ] Disabled states for controls with no trace. **[S]**
 - [ ] Colour-blind safe palette option. **[M]**
-- [ ] More text sizes and a reduce-motion setting. **[S]**
 - [ ] High-DPI scaling check.
 - [ ] Focus ring consistency pass. **[S]**
-- [ ] Settings search and "reset all settings". **[S]**
 - [ ] Import/export the settings file. **[S]**
-- [ ] In-app About box (version, links, license). **[S]**
 - [ ] Localisation (the UI is English only). **[L]**
 
 ## Performance and scale
