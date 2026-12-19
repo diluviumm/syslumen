@@ -441,6 +441,7 @@ impl SyslumenApp {
                     .text_color(rgb(error_text()))
                     .child("errors only")
                     .tab_stop(!modal)
+                    .role(Role::Button)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -485,6 +486,7 @@ impl SyslumenApp {
                         format!(">= {}", Self::format_dur(Some(min_duration)))
                     })
                     .tab_stop(!modal)
+                    .role(Role::Button)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -574,6 +576,7 @@ impl SyslumenApp {
                     .text_color(rgb(palette().button))
                     .child(format!("bookmarks ({bookmark_count})"))
                     .tab_stop(!modal)
+                    .role(Role::Button)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -634,6 +637,7 @@ impl SyslumenApp {
                     .text_color(rgb(palette().button))
                     .child(format!("notes ({note_count})"))
                     .tab_stop(!modal)
+                    .role(Role::Button)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -669,6 +673,7 @@ impl SyslumenApp {
                     .text_color(rgb(accent()))
                     .child(if follow { "following" } else { "follow" })
                     .tab_stop(!modal)
+                    .role(Role::Button)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -699,6 +704,7 @@ impl SyslumenApp {
                     })
                     .child("Export")
                     .tab_stop(!modal)
+                    .role(Role::Button)
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {

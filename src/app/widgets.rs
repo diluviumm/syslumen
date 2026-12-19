@@ -167,6 +167,7 @@ pub(super) fn activate_button(
     let click_entity = entity.clone();
     let click_action = action.clone();
     el.tab_stop(focusable)
+        .role(Role::Button)
         .focus(|style| style.border_color(rgb(accent())))
         .on_click(move |_, _, cx| {
             click_entity.update(cx, |this, cx| {
