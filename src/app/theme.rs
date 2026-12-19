@@ -135,6 +135,39 @@ pub(super) static HIGH_CONTRAST: Palette = Palette {
     cat_lock: 0xff9999,
 };
 
+/// Okabe-Ito hues: distinguishable with any common colour vision deficiency.
+/// The surfaces match the dark theme; only the signalling colours change.
+pub(super) static COLOR_BLIND: Palette = Palette {
+    bg: 0x0e1116,
+    row_alt: 0x10151b,
+    panel: 0x11161d,
+    surface: 0x151c24,
+    canvas: 0x0b0f14,
+    border: 0x1f2731,
+    border_strong: 0x2a3440,
+    text: 0xd7dde6,
+    text_strong: 0xe6edf3,
+    muted: 0x8b98a9,
+    muted_dim: 0x6b7686,
+    accent: 0x56b4e9,
+    accent_soft: 0xa8d8f2,
+    accent_bg: 0x12303c,
+    accent_hover: 0x1a4050,
+    button: 0x56b4e9,
+    hover: 0x1b2430,
+    selected: 0x1b2a3a,
+    error_text: 0xe69f00,
+    error_bg: 0x2a2010,
+    error_border: 0x4a3a18,
+    warning: 0xf0e442,
+    warning_bg: 0x2a2810,
+    warning_border: 0x4a4620,
+    cat_file: 0x4da6ff,
+    cat_net: 0x009e73,
+    cat_mem: 0xcc79a7,
+    cat_lock: 0xd55e00,
+};
+
 static ACTIVE: AtomicU8 = AtomicU8::new(0);
 
 macro_rules! palette_roles {
@@ -214,6 +247,7 @@ pub(super) fn palette() -> Palette {
     let base = match ACTIVE.load(Ordering::Relaxed) {
         1 => &LIGHT,
         2 => &HIGH_CONTRAST,
+        3 => &COLOR_BLIND,
         _ => &DARK,
     };
     if !HAS_OVERRIDES.load(Ordering::Relaxed) {
@@ -234,6 +268,7 @@ pub(super) fn set_theme(theme: Theme) {
             Theme::Dark => 0,
             Theme::Light => 1,
             Theme::HighContrast => 2,
+            Theme::ColorBlind => 3,
         },
         Ordering::Relaxed,
     );
@@ -288,6 +323,7 @@ mod tests {
             ("dark", DARK),
             ("light", LIGHT),
             ("high contrast", HIGH_CONTRAST),
+            ("color blind", COLOR_BLIND),
         ] {
             for (label, color) in [
                 ("text", palette.text),

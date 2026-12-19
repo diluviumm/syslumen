@@ -21,7 +21,7 @@ Missing keys fall back to the defaults, so a partial file is fine.
 | `font_size` | number | Table font size |
 | `export_format` | `"csv"` \| `"json"` \| `"markdown"` \| `"html"` \| `"chrome"` | Default format of the Export menu (`chrome` is Chrome trace-event JSON) |
 | `window_width`, `window_height` | number | Last window size |
-| `theme` | `"dark"` \| `"light"` \| `"highcontrast"` | Base palette |
+| `theme` | `"dark"` \| `"light"` \| `"highcontrast"` \| `"colorblind"` | Base palette (`colorblind` uses the Okabe-Ito hues) |
 | `column_widths` | number[5] | time, pid, syscall, result, duration |
 | `args_width` | number | Width of the args column |
 | `detail_width` | number | Width of the event detail pane |

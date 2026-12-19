@@ -367,6 +367,7 @@ impl SyslumenApp {
                                 "Text size",
                                 div()
                                     .flex()
+                                    .flex_wrap()
                                     .gap_2()
                                     .child(chip(
                                         "font-small",
@@ -421,6 +422,7 @@ impl SyslumenApp {
                                 "Theme",
                                 div()
                                     .flex()
+                                    .flex_wrap()
                                     .gap_2()
                                     .child(chip(
                                         "theme-dark",
@@ -450,6 +452,16 @@ impl SyslumenApp {
                                         |this| {
                                             this.settings.colors.theme = Theme::HighContrast;
                                             theme::set_theme(Theme::HighContrast);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "theme-color-blind",
+                                        Theme::ColorBlind.label(),
+                                        theme_choice == Theme::ColorBlind,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.colors.theme = Theme::ColorBlind;
+                                            theme::set_theme(Theme::ColorBlind);
                                         },
                                     )),
                             ))
@@ -593,7 +605,7 @@ impl SyslumenApp {
                                     .flex_col()
                                     .gap_1()
                                     .child(div().text_xs().text_color(rgb(muted())).child(
-                                        "Click a key and press any key to change it. Esc cancels; reserved keys (arrows, Enter, Esc, 1-4, j/k) are ignored.",
+                                        "Click a key and press any key to change it. Esc cancels; reserved keys (arrows, Enter, Esc, 1-5, j/k) are ignored.",
                                     ))
                                     .children(SHORTCUTS.iter().enumerate().map(
                                         |(position, (action, _, label))| {

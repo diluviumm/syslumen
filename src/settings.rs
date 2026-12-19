@@ -36,6 +36,7 @@ pub enum Theme {
     Dark,
     Light,
     HighContrast,
+    ColorBlind,
 }
 
 impl Theme {
@@ -44,6 +45,7 @@ impl Theme {
             Self::Dark => "Dark",
             Self::Light => "Light",
             Self::HighContrast => "High contrast",
+            Self::ColorBlind => "Color-blind safe",
         }
     }
 }

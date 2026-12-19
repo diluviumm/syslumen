@@ -74,7 +74,6 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Live-region announcement for filter counts. ****[blocked]**** gpui 0.3.0.
 - [ ] Tooltips on every control (some new ones have none). **[S]**
 - [ ] Disabled states for controls with no trace. **[S]**
-- [ ] Colour-blind safe palette option. **[M]**
 - [ ] High-DPI scaling check.
 - [ ] Focus ring consistency pass. **[S]**
 - [ ] Import/export the settings file. **[S]**

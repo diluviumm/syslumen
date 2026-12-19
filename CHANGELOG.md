@@ -19,6 +19,7 @@ All notable changes to Syslumen are documented here. The format follows
 
 - An Extra large text size, an About section in Settings (version, license,
   repository) and a "Reset all settings" action.
+- A colour-blind safe theme using the Okabe-Ito hues (Settings -> Theme).
 
 ### Fixed
 
