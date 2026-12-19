@@ -74,6 +74,13 @@ aggregation):
 |---|---|---|---|
 | 115 MB | 975,000 | 398 ms | 300 MB |
 
+Memory grows linearly with the file: with `--summary` on synthetic traces, a
+100 MB trace (1.07M events) peaks at 296 MB RSS in 1.7 s and a 200 MB one
+(2.13M events) at 585 MB in 3.2 s. That is about 2.9x the file size - the
+mmapped text plus roughly 190 bytes per event - so the 1.5 GB warning
+threshold means about 4.4 GB of RAM and the 4 GB span limit about 12 GB.
+The GUI adds the visible index and lanes (8 bytes per event) on top.
+
 Release profile: `lto = "thin"`, `codegen-units = 1`, `strip = true`. Measured on
 this machine: binary 39.5 MB -> 24.9 MB, parse 100k lines 34.9 -> 31.4 ms,
 summary 3.14 -> 2.70 ms, lane grouping 1.48 -> 0.94 ms.

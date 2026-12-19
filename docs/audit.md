@@ -22,8 +22,9 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
       every keystroke.
 - [ ] Filtering rebuilds `visible` from scratch on each change; incremental
       filtering would help very large traces.
-- [ ] Large-file path: check memory use on a multi-GB trace (the app warns
-      above 1.5 GB).
+- [x] Memory scales linearly: 100 MB -> 296 MB RSS, 200 MB -> 585 MB
+      (about 2.9x the file), so 1.5 GB needs ~4.4 GB and 4 GB ~12 GB. The
+      4 GB span guard has its own test. Recorded in docs/architecture.md.
 
 ## Accessibility
 

@@ -1431,6 +1431,27 @@ mod tests {
     }
 
     #[gpui::test]
+    fn rejects_traces_over_the_span_limit(cx: &mut gpui::TestAppContext) {
+        let path = std::env::temp_dir().join(format!("syslumen-over4g-{}.log", std::process::id()));
+        let file = std::fs::File::create(&path).unwrap();
+        // Sparse: past the 4 GB span limit, no disk blocks.
+        file.set_len(4_300_000_000).unwrap();
+        drop(file);
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, cx| {
+                app.open_paths(std::slice::from_ref(&path), cx);
+                assert!(app.pending_open.is_none());
+                assert!(matches!(app.error, Some(super::AppError::File { .. })));
+                app.error = None;
+            })
+            .unwrap();
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[gpui::test]
     fn warns_before_opening_huge_traces(cx: &mut gpui::TestAppContext) {
         let path = std::env::temp_dir().join(format!("syslumen-huge-{}.log", std::process::id()));
         let file = std::fs::File::create(&path).unwrap();
