@@ -94,7 +94,6 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Fuzz the exporters and the flame/process/fd aggregators. **[S]**
 - [ ] Clean up the strace temp dir if the process is killed mid-run. **[S]**
 - [ ] HTML export: add a CSP and highlight the in-page filter hits. **[S]**
-- [ ] SBOM in the release artifacts. **[S]**
 - [ ] Review the two unsafe blocks (mmap, from_utf8_unchecked) once more. **[S]**
 
 ## Developer
@@ -128,7 +127,6 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] `cargo publish` step in the release workflow (with a token secret). **[?]**
 - [ ] Release script that bumps the version everywhere.
 - [ ] README walkthrough with a real trace and its output.
-- [ ] User guide: getting started, FAQ, troubleshooting. **[M]**
 - [ ] Document the HTML and Chrome trace exports with examples. **[S]**
 - [ ] Architecture doc kept in sync (it is updated per change now). **[S]**
 

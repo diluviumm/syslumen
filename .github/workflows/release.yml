@@ -28,6 +28,8 @@ jobs:
         run: ./packaging/build-appimage.sh
       - name: Checksums
         run: ./packaging/checksums.sh > dist/SHA256SUMS
+      - name: SBOM
+        run: python3 packaging/sbom.py > dist/syslumen-sbom.cdx.json
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,5 +39,6 @@ jobs:
             dist/Syslumen-x86_64.AppImage \
             docs/tour.mp4 \
             dist/SHA256SUMS \
+            dist/syslumen-sbom.cdx.json \
             --title "Syslumen ${GITHUB_REF_NAME#v}" \
             --generate-notes

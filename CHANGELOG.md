@@ -72,6 +72,12 @@ All notable changes to Syslumen are documented here. The format follows
 - One `TraceCache` replaces the per-view generation fields, notes are shared
   behind an `Arc`, and the visible index is pre-sized.
 
+### Added
+
+- `docs/faq.md` answers common capture, display, export and configuration
+  problems, and the README links it.
+- Releases attach a CycloneDX SBOM (`packaging/sbom.py`).
+
 ### Fixed
 
 - An open modal occludes the window behind it, so background rows no longer
