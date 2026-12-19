@@ -32,7 +32,8 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 - [ ] The row tab stop follows the selection, but Tab does not move the
       selection when it enters the table.
 - [ ] Screen-reader announcement when the filter changes the visible count.
-- [ ] Check contrast of the muted text on the light theme (WCAG AA).
+- [x] Contrast of text, muted and error on the background is asserted for
+      every theme (WCAG AA) by a test in `theme.rs`.
 
 ## UI / UX
 
@@ -59,8 +60,8 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 - [x] Release workflow signs the tag build; install script verifies SHA256SUMS.
 - [ ] Fuzz the parser against truncated strace lines (the property tests cover
       some invariants only).
-- [ ] Check that a malicious trace file cannot panic the app (truncated UTF-8,
-      absurd durations, huge pids).
+- [x] `tests/robustness.rs` feeds truncated lines, absurd numbers and odd
+      escapes to the parser and the summaries.
 
 ## Packaging / docs
 

@@ -238,3 +238,46 @@ pub(super) fn set_theme(theme: Theme) {
         Ordering::Relaxed,
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn luminance(color: u32) -> f32 {
+        let channel = |c: u32| {
+            let c = c as f32 / 255.0;
+            if c <= 0.03928 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel((color >> 16) & 0xff)
+            + 0.7152 * channel((color >> 8) & 0xff)
+            + 0.0722 * channel(color & 0xff)
+    }
+
+    fn contrast(a: u32, b: u32) -> f32 {
+        let (l1, l2) = (luminance(a), luminance(b));
+        let (high, low) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
+        (high + 0.05) / (low + 0.05)
+    }
+
+    #[test]
+    fn themes_meet_wcag_aa_for_text() {
+        for (name, palette) in [
+            ("dark", DARK),
+            ("light", LIGHT),
+            ("high contrast", HIGH_CONTRAST),
+        ] {
+            for (label, color) in [
+                ("text", palette.text),
+                ("muted", palette.muted),
+                ("error", palette.error_text),
+            ] {
+                let ratio = contrast(color, palette.bg);
+                assert!(ratio >= 4.5, "{name}: {label} on bg is {ratio:.2}:1");
+            }
+        }
+    }
+}
