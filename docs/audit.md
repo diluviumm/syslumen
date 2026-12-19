@@ -18,10 +18,11 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 ## Performance
 
 - [x] `palette()` skipped the override lock when nothing is overridden.
-- [ ] `render_filter_bar` clones the trace and re-formats several labels on
-      every keystroke.
-- [ ] Filtering rebuilds `visible` from scratch on each change; incremental
-      filtering would help very large traces.
+- [x] `render_filter_bar` no longer clones the trace (only the focus
+      handle); labels are formatted in place.
+- [x] Filtering is incremental: `apply_filter` reuses the previous visible
+      list when the query can only narrow it (`query_refines`, guarded by
+      `trace_generation`), with tests comparing it to a full rebuild.
 - [x] Memory scales linearly: 100 MB -> 296 MB RSS, 200 MB -> 585 MB
       (about 2.9x the file), so 1.5 GB needs ~4.4 GB and 4 GB ~12 GB. The
       4 GB span guard has its own test. Recorded in docs/architecture.md.
@@ -43,10 +44,9 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 - [x] Header redesigned (no product name, home first, stat pills).
 - [x] Settings capped to the screen, colour editor, shortcut editor.
 - [x] Column drag matches the cursor; args is resizable; reset buttons.
-- [ ] Detail pane: the raw line and arguments can be very long; consider
-      wrapping instead of horizontal squeeze.
-- [ ] Empty states for the timeline and summary tabs.
-- [ ] The welcome screen could list recent files more prominently.
+- [x] Detail pane wraps long raw lines and arguments (`soft_wrap`).
+- [x] Empty states for the timeline and summary tabs.
+- [x] The welcome screen lists recent files as full-width rows (name + path).
 - [x] Chip colours stay one `button` colour (Mael, 2026-12-19).
 
 ## Developer
