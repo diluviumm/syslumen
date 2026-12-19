@@ -375,6 +375,7 @@ impl SyslumenApp {
         self.loaded = false;
         self.loading = false;
         self.error = None;
+        self.source_display = None;
         self.label = "no trace open".into();
         self.trace = Arc::new(Trace {
             text: TraceText::Owned(String::new()),
