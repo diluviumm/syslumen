@@ -37,36 +37,86 @@ impl SyslumenApp {
         }
     }
 
-    pub(super) fn diff_rows(&self) -> Option<Vec<DiffRow>> {
-        let other = self.compare.as_ref()?;
-        let other_summary = other.summary();
-        let mut map: HashMap<&str, DiffRow> = HashMap::new();
-        for agg in &self.summary.by_name {
-            let row = map.entry(agg.name.as_str()).or_insert_with(|| DiffRow {
-                name: agg.name.clone(),
-                ..DiffRow::default()
-            });
-            row.base_calls = agg.count;
-            row.base_ns = agg.total_ns;
-            row.base_errors = agg.errors;
-        }
-        for agg in &other_summary.by_name {
-            let row = map.entry(agg.name.as_str()).or_insert_with(|| DiffRow {
-                name: agg.name.clone(),
-                ..DiffRow::default()
-            });
-            row.other_calls = agg.count;
-            row.other_ns = agg.total_ns;
-            row.other_errors = agg.errors;
-        }
-        let mut rows: Vec<DiffRow> = map.into_values().collect();
-        rows.sort_by(|a, b| {
-            let a_delta = (a.base_calls as i64 - a.other_calls as i64).unsigned_abs();
-            let b_delta = (b.base_calls as i64 - b.other_calls as i64).unsigned_abs();
-            b_delta.cmp(&a_delta).then_with(|| a.name.cmp(&b.name))
-        });
-        Some(rows)
+    /// Summary comparison plus aligned sequence diff, or `None` when nothing
+    /// is compared yet or the background build has not finished.
+    pub(super) fn diff_data(&self) -> Option<&DiffData> {
+        let key = self.diff_key()?;
+        self.diff.ready(&key)
     }
+
+    /// Starts the background build when the cached diff is stale.
+    pub(super) fn prepare_diff(&mut self, cx: &mut Context<Self>) {
+        let Some(key) = self.diff_key() else {
+            return;
+        };
+        if self.diff.ready(&key).is_some() || self.diff.is_pending() {
+            return;
+        }
+        self.diff = cache::Derived::Pending;
+        let base = self.trace.clone();
+        let other = self.compare.clone().expect("the key needs a comparison");
+        cx.spawn(async move |this, cx| {
+            let data = cx
+                .background_executor()
+                .spawn(async move { DiffData::compute(&base, &other) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.diff.set(key, data);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn diff_key(&self) -> Option<(u64, usize)> {
+        let other = self.compare.as_ref()?;
+        Some((self.trace_generation, Arc::as_ptr(other) as usize))
+    }
+}
+
+impl DiffData {
+    fn compute(base: &Trace, other: &Trace) -> Self {
+        let rows = diff_rows(base, other);
+        let (sequence, sequence_truncated, compared) = align_traces(base, other);
+        Self {
+            rows,
+            sequence,
+            sequence_truncated,
+            compared,
+        }
+    }
+}
+
+fn diff_rows(base: &Trace, other: &Trace) -> Vec<DiffRow> {
+    let base_summary = base.summary();
+    let other_summary = other.summary();
+    let mut map: HashMap<&str, DiffRow> = HashMap::new();
+    for agg in &base_summary.by_name {
+        let row = map.entry(agg.name.as_str()).or_insert_with(|| DiffRow {
+            name: agg.name.clone(),
+            ..DiffRow::default()
+        });
+        row.base_calls = agg.count;
+        row.base_ns = agg.total_ns;
+        row.base_errors = agg.errors;
+    }
+    for agg in &other_summary.by_name {
+        let row = map.entry(agg.name.as_str()).or_insert_with(|| DiffRow {
+            name: agg.name.clone(),
+            ..DiffRow::default()
+        });
+        row.other_calls = agg.count;
+        row.other_ns = agg.total_ns;
+        row.other_errors = agg.errors;
+    }
+    let mut rows: Vec<DiffRow> = map.into_values().collect();
+    rows.sort_by(|a, b| {
+        let a_delta = (a.base_calls as i64 - a.other_calls as i64).unsigned_abs();
+        let b_delta = (b.base_calls as i64 - b.other_calls as i64).unsigned_abs();
+        b_delta.cmp(&a_delta).then_with(|| a.name.cmp(&b.name))
+    });
+    rows
 }
 
 #[derive(Clone, Debug, Default)]
@@ -122,33 +172,7 @@ pub(super) struct DiffData {
     pub compared: usize,
 }
 
-impl SyslumenApp {
-    /// Summary comparison plus aligned sequence diff, cached until the trace
-    /// or the comparison changes.
-    pub(super) fn diff_data(&mut self) -> Option<&DiffData> {
-        let other = self.compare.clone()?;
-        let key = (self.trace_generation, Arc::as_ptr(&other) as usize);
-        let fresh = self
-            .diff_cache
-            .as_ref()
-            .is_some_and(|(generation, pointer, _)| (*generation, *pointer) == key);
-        if !fresh {
-            let rows = self.diff_rows().unwrap_or_default();
-            let (sequence, sequence_truncated, compared) = align_traces(&self.trace, &other);
-            self.diff_cache = Some((
-                key.0,
-                key.1,
-                DiffData {
-                    rows,
-                    sequence,
-                    sequence_truncated,
-                    compared,
-                },
-            ));
-        }
-        self.diff_cache.as_ref().map(|(_, _, data)| data)
-    }
-}
+impl SyslumenApp {}
 
 fn align_traces(base: &Trace, other: &Trace) -> (Vec<DiffLine>, bool, usize) {
     let limit = MAX_COMPARE_EVENTS
@@ -342,12 +366,7 @@ impl SyslumenApp {
             .child("Compare with a trace...")
         };
 
-        let label = self
-            .compare_label
-            .clone()
-            .unwrap_or_else(|| "comparison".into());
-        let divergence = self.sequence_divergence();
-        let Some(data) = self.diff_data() else {
+        if self.compare.is_none() {
             return div()
                 .flex()
                 .flex_col()
@@ -368,6 +387,24 @@ impl SyslumenApp {
                         .child("Open a second trace to see per-syscall differences."),
                 )
                 .child(compare_button())
+                .into_any_element();
+        }
+        let label = self
+            .compare_label
+            .clone()
+            .unwrap_or_else(|| "comparison".into());
+        let divergence = self.sequence_divergence();
+        self.prepare_diff(cx);
+        let Some(data) = self.diff_data() else {
+            return div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .text_xs()
+                .text_color(rgb(muted()))
+                .child("Computing the diff...")
                 .into_any_element();
         };
 

@@ -81,8 +81,9 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Performance and scale
 
-- [ ] Background computation for diff, fd table, process tree and flame layout
-      (they are computed on the UI thread, cached per generation). **[M]**
+- [x] Background computation for the flame graph and the diff: both are
+      built on the background executor with a `Derived` cache and a
+      "Computing..." placeholder; the light fd/process tables stay synchronous.
 - [ ] Loading progress bar and a cancel button for huge traces. **[M]**
 - [ ] Intern syscall names to shrink per-event memory. **[M]**
 - [ ] Multi-file merge by mmap instead of copying all text. **[M]**

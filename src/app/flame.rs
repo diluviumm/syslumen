@@ -120,17 +120,41 @@ impl SyslumenApp {
         _entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let _ = cx;
         let generation = self.trace_generation;
-        let trace = &self.trace;
-        let data = self.flame.get(generation, || {
-            let (tree, total_ns, stacks) = build(trace);
-            FlameData {
-                tree,
-                total_ns,
-                stacks,
-            }
-        });
+        if self.flame.ready(&generation).is_none() && !self.flame.is_pending() {
+            self.flame = cache::Derived::Pending;
+            let trace = self.trace.clone();
+            cx.spawn(async move |this, cx| {
+                let data = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let (tree, total_ns, stacks) = build(&trace);
+                        FlameData {
+                            tree,
+                            total_ns,
+                            stacks,
+                        }
+                    })
+                    .await;
+                this.update(cx, |this, cx| {
+                    this.flame.set(generation, data);
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
+        let Some(data) = self.flame.ready(&generation) else {
+            return div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .text_xs()
+                .text_color(rgb(muted()))
+                .child("Computing the flame graph...")
+                .into_any_element();
+        };
 
         if data.total_ns == 0 {
             let (title, hint) = if self.trace.events.is_empty() {

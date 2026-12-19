@@ -267,8 +267,8 @@ pub struct SyslumenApp {
     trace_generation: u64,
     fd_report: cache::TraceCache<fds::FdReport>,
     process_tree: cache::TraceCache<Vec<proctree::ProcessNode>>,
-    flame: cache::TraceCache<flame::FlameData>,
-    diff_cache: Option<(u64, usize, DiffData)>,
+    flame: cache::Derived<u64, flame::FlameData>,
+    diff: cache::Derived<(u64, usize), DiffData>,
     symbol_cache: HashMap<symbols::FrameKey, Option<symbols::Location>>,
 }
 
@@ -367,8 +367,8 @@ impl SyslumenApp {
             trace_generation: 0,
             fd_report: cache::TraceCache::default(),
             process_tree: cache::TraceCache::default(),
-            flame: cache::TraceCache::default(),
-            diff_cache: None,
+            flame: cache::Derived::default(),
+            diff: cache::Derived::default(),
             symbol_cache: HashMap::new(),
         };
         this.apply_filter();
@@ -508,7 +508,7 @@ impl SyslumenApp {
     pub fn set_compare(&mut self, trace: Trace, label: impl Into<SharedString>) {
         self.compare = Some(Arc::new(trace));
         self.compare_label = Some(label.into());
-        self.diff_cache = None;
+        self.diff = cache::Derived::default();
         self.tab = Tab::Diff;
     }
 
@@ -1009,6 +1009,10 @@ mod tests {
                 app.set_compare(syslumen::model::parse(&altered), "altered.log");
             })
             .unwrap();
+        // The first frame starts the background diff; the second shows it.
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        cx.run_until_parked();
         cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
             .unwrap();
         window
@@ -1096,13 +1100,20 @@ mod tests {
                 cx,
             )
         });
-        cx.update_window(gpui::AnyWindowHandle::from(window), |_, window, cx| {
-            window.draw(cx).clear(cx)
-        })
-        .unwrap();
+        let handle = gpui::AnyWindowHandle::from(window);
+        // The first frame starts the background build; the second shows it.
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
         window
             .update(cx, |app, _, _| {
-                let data = app.flame.peek().expect("the flame graph was built");
+                let generation = app.trace_generation;
+                let data = app
+                    .flame
+                    .ready(&generation)
+                    .expect("the flame graph was built");
                 assert_eq!(data.total_ns, 6_000);
                 assert_eq!(data.stacks, 2);
                 assert_eq!(data.tree.len(), 1);

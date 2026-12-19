@@ -71,6 +71,8 @@ All notable changes to Syslumen are documented here. The format follows
 - The docs screenshots are regenerated from the current build.
 - One `TraceCache` replaces the per-view generation fields, notes are shared
   behind an `Arc`, and the visible index is pre-sized.
+- The flame graph and the diff are computed on the background executor instead
+  of blocking the first frame of their tab.
 
 ### Added
 

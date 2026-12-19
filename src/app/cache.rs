@@ -18,12 +18,6 @@ impl<T: Default> TraceCache<T> {
         }
         &self.value
     }
-
-    /// The cached value, for tests that read it after a render.
-    #[cfg(test)]
-    pub(super) fn peek(&self) -> Option<&T> {
-        self.generation.is_some().then_some(&self.value)
-    }
 }
 
 impl<T: Default> Default for TraceCache<T> {
@@ -32,5 +26,38 @@ impl<T: Default> Default for TraceCache<T> {
             generation: None,
             value: T::default(),
         }
+    }
+}
+
+/// A value computed on the background executor, keyed by what it derives from.
+pub(super) enum Derived<K, T> {
+    Idle,
+    Pending,
+    Ready { key: K, value: T },
+}
+
+// A derived Default would demand `K: Default, T: Default`; `Idle` needs neither.
+#[allow(clippy::derivable_impls)]
+impl<K, T> Default for Derived<K, T> {
+    fn default() -> Self {
+        Self::Idle
+    }
+}
+
+impl<K: PartialEq + Clone, T> Derived<K, T> {
+    /// The value when it belongs to `key`.
+    pub(super) fn ready(&self, key: &K) -> Option<&T> {
+        match self {
+            Self::Ready { key: ready, value } if ready == key => Some(value),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_pending(&self) -> bool {
+        matches!(self, Self::Pending)
+    }
+
+    pub(super) fn set(&mut self, key: K, value: T) {
+        *self = Self::Ready { key, value };
     }
 }
