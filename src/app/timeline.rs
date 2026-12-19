@@ -122,7 +122,7 @@ impl SyslumenApp {
             );
 
         let labels = div()
-            .w(px(64.))
+            .w(px(88.))
             .flex_shrink_0()
             .flex()
             .flex_col()
@@ -135,7 +135,12 @@ impl SyslumenApp {
                     .px_1()
                     .text_xs()
                     .text_color(rgb(muted()))
-                    .child(lane.pid.to_string())
+                    .child(match &lane.name {
+                        Some(name) => {
+                            format!("{}·{}", name.chars().take(8).collect::<String>(), lane.pid)
+                        }
+                        None => lane.pid.to_string(),
+                    })
             }));
 
         let chart = div()

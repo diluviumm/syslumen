@@ -358,15 +358,22 @@ impl SyslumenApp {
 
     pub(super) fn extend_visible(&mut self, first_new: usize) {
         let trace = &self.trace;
+        let text = trace.text.as_str();
         let visible = Arc::make_mut(&mut self.visible);
         let lanes = Arc::make_mut(&mut self.lanes);
         for (offset, event) in trace.events[first_new..].iter().enumerate() {
             let index = first_new + offset;
             visible.push(index as u32);
             match lanes.iter_mut().find(|lane| lane.pid == event.pid) {
-                Some(lane) => lane.events.push(index as u32),
+                Some(lane) => {
+                    if let Some(name) = exec_name(event, text) {
+                        lane.name = Some(name);
+                    }
+                    lane.events.push(index as u32);
+                }
                 None => lanes.push(Lane {
                     pid: event.pid,
+                    name: exec_name(event, text),
                     events: vec![index as u32],
                 }),
             }
@@ -510,6 +517,7 @@ impl SyslumenApp {
     }
 
     pub(super) fn apply_filter(&mut self) {
+        let names = process_names(&self.trace);
         let state = FilterState {
             query: self.query.to_ascii_lowercase(),
             errors_only: self.errors_only,
@@ -558,7 +566,11 @@ impl SyslumenApp {
 
         let mut lanes: Vec<Lane> = lanes
             .into_iter()
-            .map(|(pid, events)| Lane { pid, events })
+            .map(|(pid, events)| Lane {
+                pid,
+                name: names.get(&pid).cloned(),
+                events,
+            })
             .collect();
         lanes.sort_by(|a, b| b.events.len().cmp(&a.events.len()).then(a.pid.cmp(&b.pid)));
 
@@ -762,4 +774,44 @@ fn collect_matching(
         lanes.entry(event.pid).or_default().push(index as u32);
     }
     (visible, lanes)
+}
+
+/// The first argument of a call, unquoted (`"sh", [...]` -> `sh`).
+pub(super) fn first_arg(args: &str) -> Option<&str> {
+    let args = args.trim_start();
+    if let Some(rest) = args.strip_prefix('"') {
+        let mut escaped = false;
+        for (index, c) in rest.char_indices() {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => return Some(&rest[..index]),
+                _ => {}
+            }
+        }
+        return None;
+    }
+    let end = args.find([',', ' ']).unwrap_or(args.len());
+    (end > 0).then(|| &args[..end])
+}
+
+/// The process name of an execve event (the basename of the program).
+pub(super) fn exec_name(event: &Event, text: &str) -> Option<String> {
+    if event.name.as_str(text) != "execve" {
+        return None;
+    }
+    let path = first_arg(event.args.as_str(text))?;
+    Some(path.rsplit('/').next().unwrap_or(path).to_owned())
+}
+
+/// Process name per pid from the last execve seen in the trace.
+pub(super) fn process_names(trace: &Trace) -> HashMap<u32, String> {
+    let text = trace.text.as_str();
+    let mut names = HashMap::new();
+    for event in &trace.events {
+        if let Some(name) = exec_name(event, text) {
+            names.insert(event.pid, name);
+        }
+    }
+    names
 }

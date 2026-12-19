@@ -205,6 +205,8 @@ impl SortColumn {
 #[derive(Clone)]
 struct Lane {
     pid: u32,
+    /// Process name from the latest execve on this pid, when there was one.
+    name: Option<String>,
     events: Vec<u32>,
 }
 
@@ -789,9 +791,27 @@ impl Drop for SyslumenApp {
 mod tests {
     use super::{
         ExportFormat, QueryMatcher, Settings, SortColumn, SyslumenApp, Tab, contains_ci,
-        csv_escape, follow::near_bottom, json_escape, markdown_escape, timeline_window,
+        csv_escape,
+        follow::near_bottom,
+        json_escape, markdown_escape, timeline_window,
+        trace_ops::{first_arg, process_names},
         write_export,
     };
+
+    #[test]
+    fn exec_names_come_from_the_last_execve() {
+        assert_eq!(first_arg("\"/usr/bin/sh\", [\"sh\"]"), Some("/usr/bin/sh"));
+        assert_eq!(first_arg("AT_FDCWD, \"/a\""), Some("AT_FDCWD"));
+        // An escaped quote does not end the argument.
+        assert_eq!(first_arg("\"a\\\"b\", x"), Some("a\\\"b"));
+        let text = "1 10:00:00.000000 execve(\"/usr/bin/sh\", [\"sh\"], 0x0) = 0 <0.001>\n\
+                    1 10:00:00.000100 execve(\"/usr/bin/ls\", [\"ls\"], 0x0) = 0 <0.001>\n\
+                    2 10:00:00.000200 read(3, \"x\", 1) = 1 <0.000002>\n";
+        let trace = syslumen::model::parse(text);
+        let names = process_names(&trace);
+        assert_eq!(names.get(&1).map(String::as_str), Some("ls"));
+        assert_eq!(names.get(&2), None);
+    }
 
     #[test]
     fn follow_jump_only_happens_at_the_bottom() {

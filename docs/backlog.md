@@ -58,7 +58,7 @@ Nothing here is a promise; it is the pool to pick from.
 
 - [ ] Timeline brush: drag a range to filter, not only "filter to view". **[M]**
 - [ ] Timeline wheel zoom and pinch gestures. **[M]**
-- [ ] Timeline lane labels show process names (execve) beside pids. **[S]**
+- [x] Timeline lane labels show process names (execve) beside pids. **[S]**
 - [ ] Timeline legend toggles by category. **[S]**
 - [ ] Click a timeline block selects it. **[S]**
 - [ ] Summary table: sortable columns, top-N selector. **[M]**
