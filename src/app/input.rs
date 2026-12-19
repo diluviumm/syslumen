@@ -48,7 +48,7 @@ impl SyslumenApp {
     ) {
         if let Some((start_x, start_width)) = self.resizing_pane {
             let delta = event.position.x.as_f32() - start_x;
-            self.settings.detail_width = (start_width - delta).clamp(220.0, 720.0);
+            self.settings.table.detail_width = (start_width - delta).clamp(220.0, 720.0);
             cx.notify();
             return;
         }
@@ -58,17 +58,17 @@ impl SyslumenApp {
         let window_width = window.bounds().size.width.as_f32();
         // Normalize first so a drag always matches what is on screen.
         let (fitted, fitted_args) = fit_columns(
-            self.settings.column_widths,
-            self.settings.args_width,
+            self.settings.table.column_widths,
+            self.settings.table.args_width,
             window_width,
         );
-        self.settings.column_widths = fitted;
-        self.settings.args_width = fitted_args;
+        self.settings.table.column_widths = fitted;
+        self.settings.table.args_width = fitted_args;
         let x = event.position.x.as_f32();
         let limit = column_limit(
             window_width,
-            &self.settings.column_widths,
-            self.settings.args_width,
+            &self.settings.table.column_widths,
+            self.settings.table.args_width,
             index,
         );
         self.resize_by(index, x - last_x, Some(limit));

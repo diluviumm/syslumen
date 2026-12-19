@@ -78,9 +78,11 @@ impl SyslumenApp {
                         this.load_trace(trace, label.into());
                         this.restore_bookmarks(&paths[0].display().to_string());
                         this.restore_notes(&paths[0].display().to_string());
-                        this.settings.last_file = Some(paths[0].display().to_string());
+                        this.settings.window.last_file = Some(paths[0].display().to_string());
                         for path in &paths {
-                            this.settings.remember_recent(&path.display().to_string());
+                            this.settings
+                                .window
+                                .remember_recent(&path.display().to_string());
                         }
                         this.settings.save();
                         this.follow_path = if paths.len() == 1 {

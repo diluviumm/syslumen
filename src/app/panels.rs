@@ -395,7 +395,7 @@ impl SyslumenApp {
                     .text_color(rgb(muted()))
                     .child(format!("running: {command}"))
             }))
-            .children((!self.settings.recent_files.is_empty()).then(|| {
+            .children((!self.settings.window.recent_files.is_empty()).then(|| {
                 div()
                     .mt_4()
                     .flex()
@@ -403,39 +403,35 @@ impl SyslumenApp {
                     .items_center()
                     .gap_1()
                     .child(div().text_xs().text_color(rgb(muted())).child("recent"))
-                    .children(
-                        self.settings
-                            .recent_files
-                            .iter()
-                            .enumerate()
-                            .map(|(index, path)| {
-                                let name = std::path::Path::new(path)
-                                    .file_name()
-                                    .and_then(|name| name.to_str())
-                                    .unwrap_or(path)
-                                    .to_owned();
-                                div()
-                                    .id(("recent", index))
-                                    .px_3()
-                                    .py_1()
-                                    .rounded_md()
-                                    .border_1()
-                                    .border_color(rgb(border()))
-                                    .bg(rgb(panel()))
-                                    .text_xs()
-                                    .hover(|style| style.bg(rgb(palette().hover)))
-                                    .on_click({
-                                        let entity = entity.clone();
-                                        let path = path.clone();
-                                        move |_, _, cx| {
-                                            entity.update(cx, |this, cx| {
-                                                this.open_paths(&[PathBuf::from(&path)], cx);
-                                            });
-                                        }
-                                    })
-                                    .child(name)
-                            }),
-                    )
+                    .children(self.settings.window.recent_files.iter().enumerate().map(
+                        |(index, path)| {
+                            let name = std::path::Path::new(path)
+                                .file_name()
+                                .and_then(|name| name.to_str())
+                                .unwrap_or(path)
+                                .to_owned();
+                            div()
+                                .id(("recent", index))
+                                .px_3()
+                                .py_1()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(rgb(border()))
+                                .bg(rgb(panel()))
+                                .text_xs()
+                                .hover(|style| style.bg(rgb(palette().hover)))
+                                .on_click({
+                                    let entity = entity.clone();
+                                    let path = path.clone();
+                                    move |_, _, cx| {
+                                        entity.update(cx, |this, cx| {
+                                            this.open_paths(&[PathBuf::from(&path)], cx);
+                                        });
+                                    }
+                                })
+                                .child(name)
+                        },
+                    ))
             }))
             .into_any_element()
     }
@@ -698,11 +694,11 @@ impl SyslumenApp {
                 .child(label)
         };
 
-        let density = self.settings.density;
-        let theme_choice = self.settings.theme;
-        let font_size = self.settings.font_size;
+        let density = self.settings.table.density;
+        let theme_choice = self.settings.colors.theme;
+        let font_size = self.settings.table.font_size;
         let delay = self.settings.tooltip_delay_ms;
-        let restore = self.settings.restore_last;
+        let restore = self.settings.window.restore_last;
         let path = Settings::path()
             .map(|path| path.display().to_string())
             .unwrap_or_else(|| "~/.config/syslumen/config.json".to_owned());
@@ -779,21 +775,21 @@ impl SyslumenApp {
                                         "Small",
                                         font_size == 0,
                                         entity.clone(),
-                                        |this| this.settings.font_size = 0,
+                                        |this| this.settings.table.font_size = 0,
                                     ))
                                     .child(chip(
                                         "font-medium",
                                         "Medium",
                                         font_size == 1,
                                         entity.clone(),
-                                        |this| this.settings.font_size = 1,
+                                        |this| this.settings.table.font_size = 1,
                                     ))
                                     .child(chip(
                                         "font-large",
                                         "Large",
                                         font_size == 2,
                                         entity.clone(),
-                                        |this| this.settings.font_size = 2,
+                                        |this| this.settings.table.font_size = 2,
                                     )),
                             ))
                             .child(section(
@@ -806,14 +802,14 @@ impl SyslumenApp {
                                         Density::Compact.label(),
                                         density == Density::Compact,
                                         entity.clone(),
-                                        |this| this.settings.density = Density::Compact,
+                                        |this| this.settings.table.density = Density::Compact,
                                     ))
                                     .child(chip(
                                         "density-comfortable",
                                         Density::Comfortable.label(),
                                         density == Density::Comfortable,
                                         entity.clone(),
-                                        |this| this.settings.density = Density::Comfortable,
+                                        |this| this.settings.table.density = Density::Comfortable,
                                     )),
                             ))
                             .child(section(
@@ -827,7 +823,7 @@ impl SyslumenApp {
                                         theme_choice == Theme::Dark,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.theme = Theme::Dark;
+                                            this.settings.colors.theme = Theme::Dark;
                                             theme::set_theme(Theme::Dark);
                                         },
                                     ))
@@ -837,7 +833,7 @@ impl SyslumenApp {
                                         theme_choice == Theme::Light,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.theme = Theme::Light;
+                                            this.settings.colors.theme = Theme::Light;
                                             theme::set_theme(Theme::Light);
                                         },
                                     ))
@@ -847,7 +843,7 @@ impl SyslumenApp {
                                         theme_choice == Theme::HighContrast,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.theme = Theme::HighContrast;
+                                            this.settings.colors.theme = Theme::HighContrast;
                                             theme::set_theme(Theme::HighContrast);
                                         },
                                     )),
@@ -953,7 +949,7 @@ impl SyslumenApp {
                                     .child(chip(
                                         "reset-colors",
                                         "Reset colors",
-                                        self.settings.palette_overrides.is_empty(),
+                                        self.settings.colors.palette_overrides.is_empty(),
                                         entity.clone(),
                                         |this| this.reset_palette(),
                                     )),
@@ -1103,14 +1099,14 @@ impl SyslumenApp {
                                         "On",
                                         restore,
                                         entity.clone(),
-                                        |this| this.settings.restore_last = true,
+                                        |this| this.settings.window.restore_last = true,
                                     ))
                                     .child(chip(
                                         "restore-off",
                                         "Off",
                                         !restore,
                                         entity.clone(),
-                                        |this| this.settings.restore_last = false,
+                                        |this| this.settings.window.restore_last = false,
                                     )),
                             ))
                             .child(

@@ -18,7 +18,7 @@ impl SyslumenApp {
         self.follow_path
             .as_ref()
             .map(|path| path.display().to_string())
-            .or_else(|| self.settings.last_file.clone())
+            .or_else(|| self.settings.window.last_file.clone())
     }
 
     pub(super) fn persist_bookmarks(&mut self) {
@@ -134,48 +134,52 @@ impl SyslumenApp {
     }
 
     pub(super) fn set_column_width(&mut self, index: usize, width: f32) {
-        if let Some(slot) = self.settings.column_widths.get_mut(index) {
+        if let Some(slot) = self.settings.table.column_widths.get_mut(index) {
             *slot = width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
         }
     }
 
     pub(super) fn reset_layout(&mut self) {
-        self.settings.detail_width = 320.0;
-        self.settings.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
-        self.settings.args_width = Settings::default().args_width;
+        self.settings.table.detail_width = 320.0;
+        self.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+        self.settings.table.args_width = Settings::default().table.args_width;
         self.settings.save();
     }
 
     pub(super) fn set_palette_color(&mut self, role: &str, color: u32) {
         self.settings
+            .colors
             .palette_overrides
             .insert(role.to_owned(), format!("#{color:06x}"));
         self.settings.save();
-        theme::set_overrides(parse_palette_overrides(&self.settings.palette_overrides));
+        theme::set_overrides(parse_palette_overrides(
+            &self.settings.colors.palette_overrides,
+        ));
     }
 
     pub(super) fn reset_palette(&mut self) {
-        self.settings.palette_overrides.clear();
+        self.settings.colors.palette_overrides.clear();
         self.settings.save();
         theme::set_overrides(Vec::new());
     }
 
     pub(super) fn reset_columns(&mut self) {
-        self.settings.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+        self.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
         self.settings.save();
     }
 
     pub(super) fn resize_by(&mut self, index: usize, delta: f32, limit: Option<f32>) {
         if index == 5 {
-            let mut width = self.settings.args_width + delta;
+            let mut width = self.settings.table.args_width + delta;
             if let Some(limit) = limit {
                 width = width.min(limit);
             }
-            self.settings.args_width = width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+            self.settings.table.args_width = width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
             return;
         }
         let current = self
             .settings
+            .table
             .column_widths
             .get(index)
             .copied()
@@ -213,8 +217,8 @@ impl SyslumenApp {
             return;
         }
         self.last_window = size;
-        self.settings.window_width = size.0;
-        self.settings.window_height = size.1;
+        self.settings.window.width = size.0;
+        self.settings.window.height = size.1;
         self.save_settings_soon(cx);
     }
 }

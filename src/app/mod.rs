@@ -276,9 +276,9 @@ impl SyslumenApp {
         let t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
         let t_max = trace.events.iter().map(|e| e.t_ns).max().unwrap_or(1);
         let settings = Settings::load();
-        theme::set_theme(settings.theme);
-        theme::set_overrides(parse_palette_overrides(&settings.palette_overrides));
-        let last_window = (settings.window_width, settings.window_height);
+        theme::set_theme(settings.colors.theme);
+        theme::set_overrides(parse_palette_overrides(&settings.colors.palette_overrides));
+        let last_window = (settings.window.width, settings.window.height);
         let mut this = Self {
             trace: Arc::new(trace),
             label: label.into(),
@@ -349,8 +349,8 @@ impl SyslumenApp {
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
         if !this.loaded
-            && this.settings.restore_last
-            && let Some(path) = this.settings.last_file.clone()
+            && this.settings.window.restore_last
+            && let Some(path) = this.settings.window.last_file.clone()
         {
             this.open_paths(&[PathBuf::from(&path)], cx);
         }
@@ -362,8 +362,8 @@ impl SyslumenApp {
         if let Some(display) = source_display {
             this.restore_bookmarks(&display);
             this.restore_notes(&display);
-            this.settings.last_file = Some(display.clone());
-            this.settings.remember_recent(&display);
+            this.settings.window.last_file = Some(display.clone());
+            this.settings.window.remember_recent(&display);
             this.settings.save();
         }
         // The initial trace never goes through update_trace, so derive the
@@ -498,7 +498,7 @@ impl Render for SyslumenApp {
                                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
                                     this.resizing_pane = Some((
                                         event.position.x.as_f32(),
-                                        this.settings.detail_width,
+                                        this.settings.table.detail_width,
                                     ));
                                     cx.notify();
                                 }),
@@ -506,7 +506,7 @@ impl Render for SyslumenApp {
                     );
                     panes = panes.child(
                         div()
-                            .w(px(self.settings.detail_width))
+                            .w(px(self.settings.table.detail_width))
                             .h_full()
                             .flex_shrink_0()
                             .border_l_1()
@@ -623,7 +623,7 @@ impl Render for SyslumenApp {
             .size_full()
             .bg(rgb(bg()))
             .text_color(rgb(text()))
-            .text_size(px(match self.settings.font_size {
+            .text_size(px(match self.settings.table.font_size {
                 0 => 12.,
                 2 => 15.,
                 _ => 13.,
@@ -860,7 +860,7 @@ mod tests {
                 }));
                 // The test window has a different size; do not persist it.
                 assert_eq!(
-                    app.settings.window_width,
+                    app.settings.window.width,
                     window.bounds().size.width.as_f32()
                 );
                 app.settings_pending = false;
@@ -1207,16 +1207,16 @@ mod tests {
         });
         window
             .update(cx, |app, _, _| {
-                app.settings.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
-                app.settings.detail_width = 700.0;
+                app.settings.table.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
+                app.settings.table.detail_width = 700.0;
                 app.reset_layout();
-                assert_eq!(app.settings.detail_width, 320.0);
-                app.settings.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
+                assert_eq!(app.settings.table.detail_width, 320.0);
+                app.settings.table.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
                 app.query = "openat".to_owned();
                 app.sort = Some((SortColumn::Duration, false));
                 app.reset_columns();
                 assert_eq!(
-                    app.settings.column_widths,
+                    app.settings.table.column_widths,
                     crate::settings::DEFAULT_COLUMN_WIDTHS
                 );
             })
@@ -1230,30 +1230,30 @@ mod tests {
         });
         window
             .update(cx, |app, _, _| {
-                app.settings.column_widths[0] = 100.0;
+                app.settings.table.column_widths[0] = 100.0;
                 app.resize_by(0, 20.0, None);
-                assert_eq!(app.settings.column_widths[0], 120.0);
+                assert_eq!(app.settings.table.column_widths[0], 120.0);
                 app.resize_by(0, -10_000.0, None);
-                assert_eq!(app.settings.column_widths[0], 40.0);
+                assert_eq!(app.settings.table.column_widths[0], 40.0);
                 app.resize_by(0, 10_000.0, None);
-                assert_eq!(app.settings.column_widths[0], super::MAX_COLUMN_WIDTH);
+                assert_eq!(app.settings.table.column_widths[0], super::MAX_COLUMN_WIDTH);
                 // A limit keeps the args column from being squeezed away.
-                app.settings.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+                app.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
                 let limit = super::column_limit(
                     942.0,
-                    &app.settings.column_widths,
-                    app.settings.args_width,
+                    &app.settings.table.column_widths,
+                    app.settings.table.args_width,
                     0,
                 );
                 app.resize_by(0, 10_000.0, Some(limit));
-                assert_eq!(app.settings.column_widths[0], limit);
-                let total: f32 =
-                    app.settings.column_widths.iter().sum::<f32>() + app.settings.args_width;
+                assert_eq!(app.settings.table.column_widths[0], limit);
+                let total: f32 = app.settings.table.column_widths.iter().sum::<f32>()
+                    + app.settings.table.args_width;
                 assert!(total <= super::available_width(942.0) + 0.01);
                 // Args itself can be dragged too.
-                app.settings.args_width = 464.0;
+                app.settings.table.args_width = 464.0;
                 app.resize_by(5, 30.0, None);
-                assert_eq!(app.settings.args_width, 494.0);
+                assert_eq!(app.settings.table.args_width, 494.0);
                 assert!(
                     super::column_limit(200.0, &crate::settings::DEFAULT_COLUMN_WIDTHS, 400.0, 0)
                         >= 40.0

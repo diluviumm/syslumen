@@ -103,10 +103,10 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
-        let row_height = self.settings.density.row_height();
+        let row_height = self.settings.table.density.row_height();
         let (widths, args_width) = fit_columns(
-            self.settings.column_widths,
-            self.settings.args_width,
+            self.settings.table.column_widths,
+            self.settings.table.args_width,
             window_width,
         );
         let has_rows = !self.visible.is_empty();

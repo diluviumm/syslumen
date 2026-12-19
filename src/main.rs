@@ -191,7 +191,7 @@ fn main() {
                 }),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
-                    size(px(startup.window_width), px(startup.window_height)),
+                    size(px(startup.window.width), px(startup.window.height)),
                     cx,
                 ))),
                 ..Default::default()
