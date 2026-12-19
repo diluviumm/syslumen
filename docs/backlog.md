@@ -80,7 +80,8 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] High-DPI scaling check.
 - [ ] Focus ring consistency pass. **[S]**
 - [ ] Import/export the settings file. **[S]**
-- [ ] Localisation (the UI is English only). **[L]**
+- [ ] Localisation (the UI is English only). **[L]** **[?]** which languages,
+      and CONTRIBUTING currently says English for UI text.
 
 ## Performance and scale
 
@@ -89,8 +90,11 @@ Nothing here is a promise; it is the pool to pick from.
       "Computing..." placeholder; the light fd/process tables stay synchronous.
 - [x] Opening a trace shows a progress bar (bytes parsed) and a cancel
       button; `ParseControl` makes the model parse cooperatively cancellable.
-- [ ] Intern syscall names to shrink per-event memory. **[M]**
-- [ ] Multi-file merge by mmap instead of copying all text. **[M]**
+- ~~Intern syscall names~~: events already hold spans into the text, not name
+  strings, and the summary keeps one string per distinct syscall. Rejected as
+  already optimal.
+- ~~Multi-file merge by mmap~~: the model addresses one text buffer with
+  32-bit spans, so merging keeps one contiguous text by design. Rejected.
 - [ ] Bench the app-side algorithms (filter, lanes, diff) by moving them to the
       library or a bench harness. **[M]**
 
@@ -118,7 +122,9 @@ Nothing here is a promise; it is the pool to pick from.
       **[M]**
 - [x] Coverage gate in CI: `cargo llvm-cov --fail-under-lines 72`
       (measured 76.1% on 2026-12-19).
-- [ ] Mutation testing in CI for the model. **[L]**
+- [x] Mutation testing in CI: a weekly `mutants.yml` runs cargo-mutants on the
+      library (29 mutants on `stack.rs`: 25 caught, 3 semantically minor
+      survivors).
 - [ ] Benchmark regression check in CI. **[L]**
 
 ## Packaging and docs

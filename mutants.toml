@@ -1,0 +1,7 @@
+# Mutation testing runs on the library only: the GUI needs a display and is
+# covered by the GPUI tests instead.
+exclude_globs = ["src/app/**", "src/main.rs", "tests/**", "benches/**"]
+
+# A mutant that only makes the parser slower is not interesting; timeouts are
+# reported separately anyway.
+timeout_multiplier = 3.0
