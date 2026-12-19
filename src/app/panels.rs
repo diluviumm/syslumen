@@ -50,176 +50,210 @@ impl SyslumenApp {
         } else {
             flags.trim_end().to_owned()
         };
+        let raw_line = event.raw.as_str(text).to_owned();
+        let stack: Vec<(String, String, u64)> = parse_stack(text, event.raw)
+            .into_iter()
+            .map(|frame| {
+                (
+                    frame.symbol.as_str(text).to_owned(),
+                    frame.module.as_str(text).to_owned(),
+                    frame.address,
+                )
+            })
+            .collect();
 
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .p_3()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
-                        .child(div().text_base().child(name))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .child(
-                                    activate_button(
-                                        div()
-                                            .id("bookmark")
-                                            .px_2()
-                                            .py_1()
-                                            .rounded_md()
-                                            .border_1()
-                                            .border_color(rgb(palette().button))
-                                            .bg(rgba(tint(palette().warning)))
-                                            .text_color(rgb(palette().button))
-                                            .text_xs()
-                                            .hover(|style| style.bg(rgb(palette().warning_bg)))
-                                            .tooltip(Self::tooltip_builder(bookmark_tip))
-                                            .tooltip_show_delay(Self::tooltip_delay()),
-                                        entity.clone(),
-                                        !self.modal_open(),
-                                        move |this, cx| this.toggle_bookmark(index, cx),
-                                    )
-                                    .child(if bookmarked {
-                                        "starred"
-                                    } else {
-                                        "star"
-                                    }),
+        let mut detail = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(div().text_base().child(name))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                activate_button(
+                                    div()
+                                        .id("bookmark")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(palette().button))
+                                        .bg(rgba(tint(palette().warning)))
+                                        .text_color(rgb(palette().button))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(palette().warning_bg)))
+                                        .tooltip(Self::tooltip_builder(bookmark_tip))
+                                        .tooltip_show_delay(Self::tooltip_delay()),
+                                    entity.clone(),
+                                    !self.modal_open(),
+                                    move |this, cx| this.toggle_bookmark(index, cx),
                                 )
-                                .child(
-                                    activate_button(
-                                        div()
-                                            .id("copy-raw")
-                                            .px_2()
-                                            .py_1()
-                                            .rounded_md()
-                                            .border_1()
-                                            .border_color(rgb(palette().button))
-                                            .bg(rgba(tint(palette().cat_file)))
-                                            .text_color(rgb(palette().button))
-                                            .text_xs()
-                                            .hover(|style| style.bg(rgb(palette().hover)))
-                                            .tooltip(Self::tooltip_builder(copy_tip.clone()))
-                                            .tooltip_show_delay(Self::tooltip_delay()),
-                                        entity.clone(),
-                                        !self.modal_open(),
-                                        {
-                                            let raw = event.raw.as_str(text).to_owned();
-                                            move |this, cx| {
-                                                cx.write_to_clipboard(ClipboardItem::new_string(
-                                                    raw.clone(),
-                                                ));
-                                                this.copied = true;
-                                            }
-                                        },
-                                    )
-                                    .child(if self.copied {
-                                        "copied"
-                                    } else {
-                                        "copy"
-                                    }),
+                                .child(if bookmarked {
+                                    "starred"
+                                } else {
+                                    "star"
+                                }),
+                            )
+                            .child(
+                                activate_button(
+                                    div()
+                                        .id("copy-raw")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(palette().button))
+                                        .bg(rgba(tint(palette().cat_file)))
+                                        .text_color(rgb(palette().button))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(palette().hover)))
+                                        .tooltip(Self::tooltip_builder(copy_tip.clone()))
+                                        .tooltip_show_delay(Self::tooltip_delay()),
+                                    entity.clone(),
+                                    !self.modal_open(),
+                                    {
+                                        let raw = event.raw.as_str(text).to_owned();
+                                        move |this, cx| {
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                raw.clone(),
+                                            ));
+                                            this.copied = true;
+                                        }
+                                    },
                                 )
-                                .child(
-                                    activate_button(
-                                        div()
-                                            .id("close-detail")
-                                            .px_2()
-                                            .py_1()
-                                            .rounded_md()
-                                            .border_1()
-                                            .border_color(rgb(error_text()))
-                                            .bg(rgba(tint(error_text())))
-                                            .text_color(rgb(error_text()))
-                                            .text_xs()
-                                            .hover(|style| style.bg(rgb(palette().error_bg)))
-                                            .tooltip(Self::tooltip_builder(close_tip.clone()))
-                                            .tooltip_show_delay(Self::tooltip_delay()),
-                                        entity.clone(),
-                                        !self.modal_open(),
-                                        |this, _cx| this.selected = None,
-                                    )
-                                    .child("close"),
-                                ),
-                        ),
-                )
-                .child(Self::kv("Line", event.line_no.to_string()))
-                .child(Self::kv("Type", kind.to_owned()))
-                .child(Self::kv("Thread", event.pid.to_string()))
-                .child(Self::kv("Time", Self::format_time(event.t_ns)))
-                .child(Self::kv("Duration", Self::format_dur(event.dur_ns)))
-                .child(Self::kv(
-                    "Result",
-                    match &event.ret {
-                        Ret::Errno(span) => match errno_description(span.as_str(text)) {
-                            Some(hint) => format!("-1 {} ({hint})", span.as_str(text)),
-                            None => Self::ret_text(event, text),
-                        },
-                        _ => Self::ret_text(event, text),
+                                .child(if self.copied {
+                                    "copied"
+                                } else {
+                                    "copy"
+                                }),
+                            )
+                            .child(
+                                activate_button(
+                                    div()
+                                        .id("close-detail")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(error_text()))
+                                        .bg(rgba(tint(error_text())))
+                                        .text_color(rgb(error_text()))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(palette().error_bg)))
+                                        .tooltip(Self::tooltip_builder(close_tip.clone()))
+                                        .tooltip_show_delay(Self::tooltip_delay()),
+                                    entity.clone(),
+                                    !self.modal_open(),
+                                    |this, _cx| this.selected = None,
+                                )
+                                .child("close"),
+                            ),
+                    ),
+            )
+            .child(Self::kv("Line", event.line_no.to_string()))
+            .child(Self::kv("Type", kind.to_owned()))
+            .child(Self::kv("Thread", event.pid.to_string()))
+            .child(Self::kv("Time", Self::format_time(event.t_ns)))
+            .child(Self::kv("Duration", Self::format_dur(event.dur_ns)))
+            .child(Self::kv(
+                "Result",
+                match &event.ret {
+                    Ret::Errno(span) => match errno_description(span.as_str(text)) {
+                        Some(hint) => format!("-1 {} ({hint})", span.as_str(text)),
+                        None => Self::ret_text(event, text),
                     },
-                ))
-                .child(Self::kv("Flags", flags))
-                .child(div().text_xs().text_color(rgb(muted())).child("Arguments"))
-                .child(div().text_xs().child(soft_wrap(&args)))
-                .child(div().text_xs().text_color(rgb(muted())).child("Raw line"))
-                .child(div().text_xs().child(soft_wrap(event.raw.as_str(text))))
-                .child(
-                    div()
-                        .mt_2()
-                        .text_xs()
-                        .text_color(rgb(muted()))
-                        .child("Note"),
-                )
-                .child(
-                    div()
-                        .id("note-input")
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .bg(rgb(bg()))
-                        .border_1()
-                        .border_color(rgb(border()))
-                        .track_focus(&self.note_focus)
-                        .role(Role::TextInput)
-                        .aria_label("Note for this event")
-                        .aria_value(self.note_buffer.clone())
-                        .on_key_down(cx.listener(Self::on_note_key_down))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.note_focused = true;
-                            window.focus(&this.note_focus, cx);
-                            cx.notify();
-                        }))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .text_xs()
-                                .text_color(rgb(if self.note_buffer.is_empty() {
-                                    muted()
-                                } else {
-                                    super::text()
-                                }))
-                                .child(if self.note_buffer.is_empty() {
-                                    "add a note, Enter to save...".to_owned()
-                                } else {
-                                    self.note_buffer.clone()
-                                })
-                                .children(
-                                    self.note_focused
-                                        .then(|| div().text_color(rgb(accent())).child("▌")),
-                                ),
-                        ),
-                )
-                .into_any_element(),
-        )
+                    _ => Self::ret_text(event, text),
+                },
+            ))
+            .child(Self::kv("Flags", flags))
+            .child(div().text_xs().text_color(rgb(muted())).child("Arguments"))
+            .child(div().text_xs().child(soft_wrap(&args)))
+            .child(div().text_xs().text_color(rgb(muted())).child("Raw line"))
+            .child(div().text_xs().child(soft_wrap(&raw_line)))
+            .child(
+                div()
+                    .mt_2()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("Note"),
+            )
+            .child(
+                div()
+                    .id("note-input")
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .bg(rgb(bg()))
+                    .border_1()
+                    .border_color(rgb(border()))
+                    .track_focus(&self.note_focus)
+                    .role(Role::TextInput)
+                    .aria_label("Note for this event")
+                    .aria_value(self.note_buffer.clone())
+                    .on_key_down(cx.listener(Self::on_note_key_down))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.note_focused = true;
+                        window.focus(&this.note_focus, cx);
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_xs()
+                            .text_color(rgb(if self.note_buffer.is_empty() {
+                                muted()
+                            } else {
+                                super::text()
+                            }))
+                            .child(if self.note_buffer.is_empty() {
+                                "add a note, Enter to save...".to_owned()
+                            } else {
+                                self.note_buffer.clone()
+                            })
+                            .children(
+                                self.note_focused
+                                    .then(|| div().text_color(rgb(accent())).child("▌")),
+                            ),
+                    ),
+            );
+
+        if !stack.is_empty() {
+            detail = detail.child(
+                div()
+                    .mt_2()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("Stack"),
+            );
+            for (symbol, module, address) in &stack {
+                let resolved = self.resolve_frame(module, *address);
+                let label = match resolved {
+                    Some(location) => format!(
+                        "{symbol}  {}:{}",
+                        std::path::Path::new(&location.file)
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or(&location.file),
+                        location.line
+                    ),
+                    None => format!("{symbol}  {module}"),
+                };
+                detail = detail.child(div().text_xs().px_1().truncate().child(label));
+            }
+        }
+        Some(detail.into_any_element())
     }
 
     pub(super) fn render_welcome(

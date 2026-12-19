@@ -46,7 +46,14 @@ pub(super) fn build(trace: &Trace) -> (Vec<FlameNode>, u64, usize) {
         let names: Vec<&str> = frames
             .iter()
             .rev()
-            .map(|frame| frame.symbol.as_str(text))
+            .map(|frame| {
+                let symbol = frame.symbol.as_str(text);
+                if symbol.is_empty() {
+                    frame.module.as_str(text)
+                } else {
+                    symbol
+                }
+            })
             .collect();
         insert(&mut roots, &names, duration);
     }

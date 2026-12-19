@@ -16,7 +16,7 @@ use super::event::Span;
 pub struct StackFrame {
     /// Shared object or executable path.
     pub module: Span,
-    /// Function name, as printed by strace.
+    /// Function name, as printed by strace (empty when it could not resolve).
     pub symbol: Span,
     /// Offset inside the symbol (`+0x3b`), when printed.
     pub offset: u64,
@@ -55,9 +55,6 @@ pub fn parse_stack(text: &str, raw: Span) -> Vec<StackFrame> {
             Some((symbol, offset)) => (symbol, parse_hex(offset).unwrap_or(0)),
             None => (inner, 0),
         };
-        if symbol_text.is_empty() {
-            continue;
-        }
         let after = &content[open + close + 1..];
         let address = after
             .find("0x")

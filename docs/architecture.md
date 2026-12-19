@@ -21,6 +21,7 @@ src/
 │   ├── proctree.rs      process tree from the clone/fork returns
 │   ├── query.rs         filter query matcher
 │   ├── settings_ops.rs  settings, bookmarks, notes and saved filters
+│   ├── symbols.rs       addr2line resolution of -k stack frames
 │   ├── table.rs         virtualized event table
 │   ├── theme.rs         dark, light and high-contrast palettes
 │   ├── timeline.rs      per-thread timeline canvas

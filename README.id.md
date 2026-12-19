@@ -56,6 +56,8 @@ berat; Syslumen adalah penjelajah desktop native.
   `syscall:`, `path:`, `errno:`), eksklusi `-istilah`, errors only, durasi
   minimum.
 - Panel detail: args terurai, nilai kembali, flags, salin, dan tutup.
+  Stack `-k` ikut ditampilkan dan diresolusi ke baris sumber bila modulnya
+  masih punya debug info.
 - Timeline per thread dengan zoom/pan, diwarnai per kategori syscall.
 - Flame graph dari stack `strace -k`, dibobot durasi syscall.
 - Ringkasan syscall per jumlah, total waktu dan jumlah error, plus process tree

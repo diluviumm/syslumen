@@ -15,7 +15,7 @@ use gpui::{
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
-    errno_description,
+    errno_description, parse_stack,
 };
 
 mod chrome;
@@ -31,6 +31,7 @@ mod panels;
 mod proctree;
 mod query;
 mod settings_ops;
+mod symbols;
 mod table;
 mod theme;
 mod timeline;
@@ -270,6 +271,7 @@ pub struct SyslumenApp {
     flame_stacks: usize,
     flame_generation: Option<u64>,
     diff_cache: Option<(u64, usize, DiffData)>,
+    symbol_cache: HashMap<symbols::FrameKey, Option<symbols::Location>>,
 }
 
 impl SyslumenApp {
@@ -373,6 +375,7 @@ impl SyslumenApp {
             flame_stacks: 0,
             flame_generation: None,
             diff_cache: None,
+            symbol_cache: HashMap::new(),
         };
         this.apply_filter();
         TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
