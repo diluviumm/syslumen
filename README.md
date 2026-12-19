@@ -217,6 +217,11 @@ runs the full parser and aggregation):
 Memory grows linearly (about 2.9x the file size), so a 1.5 GB trace needs
 around 4.4 GB of RAM - the app warns before opening one.
 
+## Exports
+
+CSV, JSON, Markdown, HTML and Chrome trace output are described with examples
+in [docs/exports.md](docs/exports.md).
+
 ## Troubleshooting
 
 Common problems (empty table, truncated arguments, huge files, headless

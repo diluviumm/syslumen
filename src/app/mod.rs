@@ -1342,6 +1342,8 @@ mod tests {
         assert!(html.starts_with("<!doctype html>"));
         // The report must not load anything from the network.
         assert!(html.contains("Content-Security-Policy"));
+        assert!(html.contains("tr.hit td"));
+        assert!(html.contains("classList.toggle('hit'"));
         assert!(html.contains("<td>openat</td>"));
         assert!(html.contains("&lt;&amp;&gt;"));
         assert!(!html.contains("<&>"));

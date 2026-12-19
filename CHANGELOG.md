@@ -79,6 +79,8 @@ All notable changes to Syslumen are documented here. The format follows
 - `docs/faq.md` answers common capture, display, export and configuration
   problems, and the README links it.
 - Releases attach a CycloneDX SBOM (`packaging/sbom.py`).
+- The HTML export highlights the rows matched by its in-page filter, and
+  `docs/exports.md` documents every export format with examples.
 
 ### Fixed
 

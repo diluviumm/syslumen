@@ -108,3 +108,16 @@ Micro-benchmarks (`cargo bench --bench parser`, release build):
 - Tooltips appear on hover only: GPUI has no focus-triggered tooltip, so keyboard
   users rely on the always-available help panel (`?`) and the footer shortcuts.
 - The AppImage does not bundle system graphics libraries (Vulkan, Wayland/X11).
+
+## Unsafe code
+
+Two blocks, both in the model (reviewed 2026-12-19):
+
+- `memmap2::Mmap::map` in `parse_file`. The mapping is read-only. The
+  documented hazard is another process truncating the file while it is open,
+  which is inherent to mmap; follow mode copies the text to owned memory
+  before appending, and a single open never writes to the file.
+- `str::from_utf8_unchecked` in `TraceText::as_str`. Only `parse_file` builds
+  the mapped variant, and only after `std::str::from_utf8` validated the bytes
+  (an invalid file falls back to a lossy owned copy, covered by
+  `parse_file_accepts_invalid_utf8`).

@@ -187,12 +187,14 @@ h1{font-size:18px;margin:0 0 4px}.meta{color:#5c6672;font-size:12px;margin:0 0 1
 input{padding:6px 10px;width:min(360px,100%);margin:0 0 16px;border:1px solid #d3d8de;border-radius:6px}\
 table{border-collapse:collapse;font-size:12px;width:100%}\
 th,td{text-align:left;padding:3px 8px;border-bottom:1px solid #eef0f3;white-space:pre}\
-th{position:sticky;top:0;background:#f6f7f9}tr.err td{background:#fbe3e1}td:nth-child(2){text-align:right}";
+th{position:sticky;top:0;background:#f6f7f9}tr.hit td{background:#fff3c4}tr.err td{background:#fbe3e1}tr.hit.err td{background:#f7dcc0}td:nth-child(2){text-align:right}";
 
 pub(super) const HTML_SCRIPT: &str = "document.getElementById('q').addEventListener('input',function(e){\
 var q=e.target.value.toLowerCase();\
 document.querySelectorAll('#t tbody tr').forEach(function(row){\
-row.hidden=q&&row.textContent.toLowerCase().indexOf(q)<0;});});";
+var hit=!q||row.textContent.toLowerCase().indexOf(q)>=0;\
+row.hidden=!hit;\
+row.classList.toggle('hit',!!q&&hit);});});";
 
 pub(super) fn html_escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());

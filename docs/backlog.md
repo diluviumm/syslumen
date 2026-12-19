@@ -94,8 +94,6 @@ Nothing here is a promise; it is the pool to pick from.
 
 - [ ] Fuzz the exporters and the flame/process/fd aggregators. **[S]**
 - [ ] Clean up the strace temp dir if the process is killed mid-run. **[S]**
-- [ ] HTML export: add a CSP and highlight the in-page filter hits. **[S]**
-- [ ] Review the two unsafe blocks (mmap, from_utf8_unchecked) once more. **[S]**
 
 ## Developer
 
@@ -107,8 +105,6 @@ Nothing here is a promise; it is the pool to pick from.
       testable without the GUI. **[M]**
 - [ ] Structured logging with levels and an optional log file. **[S]**
 - [ ] Document the public library API (`#![warn(missing_docs)]`). **[M]**
-- [ ] Verify the MSRV with the GUI feature enabled (new deps may need newer).
-      **[S]**
 
 ## Testing
 
@@ -128,7 +124,6 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] `cargo publish` step in the release workflow (with a token secret). **[?]**
 - [ ] Release script that bumps the version everywhere.
 - [ ] README walkthrough with a real trace and its output.
-- [ ] Document the HTML and Chrome trace exports with examples. **[S]**
 - [ ] Architecture doc kept in sync (it is updated per change now). **[S]**
 
 ## Parked
