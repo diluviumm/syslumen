@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Summary tab can export itself as JSON (via the save dialog) and each
+  syscall row has a copy action.
 - Hovering a flame frame shows its name, module, time and share of the
   total in the header readout.
 - Timeline legend entries toggle their category: clicking "sync" (or any

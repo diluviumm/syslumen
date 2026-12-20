@@ -53,10 +53,37 @@ impl SyslumenApp {
                 .flex_col()
                 .gap_1()
                 .pb_2()
-                .child(div().text_sm().child("Syscalls ranked by number of calls"))
-                .child(div().text_xs().text_color(rgb(muted())).child(
-                    "Time is the sum of the syscall durations, p95 is approximate (log2 buckets). Errors are calls that returned -1.",
-                )),
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(div().text_sm().child("Syscalls ranked by number of calls"))
+                        .child(
+                            activate_button(
+                                div()
+                                    .id("summary-export")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .border_1()
+                                    .border_color(rgb(border()))
+                                    .text_xs()
+                                    .text_color(rgb(muted()))
+                                    .hover(|style| style.bg(rgb(palette().hover))),
+                                entity.clone(),
+                                !self.modal_open(),
+                                |this, cx| this.export_summary(cx),
+                            )
+                            .aria_label("Export the summary as JSON")
+                            .child("export JSON"),
+                        ),
+                )
+                .child(
+                    div().text_xs().text_color(rgb(muted())).child(
+                        "Time is the sum of the syscall durations, p95 is approximate (log2 buckets). Errors are calls that returned -1.",
+                    ),
+                ),
         );
         rows = rows.child(div().pt_3().text_sm().child("Slowest calls"));
         if self.slowest.is_empty() {
@@ -157,6 +184,14 @@ impl SyslumenApp {
         for (index, agg) in self.summary.by_name.iter().take(40).enumerate() {
             let frac = agg.count as f32 / max_count;
             let name = agg.name.clone();
+            let row_text = format!(
+                "{} calls={} total={} p95={} errors={}",
+                agg.name,
+                agg.count,
+                Self::format_dur(Some(agg.total_ns)),
+                Self::format_dur(Some(agg.percentile(0.95))),
+                agg.errors
+            );
             rows = rows.child(
                 activate_button(
                     div()
@@ -219,6 +254,25 @@ impl SyslumenApp {
                             rgb(muted())
                         })
                         .child(agg.errors.to_string()),
+                )
+                .child(
+                    activate_button(
+                        div()
+                            .id(("summary-copy", index))
+                            .px_1()
+                            .rounded_sm()
+                            .text_color(rgb(muted()))
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        !self.modal_open(),
+                        move |this, cx| {
+                            cx.stop_propagation();
+                            cx.write_to_clipboard(ClipboardItem::new_string(row_text.clone()));
+                            this.set_status("Copied the summary row.", cx);
+                        },
+                    )
+                    .aria_label(format!("Copy the row of {}", agg.name))
+                    .child("copy"),
                 ),
             );
         }
@@ -376,6 +430,71 @@ impl SyslumenApp {
             }
         }
         rows.into_any_element()
+    }
+
+    /// Saves the summary (counts, totals, p95 and errors per syscall) as JSON.
+    pub(super) fn export_summary(&mut self, cx: &mut Context<Self>) {
+        let stats = &self.trace.stats;
+        let payload = serde_json::json!({
+            "lines": stats.lines,
+            "parsed": stats.parsed,
+            "unparsed": stats.unparsed,
+            "events": self.trace.events.len(),
+            "syscalls": self.summary.syscalls,
+            "errors": self.summary.errors,
+            "by_name": self
+                .summary
+                .by_name
+                .iter()
+                .map(|agg| {
+                    serde_json::json!({
+                        "name": agg.name.clone(),
+                        "count": agg.count,
+                        "total_ns": agg.total_ns,
+                        "p95_ns": agg.percentile(0.95),
+                        "errors": agg.errors,
+                    })
+                })
+                .collect::<Vec<_>>(),
+        });
+        let text = serde_json::to_string_pretty(&payload).unwrap_or_default();
+        cx.spawn(async move |this, cx| {
+            let mut written = None;
+            let mut error = None;
+            match SelectedFiles::save_file()
+                .title("Export summary")
+                .accept_label("Save")
+                .current_name("syslumen-summary.json")
+                .modal(true)
+                .filter(FileFilter::new("JSON").glob("*.json"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        if let Some(uri) = files.uris().first()
+                            && let Ok(url) = url::Url::parse(uri.as_str())
+                            && let Ok(path) = url.to_file_path()
+                        {
+                            match std::fs::write(&path, &text) {
+                                Ok(()) => written = Some(path),
+                                Err(err) => error = Some(format!("Could not write: {err}")),
+                            }
+                        }
+                    }
+                    Err(err) => error = Self::portal_error(&err),
+                },
+                Err(err) => error = Self::portal_error(&err),
+            }
+            let _ = this.update(cx, |this, cx| {
+                if let Some(message) = error {
+                    this.set_status(message, cx);
+                } else if let Some(path) = written {
+                    this.set_status(format!("Exported summary to {}", path.display()), cx);
+                }
+            });
+        })
+        .detach();
     }
 
     fn process_rows(nodes: &[proctree::ProcessNode], depth: usize) -> Vec<Div> {
