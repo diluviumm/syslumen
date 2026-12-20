@@ -19,6 +19,7 @@ so a configuration can be backed up or shared between machines.
 | `last_file` | string \| null | Last opened trace |
 | `recent_files` | string[] | Recent traces |
 | `pinned_files` | string[] | Recent traces that are never trimmed or cleared |
+| `scroll_positions` | map | File path -> top visible row, restored when the file is reopened |
 | `saved_filters` | object[] | Named filters (`label`, `query`, `errors_only`, `min_duration_index`) |
 | `bookmarks` | map | File name -> bookmarked event indices |
 | `notes` | map | File name -> event index -> note |

@@ -96,6 +96,9 @@ pub struct WindowSettings {
     /// Recent entries the user pinned; they are never trimmed or cleared.
     #[serde(default)]
     pub pinned_files: Vec<String>,
+    /// Top visible row per file path, restored when the file is opened again.
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub scroll_positions: std::collections::HashMap<String, usize>,
 }
 
 impl Default for WindowSettings {
@@ -109,6 +112,7 @@ impl Default for WindowSettings {
             last_file: None,
             recent_files: Vec::new(),
             pinned_files: Vec::new(),
+            scroll_positions: std::collections::HashMap::new(),
         }
     }
 }
@@ -156,6 +160,21 @@ impl WindowSettings {
 
     pub fn is_pinned(&self, path: &str) -> bool {
         self.pinned_files.iter().any(|entry| entry == path)
+    }
+
+    /// Remembers where the user was reading in a file.
+    pub fn remember_scroll(&mut self, path: String, top_row: usize) {
+        self.scroll_positions.insert(path, top_row);
+        // Keep the map bounded: drop entries for files no longer recent.
+        if self.scroll_positions.len() > 32 {
+            let recent = self.recent_files.clone();
+            self.scroll_positions
+                .retain(|path, _| recent.contains(path));
+        }
+    }
+
+    pub fn scroll_for(&self, path: &str) -> Option<usize> {
+        self.scroll_positions.get(path).copied()
     }
 }
 
@@ -399,6 +418,10 @@ mod tests {
                 last_file: Some("/tmp/trace.log".to_owned()),
                 recent_files: vec!["/tmp/trace.log".to_owned()],
                 pinned_files: vec!["/tmp/trace.log".to_owned()],
+                scroll_positions: std::collections::HashMap::from([(
+                    "/tmp/trace.log".to_owned(),
+                    3,
+                )]),
             },
             table: TableSettings {
                 density: Density::Comfortable,
@@ -503,6 +526,19 @@ mod tests {
         }
         assert!(window.recent_files.len() <= 8);
         assert!(window.recent_files.contains(&"keep".to_owned()));
+    }
+
+    #[test]
+    fn scroll_positions_are_bounded() {
+        let mut window = WindowSettings::default();
+        window.remember_recent("keep.log");
+        for index in 0..33 {
+            window.remember_scroll(format!("f{index}.log"), index);
+        }
+        // Over the cap: only entries of recent files survive.
+        assert!(window.scroll_positions.len() <= 1);
+        window.remember_scroll("keep.log".to_owned(), 7);
+        assert_eq!(window.scroll_for("keep.log"), Some(7));
     }
 
     #[test]

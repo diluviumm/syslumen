@@ -234,6 +234,8 @@ pub struct SyslumenApp {
     t_max: u64,
     /// 99th percentile of the event durations, for the slow-call highlight.
     p99_ns: u64,
+    /// Last saved top row of the events list.
+    last_scroll: usize,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -346,6 +348,7 @@ impl SyslumenApp {
             t_min,
             t_max: t_max.max(t_min + 1),
             p99_ns,
+            last_scroll: 0,
             zoom: 1.0,
             pan: 0.5,
             tab,

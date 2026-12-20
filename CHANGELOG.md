@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The scroll position is remembered per file and restored when the file is
+  opened again.
 - Calls at or above the trace's p99 are highlighted in the duration column
   (the percentile is sampled on huge traces so it stays cheap).
 - Recent files can be pinned (kept through the 8-entry cap and "clear"),

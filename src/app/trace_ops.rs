@@ -108,6 +108,15 @@ impl SyslumenApp {
                         this.load_trace(trace, label.into());
                         this.restore_bookmarks(&paths[0].display().to_string());
                         this.restore_notes(&paths[0].display().to_string());
+                        if let Some(top) = this
+                            .settings
+                            .window
+                            .scroll_for(&paths[0].display().to_string())
+                        {
+                            this.scroll_handle
+                                .scroll_to_item(top, ScrollStrategy::Center);
+                            this.last_scroll = top;
+                        }
                         this.settings.window.last_file = Some(paths[0].display().to_string());
                         for path in &paths {
                             this.settings
@@ -483,6 +492,7 @@ impl SyslumenApp {
         self.loaded = false;
         self.loading = false;
         self.error = None;
+        self.last_scroll = 0;
         self.source_display = None;
         self.label = "no trace open".into();
         self.trace = Arc::new(Trace {

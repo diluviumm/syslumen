@@ -357,15 +357,23 @@ impl SyslumenApp {
             bounds.size.width.as_f32(),
             bounds.size.height.as_f32(),
         );
-        if now == self.last_window {
-            return;
+        if now != self.last_window {
+            self.last_window = now;
+            self.settings.window.x = Some(now.0);
+            self.settings.window.y = Some(now.1);
+            self.settings.window.width = now.2;
+            self.settings.window.height = now.3;
+            self.save_settings_soon(cx);
         }
-        self.last_window = now;
-        self.settings.window.x = Some(now.0);
-        self.settings.window.y = Some(now.1);
-        self.settings.window.width = now.2;
-        self.settings.window.height = now.3;
-        self.save_settings_soon(cx);
+        // Remember where the user is reading in each file.
+        let top = self.scroll_handle.0.borrow().base_handle.top_item();
+        if top != self.last_scroll {
+            self.last_scroll = top;
+            if let Some(path) = &self.source_display {
+                self.settings.window.remember_scroll(path.clone(), top);
+                self.save_settings_soon(cx);
+            }
+        }
     }
 }
 
