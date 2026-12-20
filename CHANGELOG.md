@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The process tree in the Summary tab shows how many signals each pid got
+  and marks the ones that exited.
 - The Summary table sorts by calls, total time, p95 or errors (click a
   header, click again for the other direction) and a chip cycles how many
   rows it shows (10 / 40 / 100 / all).

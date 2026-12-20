@@ -617,11 +617,16 @@ impl SyslumenApp {
                             .truncate()
                             .child(node.executable.clone().unwrap_or_default()),
                     )
-                    .child(
-                        div()
-                            .text_color(rgb(muted()))
-                            .child(format!("{} events", node.events)),
-                    ),
+                    .child(div().text_color(rgb(muted())).child({
+                        let mut meta = format!("{} events", node.events);
+                        if node.signals > 0 {
+                            meta.push_str(&format!(" · {} signals", node.signals));
+                        }
+                        if node.exited {
+                            meta.push_str(" · exited");
+                        }
+                        meta
+                    })),
             );
             rows.extend(Self::process_rows(&node.children, depth + 1));
         }

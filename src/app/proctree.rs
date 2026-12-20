@@ -12,6 +12,10 @@ use super::*;
 pub(super) struct ProcessNode {
     pub pid: u32,
     pub events: usize,
+    /// Signal events delivered to this pid.
+    pub signals: usize,
+    /// A signal event was also the end of the process.
+    pub exited: bool,
     /// The program of its first execve, if any.
     pub executable: Option<String>,
     pub children: Vec<ProcessNode>,
@@ -23,8 +27,17 @@ pub(super) fn build(trace: &Trace) -> Vec<ProcessNode> {
     let mut events: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
     let mut executables: HashMap<u32, String> = HashMap::new();
     let mut parents: HashMap<u32, u32> = HashMap::new();
+    let mut signals: HashMap<u32, usize> = HashMap::new();
+    let mut exits: std::collections::HashSet<u32> = std::collections::HashSet::new();
     for event in &trace.events {
         *events.entry(event.pid).or_default() += 1;
+        match event.kind {
+            EventKind::Signal => *signals.entry(event.pid).or_default() += 1,
+            EventKind::Exit => {
+                exits.insert(event.pid);
+            }
+            EventKind::Syscall => {}
+        }
         let name = event.name.as_str(text);
         if name == "execve"
             && let Some(program) = first_quoted(event.args.as_str(text))
@@ -55,6 +68,8 @@ pub(super) fn build(trace: &Trace) -> Vec<ProcessNode> {
         pid: u32,
         events: &std::collections::BTreeMap<u32, usize>,
         executables: &HashMap<u32, String>,
+        signals: &HashMap<u32, usize>,
+        exits: &std::collections::HashSet<u32>,
         children: &mut HashMap<u32, Vec<u32>>,
         depth: usize,
     ) -> ProcessNode {
@@ -64,7 +79,17 @@ pub(super) fn build(trace: &Trace) -> Vec<ProcessNode> {
                 .remove(&pid)
                 .unwrap_or_default()
                 .into_iter()
-                .map(|child| node(child, events, executables, children, depth + 1))
+                .map(|child| {
+                    node(
+                        child,
+                        events,
+                        executables,
+                        signals,
+                        exits,
+                        children,
+                        depth + 1,
+                    )
+                })
                 .collect()
         } else {
             Vec::new()
@@ -73,6 +98,8 @@ pub(super) fn build(trace: &Trace) -> Vec<ProcessNode> {
         ProcessNode {
             pid,
             events: events.get(&pid).copied().unwrap_or(0),
+            signals: signals.get(&pid).copied().unwrap_or(0),
+            exited: exits.contains(&pid),
             executable: executables.get(&pid).cloned(),
             children: kids,
         }
@@ -80,7 +107,17 @@ pub(super) fn build(trace: &Trace) -> Vec<ProcessNode> {
 
     let mut forest: Vec<ProcessNode> = roots
         .into_iter()
-        .map(|pid| node(pid, &events, &executables, &mut children, 0))
+        .map(|pid| {
+            node(
+                pid,
+                &events,
+                &executables,
+                &signals,
+                &exits,
+                &mut children,
+                0,
+            )
+        })
         .collect();
     forest.sort_by_key(|root| root.pid);
     forest
@@ -128,5 +165,19 @@ mod tests {
         assert_eq!(forest.len(), 1);
         assert_eq!(forest[0].pid, 1);
         assert!(forest[0].children.is_empty());
+    }
+
+    #[test]
+    fn counts_signals_and_exits_per_pid() {
+        let text = "\
+1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000001>
+1 10:00:00.000010 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED} ---
+1 10:00:00.000020 +++ exited with 0 +++
+";
+        let trace = syslumen::model::parse(text);
+        let forest = build(&trace);
+        assert_eq!(forest.len(), 1);
+        assert_eq!(forest[0].signals, 1, "one signal line");
+        assert!(forest[0].exited, "the exit line belongs to the pid");
     }
 }
