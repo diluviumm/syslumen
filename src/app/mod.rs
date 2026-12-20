@@ -10,8 +10,9 @@ use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
     AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Div, Entity, ExternalPaths,
     FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, Render, ScrollStrategy, SharedString, UniformListScrollHandle,
-    Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size, uniform_list,
+    MouseUpEvent, Pixels, Point, Render, ScrollDelta, ScrollEvent, ScrollStrategy, SharedString,
+    UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size,
+    uniform_list,
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
@@ -2828,6 +2829,25 @@ mod tests {
         assert_eq!(timeline_window(2.0, 0.0, 0, 1000), (0.0, 500.0));
         assert_eq!(timeline_window(2.0, 1.0, 0, 1000), (500.0, 1000.0));
         assert_eq!(timeline_window(10.0, 0.5, 10, 20), (14.5, 15.5));
+    }
+
+    #[test]
+    fn wheel_zoom_keeps_the_time_under_the_cursor() {
+        // Window 500..1000 at zoom 2, pan 1; the cursor sits in the middle.
+        let (zoom, pan) = super::timeline::zoom_at(0, 1000, 2.0, 1.0, 0.5, 2.0);
+        assert_eq!(zoom, 4.0);
+        let (start, end) = timeline_window(zoom, pan, 0, 1000);
+        assert!(
+            ((start + end) / 2.0 - 750.0).abs() < 0.001,
+            "anchor moved: {start}..{end}"
+        );
+        // At the maximum zoom the window cannot grow past the range.
+        let (zoom, pan) = super::timeline::zoom_at(0, 1000, 512.0, 0.2, 0.0, 2.0);
+        assert_eq!(zoom, 512.0);
+        assert!((pan - 0.2).abs() < 0.001, "pan drifted: {pan}");
+        // Zooming fully out recentres.
+        let (zoom, pan) = super::timeline::zoom_at(0, 1000, 1.0, 0.9, 0.1, 0.5);
+        assert_eq!((zoom, pan), (1.0, 0.5));
     }
 
     #[test]

@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The timeline zooms with the wheel around the cursor: the time under the
+  pointer stays put (pinch is not exposed by gpui 0.3.0).
 - The filter language supports `or`, `not`, parentheses and numeric
   comparisons (`duration>1000`, `pid=1234`; duration is in microseconds).
 - `perf trace` one-line output is detected and parsed (`perf.rs`), with its

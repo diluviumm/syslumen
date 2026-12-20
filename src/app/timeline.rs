@@ -156,6 +156,7 @@ impl SyslumenApp {
                     .flex_1()
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_timeline_click))
                     .on_mouse_move(cx.listener(Self::on_timeline_move))
+                    .on_scroll(cx.listener(Self::on_timeline_wheel))
                     .child(
                         canvas(
                             |_, _, _| (),
@@ -467,4 +468,53 @@ impl SyslumenApp {
         )
         .child(label)
     }
+
+    /// Wheel over the timeline zooms around the cursor: the time under the
+    /// pointer stays put.
+    pub(super) fn on_timeline_wheel(
+        &mut self,
+        event: &ScrollEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let delta = match event.delta {
+            ScrollDelta::Lines(delta) => delta.y,
+            ScrollDelta::Pixels(delta) => delta.y.as_f32() / 40.0,
+        };
+        if delta == 0.0 {
+            return;
+        }
+        let (origin_x, width, _, _) = self.timeline_geometry.get();
+        if width <= 0.0 {
+            return;
+        }
+        let cursor = ((event.position.x.as_f32() - origin_x) / width).clamp(0.0, 1.0) as f64;
+        let factor = if delta > 0.0 { 1.25 } else { 0.8 };
+        let (zoom, pan) = zoom_at(self.t_min, self.t_max, self.zoom, self.pan, cursor, factor);
+        self.zoom = zoom;
+        self.pan = pan;
+        cx.notify();
+    }
+}
+
+/// New `(zoom, pan)` after one wheel notch: the zoom is clamped to the
+/// supported range and the time under `cursor` (0..1 across the chart) stays
+/// under the cursor.
+pub(super) fn zoom_at(
+    t_min: u64,
+    t_max: u64,
+    zoom: f64,
+    pan: f64,
+    cursor: f64,
+    factor: f64,
+) -> (f64, f64) {
+    let (start, end) = timeline_window(zoom, pan, t_min, t_max);
+    let (lo, hi) = (t_min as f64, t_max as f64);
+    let total = (hi - lo).max(1.0);
+    let anchor = start + cursor * (end - start);
+    let zoom = (zoom * factor).clamp(1.0, 512.0);
+    let visible = (total / zoom).max(1.0);
+    // pan is the centre of the window as a fraction of the whole range.
+    let pan = ((anchor + visible / 2.0 - cursor * visible - lo) / total).clamp(0.0, 1.0);
+    (zoom, pan)
 }
