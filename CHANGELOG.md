@@ -47,6 +47,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- Logging has error/warn/info/debug levels (`SYSLUMEN_LOG`) and can be
+  appended to a file with `SYSLUMEN_LOG_FILE`; every line carries its level.
 - CI pins its GitHub Actions by commit SHA, runs Miri over the model and
   fails when line coverage drops below 72% (currently 76.1%); a weekly job
   runs mutation testing on the library.

@@ -339,7 +339,12 @@ impl Settings {
             Ok(settings) => settings,
             Err(_) => {
                 // Keep the broken file for the user instead of overwriting it.
-                let _ = std::fs::rename(&path, path.with_extension("json.broken"));
+                let broken = path.with_extension("json.broken");
+                crate::log::warn(format_args!(
+                    "config was corrupt, moved to {}",
+                    broken.display()
+                ));
+                let _ = std::fs::rename(&path, broken);
                 Self::default()
             }
         }

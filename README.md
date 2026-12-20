@@ -148,7 +148,8 @@ syslumen --summary trace.log
 syslumen --summary trace.log --json
 ```
 
-Set `SYSLUMEN_LOG=1` (or `debug`) to print diagnostics to stderr.
+Set `SYSLUMEN_LOG=1` (or `info`, `warn`, `error`, `debug`) to print diagnostics
+to stderr, or `SYSLUMEN_LOG_FILE=/path/log.txt` to append them to a file instead.
 
 Supported strace flags: `-f`, `-tt` or `-ttt`, `-r`, `-T`, `-y` or `-yy`, and
 `-k` (its stack lines stay attached to the syscall). The timestamp is required;

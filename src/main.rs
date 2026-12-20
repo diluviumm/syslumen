@@ -360,6 +360,7 @@ fn install_panic_hook() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let message = format!("Syslumen crashed: {info}");
+        log::error(&message);
         if let Some(path) = crash_log_path() {
             write_crash_log(&path, &message);
         }
