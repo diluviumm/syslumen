@@ -8,6 +8,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Summary tab detects retry loops: the same failing call (pid, syscall
+  and errno) repeated three or more times in a row, longest first, each row
+  jumping to the first event of the run.
 - The Summary tab lists the calls still open at the end (never resumed)
   and counts resumes without an open call; each row jumps to the event.
 - The process tree in the Summary tab shows how many signals each pid got

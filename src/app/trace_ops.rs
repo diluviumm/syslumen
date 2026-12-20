@@ -949,6 +949,42 @@ pub(super) fn process_names(trace: &Trace) -> HashMap<u32, String> {
     names
 }
 
+/// Runs of the same failing call (same pid, syscall and errno) repeated back
+/// to back: (pid, syscall, count, first event index), longest first.
+pub(super) fn retry_loops(trace: &Trace) -> Vec<(u32, String, usize, usize)> {
+    const MIN_RUN: usize = 3;
+    let text = trace.text.as_str();
+    let mut loops = Vec::new();
+    let mut key: Option<(u32, &str, &str)> = None;
+    let mut count = 0usize;
+    let mut start = 0usize;
+    let mut flush = |key: Option<(u32, &str, &str)>, count: usize, start: usize| {
+        if let Some((pid, name, _)) = key
+            && count >= MIN_RUN
+        {
+            loops.push((pid, name.to_owned(), count, start));
+        }
+    };
+    for (index, event) in trace.events.iter().enumerate() {
+        let current = match event.ret {
+            Ret::Errno(span) => Some((event.pid, event.name.as_str(text), span.as_str(text))),
+            _ => None,
+        };
+        if current.is_some() && current == key {
+            count += 1;
+        } else {
+            flush(key, count, start);
+            key = current;
+            count = 1;
+            start = index;
+        }
+    }
+    flush(key, count, start);
+    loops.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
+    loops.truncate(20);
+    loops
+}
+
 /// The first absolute path argument of a call, if any.
 pub(super) fn first_path_arg(args: &str) -> Option<&str> {
     let mut rest = args;

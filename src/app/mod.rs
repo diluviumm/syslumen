@@ -321,6 +321,7 @@ pub struct SyslumenApp {
     fd_report: cache::TraceCache<fds::FdReport>,
     process_tree: cache::TraceCache<Vec<proctree::ProcessNode>>,
     exec_times: cache::TraceCache<Vec<(String, u64, usize)>>,
+    retry_loops: cache::TraceCache<Vec<(u32, String, usize, usize)>>,
     flame: cache::Derived<u64, flame::FlameData>,
     diff: cache::Derived<(u64, usize), DiffData>,
     symbol_cache: HashMap<symbols::FrameKey, Option<symbols::Location>>,
@@ -446,6 +447,7 @@ impl SyslumenApp {
             fd_report: cache::TraceCache::default(),
             process_tree: cache::TraceCache::default(),
             exec_times: cache::TraceCache::default(),
+            retry_loops: cache::TraceCache::default(),
             flame: cache::Derived::default(),
             diff: cache::Derived::default(),
             symbol_cache: HashMap::new(),
@@ -1554,6 +1556,32 @@ mod tests {
         window
             .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
             .unwrap();
+    }
+
+    #[test]
+    fn repeated_failures_are_detected_as_loops() {
+        let text = "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = -1 ENOENT (No such file) <0.000001>\n\
+                    1 10:00:00.000010 openat(AT_FDCWD, \"/a\", O_RDONLY) = -1 ENOENT (No such file) <0.000001>\n\
+                    1 10:00:00.000020 openat(AT_FDCWD, \"/a\", O_RDONLY) = -1 ENOENT (No such file) <0.000001>\n\
+                    1 10:00:00.000030 read(3, \"x\", 1) = 1 <0.000001>\n\
+                    1 10:00:00.000040 read(3, \"x\", 1) = -1 EAGAIN (Try again) <0.000001>\n\
+                    1 10:00:00.000050 read(3, \"x\", 1) = -1 EAGAIN (Try again) <0.000001>\n";
+        let trace = syslumen::model::parse(text);
+        let loops = trace_ops::retry_loops(&trace);
+        assert_eq!(loops.len(), 1, "only the trio counts: {loops:?}");
+        assert_eq!(loops[0].1, "openat");
+        assert_eq!(loops[0].2, 3);
+        assert_eq!(loops[0].3, 0, "the run starts at the first event");
+    }
+
+    #[test]
+    fn repeated_failures_are_detected_as_loops_short() {
+        // Two failures in a row are not a loop.
+        let trace = syslumen::model::parse(
+            "1 10:00:00.000000 read(3, \"x\", 1) = -1 EAGAIN (Try again) <0.000001>\n\
+             1 10:00:00.000010 read(3, \"x\", 1) = -1 EAGAIN (Try again) <0.000001>\n",
+        );
+        assert!(trace_ops::retry_loops(&trace).is_empty());
     }
 
     #[test]

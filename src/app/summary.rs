@@ -98,6 +98,7 @@ impl SyslumenApp {
         } else {
             format!("top: {limit}")
         };
+        let focusable = !self.modal_open();
 
         let mut rows = div()
             .id("summary-scroll")
@@ -270,7 +271,7 @@ impl SyslumenApp {
                     .rounded_sm()
                     .hover(|style| style.bg(rgb(palette().hover))),
                 entity.clone(),
-                !self.modal_open(),
+                focusable,
                 move |this, cx| {
                     this.summary_sort = match this.summary_sort {
                         Some((active, ascending)) if active == column => {
@@ -288,6 +289,53 @@ impl SyslumenApp {
             .aria_label(format!("Sort by {label}"))
             .child(format!("{label}{}", marker(column)))
         };
+        let generation = self.trace_generation;
+        rows = rows.child(div().pt_3().text_sm().child("Retry loops"));
+        let loops: Vec<(u32, String, usize, usize)> = self
+            .retry_loops
+            .get(generation, || trace_ops::retry_loops(&self.trace))
+            .clone();
+        if loops.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No failing call repeated back to back (3 or more)."),
+            );
+        }
+        for (pid, name, count, first) in &loops {
+            let (pid, count, first) = (*pid, *count, *first);
+            let name = name.clone();
+            rows = rows.child(
+                activate_button(
+                    div()
+                        .id(("retry-loop", first))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_xs()
+                        .rounded_sm()
+                        .px_1()
+                        .hover(|style| style.bg(rgb(palette().hover))),
+                    entity.clone(),
+                    focusable,
+                    move |this, _cx| {
+                        this.selected = Some(first);
+                        this.tab = Tab::Events;
+                    },
+                )
+                .aria_label(format!("Show the {count} repeated {name} calls"))
+                .child(
+                    div()
+                        .w(px(48.))
+                        .text_right()
+                        .text_color(rgb(palette().warning))
+                        .child(format!("{count}x")),
+                )
+                .child(div().w(px(140.)).truncate().child(name))
+                .child(div().text_color(rgb(muted())).child(format!("pid {pid}"))),
+            );
+        }
         rows = rows.child(
             div()
                 .flex()
@@ -397,7 +445,6 @@ impl SyslumenApp {
                 ),
             );
         }
-        let generation = self.trace_generation;
         let process_tree = self
             .process_tree
             .get(generation, || proctree::build(&self.trace));

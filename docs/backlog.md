@@ -29,7 +29,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Wall-time attribution: blocked (futex, poll, nanosleep) vs working time. **[M]**
 - [ ] Latency histogram per syscall, not only p95. **[M]**
 - [ ] fd lifetime view: when each descriptor was opened and closed. **[M]**
-- [ ] Retry-loop detection (same syscall failing repeatedly). **[M]**
+- [x] Retry-loop detection (same syscall failing repeatedly). **[M]**
 - [ ] Per-thread and per-process aggregates in the Summary. **[M]**
 - [ ] Query language for filters: OR, parentheses, `duration>1000`. **[M]**
 - [x] Process-level aggregate of time per executable (from execve). **[S]**
