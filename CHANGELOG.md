@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The flame graph has an icicle toggle (root at the bottom), can colour
+  frames by module instead of depth, and the search box narrows frames.
 - The Diff tab can show only the syscalls that differ, the search box
   narrows its rows by syscall name, and the diff exports as JSON.
 - Clicking a flame frame zooms into its subtree; a "reset zoom" chip in the

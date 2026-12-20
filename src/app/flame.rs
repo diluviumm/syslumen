@@ -219,6 +219,13 @@ impl SyslumenApp {
             None => &data.tree,
         };
         collect(root_slice, 0, &mut Vec::new(), &mut rows);
+        let query = self.query.to_ascii_lowercase();
+        let inverted = self.flame_inverted;
+        let by_module = self.flame_color_by_module;
+        if inverted {
+            // The root ends up at the bottom, like a classic flame graph.
+            rows.reverse();
+        }
         let depth = rows.len();
         let hovered = self.hovered_flame.and_then(|(level, position)| {
             rows.get(level)
@@ -258,6 +265,64 @@ impl SyslumenApp {
                             .items_center()
                             .gap_2()
                             .child(format!("{depth} levels - width is time"))
+                            .child({
+                                activate_button(
+                                    div()
+                                        .id("flame-invert")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(if inverted {
+                                            accent()
+                                        } else {
+                                            border()
+                                        }))
+                                        .text_color(rgb(if inverted { accent() } else { muted() }))
+                                        .hover(|style| style.bg(rgb(palette().hover))),
+                                    entity.clone(),
+                                    true,
+                                    |this, cx| {
+                                        this.flame_inverted = !this.flame_inverted;
+                                        cx.notify();
+                                    },
+                                )
+                                .aria_label("Flip the flame graph (icicle)")
+                                .child(if inverted {
+                                    "icicle: on"
+                                } else {
+                                    "icicle"
+                                })
+                            })
+                            .child({
+                                activate_button(
+                                    div()
+                                        .id("flame-color")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(if by_module {
+                                            accent()
+                                        } else {
+                                            border()
+                                        }))
+                                        .text_color(rgb(if by_module { accent() } else { muted() }))
+                                        .hover(|style| style.bg(rgb(palette().hover))),
+                                    entity.clone(),
+                                    true,
+                                    |this, cx| {
+                                        this.flame_color_by_module = !this.flame_color_by_module;
+                                        cx.notify();
+                                    },
+                                )
+                                .aria_label("Colour frames by module")
+                                .child(if by_module {
+                                    "colour: module"
+                                } else {
+                                    "colour: depth"
+                                })
+                            })
                             .children(zoom.is_some().then(|| {
                                 activate_button(
                                     div()
@@ -289,18 +354,28 @@ impl SyslumenApp {
                     .overflow_y_scroll()
                     .children(rows.iter().enumerate().map(|(level, row)| {
                         div().flex().h(px(ROW_HEIGHT)).w_full().children(
-                            row.iter().take(MAX_PER_ROW).enumerate().map(
-                                |(position, (path, node))| {
+                            row.iter()
+                                .filter(|(_, node)| {
+                                    query.is_empty() || contains_ci(&node.name, &query)
+                                })
+                                .take(MAX_PER_ROW)
+                                .enumerate()
+                                .map(|(position, (path, node))| {
                                     let click_entity = entity.clone();
                                     let hover_entity = entity.clone();
                                     let zoom_path = path.clone();
+                                    let color = if by_module {
+                                        module_color(node.module.as_deref())
+                                    } else {
+                                        FLAME_COLORS[level % FLAME_COLORS.len()]
+                                    };
                                     div()
                                         .id(format!("flame-{level}-{position}"))
                                         .flex_grow(node.value_ns as f32)
                                         .min_w(px(2.))
                                         .h_full()
                                         .overflow_hidden()
-                                        .bg(rgb(FLAME_COLORS[level % FLAME_COLORS.len()]))
+                                        .bg(rgb(color))
                                         .border_r_1()
                                         .border_color(rgb(bg()))
                                         .px_1()
@@ -328,8 +403,7 @@ impl SyslumenApp {
                                             });
                                         })
                                         .child(node.name.clone())
-                                },
-                            ),
+                                }),
                         )
                     })),
             )
@@ -341,6 +415,18 @@ impl SyslumenApp {
 const FLAME_COLORS: &[u32] = &[
     0x36c692, 0x4aa8ff, 0xb18cff, 0xffb454, 0x5ad1d1, 0xff9bd1, 0xa3e635, 0xf97316,
 ];
+
+/// A stable colour per module, so the frames of one library share it.
+fn module_color(module: Option<&str>) -> u32 {
+    let Some(module) = module else {
+        return FLAME_COLORS[0];
+    };
+    let mut hash = 0usize;
+    for byte in module.bytes() {
+        hash = hash.wrapping_mul(31).wrapping_add(byte as usize);
+    }
+    FLAME_COLORS[hash % FLAME_COLORS.len()]
+}
 
 /// The hover readout for one frame: name, module, time and share.
 fn frame_readout(node: &FlameNode, total_ns: u64) -> String {
@@ -391,6 +477,15 @@ mod tests {
         assert!(roots.is_empty());
         assert_eq!(total, 0);
         assert_eq!(stacks, 0);
+    }
+
+    #[test]
+    fn module_colours_are_stable_per_module() {
+        assert_eq!(
+            module_color(Some("/bin/cat")),
+            module_color(Some("/bin/cat"))
+        );
+        assert_eq!(module_color(None), FLAME_COLORS[0]);
     }
 
     #[test]

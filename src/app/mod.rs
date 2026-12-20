@@ -258,6 +258,10 @@ pub struct SyslumenApp {
     hovered_flame: Option<(usize, usize)>,
     /// The flame subtree the user zoomed into, as an index path from the root.
     flame_zoom: Option<Vec<usize>>,
+    /// Draw the flame graph with the root at the bottom.
+    flame_inverted: bool,
+    /// Colour flame frames by module instead of by depth.
+    flame_color_by_module: bool,
     /// The Diff tab shows only the syscalls that differ.
     diff_only_changed: bool,
     zoom: f64,
@@ -382,6 +386,8 @@ impl SyslumenApp {
             hidden_categories: HashSet::new(),
             hovered_flame: None,
             flame_zoom: None,
+            flame_inverted: false,
+            flame_color_by_module: false,
             diff_only_changed: false,
             zoom: 1.0,
             pan: 0.5,
