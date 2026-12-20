@@ -83,6 +83,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Summary tab shows descriptor lifetimes: when each fd was opened,
+  when it closed (or "still open"), longest-lived first, from the -y
+  replay. Reuse of an fd number ends the old lifetime.
 - Each syscall row in the Summary draws its latency distribution as a
   small bar per log2 histogram bucket, next to p95.
 - The process tree also shows each pid's total time and error count (the

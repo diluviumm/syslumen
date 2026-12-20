@@ -662,6 +662,39 @@ impl SyslumenApp {
                 }
             }
         }
+        if !fd_report.lifetimes.is_empty() {
+            rows = rows.child(div().pt_3().text_sm().child("Descriptor lifetimes"));
+            for (pid, fd, path, opened, closed) in fd_report.lifetimes.iter().take(10) {
+                let status = match closed {
+                    Some(closed) => Self::format_dur(Some(closed.saturating_sub(*opened))),
+                    None => "still open".to_owned(),
+                };
+                rows = rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_1()
+                        .text_xs()
+                        .child(
+                            div()
+                                .w(px(48.))
+                                .text_right()
+                                .text_color(rgb(muted()))
+                                .child(fd.to_string()),
+                        )
+                        .child(div().flex_1().truncate().child(path.clone()))
+                        .child(div().text_color(rgb(muted())).child(format!("pid {pid}")))
+                        .child(
+                            div()
+                                .w(px(90.))
+                                .text_right()
+                                .text_color(rgb(if closed.is_some() { muted() } else { accent() }))
+                                .child(status),
+                        ),
+                );
+            }
+        }
         if !fd_report.repeated.is_empty() {
             rows = rows.child(div().pt_3().text_sm().child("Opened more than once"));
             for (path, count) in &fd_report.repeated {

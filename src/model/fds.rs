@@ -44,6 +44,9 @@ pub struct FdReport {
     pub exited: Vec<u32>,
     /// Paths opened more than once, most opened first.
     pub repeated: Vec<(String, usize)>,
+    /// When each descriptor was opened and (if it was) closed:
+    /// (pid, fd, path, opened_ns, closed_ns), longest-lived first.
+    pub lifetimes: Vec<(u32, i32, String, u64, Option<u64>)>,
 }
 
 /// Builds the fd report by replaying every event of the trace.
@@ -52,10 +55,23 @@ pub fn build(trace: &Trace) -> FdReport {
     let mut table: HashMap<u32, BTreeMap<i32, String>> = HashMap::new();
     let mut exited = BTreeSet::new();
     let mut opens: HashMap<String, usize> = HashMap::new();
+    // Descriptors currently open: (pid, fd) -> (path, opened_at).
+    let mut live: HashMap<(u32, i32), (String, u64)> = HashMap::new();
+    let mut lifetimes: Vec<(u32, i32, String, u64, Option<u64>)> = Vec::new();
     for event in &trace.events {
         let fds = table.entry(event.pid).or_default();
         let mut last = None;
         for (fd, path) in annotations(event.raw.as_str(text)) {
+            // A descriptor reused for another path ends the old lifetime.
+            if let Some((old, opened)) = live.remove(&(event.pid, fd)) {
+                if old != path {
+                    lifetimes.push((event.pid, fd, old, opened, Some(event.t_ns)));
+                } else {
+                    live.insert((event.pid, fd), (old, opened));
+                }
+            }
+            live.entry((event.pid, fd))
+                .or_insert_with(|| (path.to_owned(), event.t_ns));
             fds.insert(fd, path.to_owned());
             last = Some(path);
         }
@@ -73,6 +89,9 @@ pub fn build(trace: &Trace) -> FdReport {
             && let Some(fd) = first_number(event.args.as_str(text))
         {
             fds.remove(&fd);
+            if let Some((path, opened)) = live.remove(&(event.pid, fd)) {
+                lifetimes.push((event.pid, fd, path, opened, Some(event.t_ns)));
+            }
         }
     }
     let mut table: Vec<(u32, Vec<(i32, String)>)> = table
@@ -89,10 +108,23 @@ pub fn build(trace: &Trace) -> FdReport {
         opens.into_iter().filter(|(_, count)| *count > 1).collect();
     repeated.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     repeated.truncate(10);
+    // Whatever is still open has no close time.
+    for ((pid, fd), (path, opened)) in live {
+        lifetimes.push((pid, fd, path, opened, None));
+    }
+    lifetimes.sort_by(|a, b| {
+        let span = |row: &(u32, i32, String, u64, Option<u64>)| row.4.unwrap_or(u64::MAX) - row.3;
+        span(b)
+            .cmp(&span(a))
+            .then(a.0.cmp(&b.0))
+            .then(a.1.cmp(&b.1))
+    });
+    lifetimes.truncate(50);
     FdReport {
         table,
         exited,
         repeated,
+        lifetimes,
     }
 }
 
@@ -176,5 +208,31 @@ mod tests {
         );
         assert!(report.exited.is_empty());
         assert_eq!(report.repeated, vec![("/b".to_owned(), 2)]);
+    }
+
+    #[test]
+    fn lifetimes_record_open_and_close() {
+        let text = "\
+1 10:00:00.000000 openat(AT_FDCWD</tmp>, \"/a\", O_RDONLY) = 3</a> <0.000001>
+1 10:00:00.000010 read(3</a>, \"x\", 1) = 1 <0.000001>
+1 10:00:00.000020 close(3</a>) = 0 <0.000001>
+1 10:00:00.000030 openat(AT_FDCWD</tmp>, \"/b\", O_RDONLY) = 4</b> <0.000001>
+";
+        let trace = crate::model::parse(text);
+        let report = build(&trace);
+        let a = report
+            .lifetimes
+            .iter()
+            .find(|row| row.2 == "/a")
+            .expect("a has a lifetime");
+        assert_eq!((a.0, a.1), (1, 3));
+        let closed = a.4.expect("a was closed");
+        assert!(closed > a.3, "closed after it was opened");
+        let b = report
+            .lifetimes
+            .iter()
+            .find(|row| row.2 == "/b")
+            .expect("b is listed");
+        assert!(b.4.is_none(), "b is still open");
     }
 }
