@@ -107,6 +107,8 @@ impl SyslumenApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A brush whose release landed outside the chart is dropped here.
+        self.timeline_brush.set(None);
         if self.resizing.take().is_some() || self.resizing_pane.take().is_some() {
             self.settings.save();
             cx.notify();
@@ -119,9 +121,18 @@ impl SyslumenApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let mut dirty = false;
+        if let Some((anchor, _)) = self.timeline_brush.get() {
+            self.timeline_brush
+                .set(Some((anchor, event.position.x.as_f32())));
+            dirty = true;
+        }
         let hovered = self.hovered_at(event.position);
         if hovered != self.hovered {
             self.hovered = hovered;
+            dirty = true;
+        }
+        if dirty {
             cx.notify();
         }
     }
@@ -132,12 +143,38 @@ impl SyslumenApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (left, width, start, end) = self.timeline_geometry.get();
+        let (left, width, _, _) = self.timeline_geometry.get();
         if width <= 0.0 {
             return;
         }
         let x = event.position.x.as_f32();
         if x < left || x > left + width {
+            return;
+        }
+        // Nothing is applied yet: a drag brushes a range, a click selects.
+        self.timeline_brush.set(Some((x, x)));
+        cx.notify();
+    }
+
+    pub(super) fn on_timeline_mouse_up(
+        &mut self,
+        event: &MouseUpEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((anchor, _)) = self.timeline_brush.take() else {
+            return;
+        };
+        let x = event.position.x.as_f32();
+        let (left, width, start, end) = self.timeline_geometry.get();
+        if let Some((from, to)) = timeline::brush_range(left, width, start, end, anchor, x) {
+            self.time_range = Some((from, to));
+            self.apply_filter();
+            cx.notify();
+            return;
+        }
+        // Too short to be a brush: treat it as a click on the nearest event.
+        if width <= 0.0 || x < left || x > left + width {
             return;
         }
         let fraction = ((x - left) / width) as f64;

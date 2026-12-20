@@ -59,7 +59,7 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Timeline, Summary, Diff and Flame
 
-- [ ] Timeline brush: drag a range to filter, not only "filter to view". **[M]**
+- [x] Timeline brush: drag a range to filter, not only "filter to view". **[M]**
 - [x] Timeline wheel zoom around the cursor (pinch: gpui 0.3.0 exposes no
       pinch gesture, so the wheel covers it). **[M]**
 - [x] Timeline lane labels show process names (execve) beside pids. **[S]**

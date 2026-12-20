@@ -312,6 +312,7 @@ pub struct SyslumenApp {
     slowest: Vec<u32>,
     errno_counts: Vec<(String, usize)>,
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
+    timeline_brush: std::rc::Rc<std::cell::Cell<Option<(f32, f32)>>>,
     hovered: Option<usize>,
     resizing: Option<(usize, f32)>,
     show_export_menu: bool,
@@ -449,6 +450,7 @@ impl SyslumenApp {
             slowest: Vec::new(),
             errno_counts: Vec::new(),
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
+            timeline_brush: std::rc::Rc::new(std::cell::Cell::new(None)),
             hovered: None,
             resizing: None,
             show_export_menu: false,
@@ -2848,6 +2850,22 @@ mod tests {
         // Zooming fully out recentres.
         let (zoom, pan) = super::timeline::zoom_at(0, 1000, 1.0, 0.9, 0.1, 0.5);
         assert_eq!((zoom, pan), (1.0, 0.5));
+    }
+
+    #[test]
+    fn brush_maps_pixels_to_a_time_range() {
+        // Full chart: 0..1000 px over 0..1s.
+        let at = |x0, x1| super::timeline::brush_range(0.0, 1000.0, 0.0, 1_000_000.0, x0, x1);
+        assert_eq!(at(250.0, 750.0), Some((250_000, 750_000)));
+        // Dragged right to left gives the same ordered range.
+        assert_eq!(at(750.0, 250.0), Some((250_000, 750_000)));
+        // Outside the chart clamps to its edges.
+        assert_eq!(
+            super::timeline::brush_range(10.0, 100.0, 0.0, 1000.0, -50.0, 500.0),
+            Some((0, 1000))
+        );
+        // A tiny drag is a click, not a brush.
+        assert_eq!(at(100.0, 101.0), None);
     }
 
     #[test]

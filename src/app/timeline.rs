@@ -15,6 +15,7 @@ impl SyslumenApp {
         let range_tip = self.tip("Show only the events inside the visible time range.", cx);
         let selected = self.selected;
         let geometry = self.timeline_geometry.clone();
+        let brush = self.timeline_brush.clone();
         let lanes = self.lanes.clone();
         let trace = self.trace.clone();
         let hidden = self.hidden_categories.clone();
@@ -156,6 +157,7 @@ impl SyslumenApp {
                     .flex_1()
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_timeline_click))
                     .on_mouse_move(cx.listener(Self::on_timeline_move))
+                    .on_mouse_up(MouseButton::Left, cx.listener(Self::on_timeline_mouse_up))
                     .on_scroll(cx.listener(Self::on_timeline_wheel))
                     .child(
                         canvas(
@@ -296,6 +298,24 @@ impl SyslumenApp {
                                         ),
                                         rgb(palette().warning),
                                     ));
+                                }
+                                // The brush range being dragged.
+                                if let Some((a, b)) = brush.get() {
+                                    let left = bounds.origin.x.as_f32();
+                                    let right = left + bounds.size.width.as_f32();
+                                    let x0 = a.min(b).clamp(left, right);
+                                    let x1 = a.max(b).clamp(left, right);
+                                    if x1 > x0 {
+                                        let mut color: Hsla = rgb(palette().accent).into();
+                                        color.a = 0.25;
+                                        window.paint_quad(fill(
+                                            Bounds::new(
+                                                point(px(x0), bounds.origin.y),
+                                                size(px(x1 - x0), bounds.size.height),
+                                            ),
+                                            color,
+                                        ));
+                                    }
                                 }
                             },
                         )
@@ -517,4 +537,23 @@ pub(super) fn zoom_at(
     // pan is the centre of the window as a fraction of the whole range.
     let pan = ((anchor + visible / 2.0 - cursor * visible - lo) / total).clamp(0.0, 1.0);
     (zoom, pan)
+}
+
+/// The time range covered by a brush drag, clamped to the chart and ordered;
+/// `None` when the drag is shorter than a few pixels (a click, not a brush).
+pub(super) fn brush_range(
+    left: f32,
+    width: f32,
+    start: f64,
+    end: f64,
+    x0: f32,
+    x1: f32,
+) -> Option<(u64, u64)> {
+    if width <= 0.0 || (x1 - x0).abs() < 3.0 {
+        return None;
+    }
+    let span = (end - start).max(1.0);
+    let to_time = |x: f32| start + ((x - left) / width).clamp(0.0, 1.0) as f64 * span;
+    let (a, b) = (to_time(x0), to_time(x1));
+    Some(((a.min(b)).max(0.0) as u64, (a.max(b)).max(0.0) as u64))
 }

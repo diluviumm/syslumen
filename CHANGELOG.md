@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Dragging a range on the timeline filters to it; a short drag still selects
+  the nearest event.
 - The timeline zooms with the wheel around the cursor: the time under the
   pointer stays put (pinch is not exposed by gpui 0.3.0).
 - The filter language supports `or`, `not`, parentheses and numeric
