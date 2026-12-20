@@ -107,17 +107,36 @@ fn sort(nodes: &mut [FlameNode]) {
     });
 }
 
-/// Collects one row per depth in left-to-right order.
-fn collect<'a>(nodes: &'a [FlameNode], depth: usize, rows: &mut Vec<Vec<&'a FlameNode>>) {
+/// Collects one row per depth in left-to-right order, with the index path
+/// from the root for every frame (so a frame can be zoomed into).
+fn collect<'a>(
+    nodes: &'a [FlameNode],
+    depth: usize,
+    path: &mut Vec<usize>,
+    rows: &mut Vec<Vec<(Vec<usize>, &'a FlameNode)>>,
+) {
     if nodes.is_empty() || depth >= MAX_DEPTH {
         return;
     }
     if rows.len() <= depth {
         rows.push(Vec::new());
     }
-    for node in nodes {
-        rows[depth].push(node);
-        collect(&node.children, depth + 1, rows);
+    for (index, node) in nodes.iter().enumerate() {
+        path.push(index);
+        rows[depth].push((path.clone(), node));
+        collect(&node.children, depth + 1, path, rows);
+        path.pop();
+    }
+}
+
+/// Walks down `path` and returns the subtree root.
+fn resolve<'a>(nodes: &'a [FlameNode], path: &[usize]) -> Option<&'a FlameNode> {
+    let (first, rest) = path.split_first()?;
+    let node = nodes.get(*first)?;
+    if rest.is_empty() {
+        Some(node)
+    } else {
+        resolve(&node.children, rest)
     }
 }
 
@@ -192,16 +211,22 @@ impl SyslumenApp {
                 .into_any_element();
         }
 
-        let mut rows: Vec<Vec<&FlameNode>> = Vec::new();
-        collect(&data.tree, 0, &mut rows);
+        let mut rows: Vec<Vec<(Vec<usize>, &FlameNode)>> = Vec::new();
+        let zoom = self.flame_zoom.clone();
+        let zoomed_root = zoom.as_deref().and_then(|path| resolve(&data.tree, path));
+        let root_slice: &[FlameNode] = match zoomed_root {
+            Some(node) => std::slice::from_ref(node),
+            None => &data.tree,
+        };
+        collect(root_slice, 0, &mut Vec::new(), &mut rows);
         let depth = rows.len();
         let hovered = self.hovered_flame.and_then(|(level, position)| {
             rows.get(level)
                 .and_then(|row| row.get(position))
-                .map(|node| (level, position, *node))
+                .map(|(_, node)| *node)
         });
         let header = match hovered {
-            Some((_, _, node)) => frame_readout(node, data.total_ns),
+            Some(node) => frame_readout(node, data.total_ns),
             None => format!(
                 "{} stacks, {} total",
                 data.stacks,
@@ -227,7 +252,33 @@ impl SyslumenApp {
                     .border_b_1()
                     .border_color(rgb(border()))
                     .child(header)
-                    .child(format!("{depth} levels - width is time")),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(format!("{depth} levels - width is time"))
+                            .children(zoom.is_some().then(|| {
+                                activate_button(
+                                    div()
+                                        .id("flame-reset")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(border()))
+                                        .hover(|style| style.bg(rgb(palette().hover))),
+                                    entity.clone(),
+                                    true,
+                                    |this, cx| {
+                                        this.flame_zoom = None;
+                                        cx.notify();
+                                    },
+                                )
+                                .aria_label("Zoom out to the whole flame graph")
+                                .child("reset zoom")
+                            })),
+                    ),
             )
             .child(
                 div()
@@ -238,11 +289,11 @@ impl SyslumenApp {
                     .overflow_y_scroll()
                     .children(rows.iter().enumerate().map(|(level, row)| {
                         div().flex().h(px(ROW_HEIGHT)).w_full().children(
-                            row.iter()
-                                .take(MAX_PER_ROW)
-                                .enumerate()
-                                .map(|(position, node)| {
-                                    let entity = entity.clone();
+                            row.iter().take(MAX_PER_ROW).enumerate().map(
+                                |(position, (path, node))| {
+                                    let click_entity = entity.clone();
+                                    let hover_entity = entity.clone();
+                                    let zoom_path = path.clone();
                                     div()
                                         .id(format!("flame-{level}-{position}"))
                                         .flex_grow(node.value_ns as f32)
@@ -255,8 +306,16 @@ impl SyslumenApp {
                                         .px_1()
                                         .text_xs()
                                         .text_color(rgb(0x0e1116))
+                                        .on_click(move |_, _, cx| {
+                                            let zoom_path = zoom_path.clone();
+                                            click_entity.update(cx, |this, cx| {
+                                                this.flame_zoom = Some(zoom_path);
+                                                this.hovered_flame = None;
+                                                cx.notify();
+                                            });
+                                        })
                                         .on_hover(move |hovered, _, cx| {
-                                            entity.update(cx, |this, cx| {
+                                            hover_entity.update(cx, |this, cx| {
                                                 if *hovered {
                                                     this.hovered_flame = Some((level, position));
                                                     cx.notify();
@@ -269,7 +328,8 @@ impl SyslumenApp {
                                             });
                                         })
                                         .child(node.name.clone())
-                                }),
+                                },
+                            ),
                         )
                     })),
             )
@@ -331,6 +391,20 @@ mod tests {
         assert!(roots.is_empty());
         assert_eq!(total, 0);
         assert_eq!(stacks, 0);
+    }
+
+    #[test]
+    fn paths_resolve_back_to_the_frames() {
+        let text = "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000004>\n > /lib/libc.so.6(open64+0x3b) [0x7f1]\n > /bin/cat(main+0x1a) [0x5501]\n1 10:00:00.000010 read(3, \"x\", 1) = 1 <0.000002>\n > /lib/libc.so.6(read+0x10) [0x7f2]\n > /bin/cat(main+0x1a) [0x5501]\n";
+        let trace = syslumen::model::parse(text);
+        let (roots, _, _) = build(&trace);
+        let mut rows = Vec::new();
+        collect(&roots, 0, &mut Vec::new(), &mut rows);
+        assert_eq!(rows[0][0].0, vec![0], "the root frame's path");
+        assert_eq!(rows[1][0].0, vec![0, 0], "its first child");
+        let node = resolve(&roots, &[0, 0]).expect("path resolves");
+        assert_eq!(node.name, rows[1][0].1.name);
+        assert!(resolve(&roots, &[99]).is_none());
     }
 
     #[test]

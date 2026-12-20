@@ -256,6 +256,8 @@ pub struct SyslumenApp {
     hidden_categories: HashSet<&'static str>,
     /// The flame frame under the mouse (level, position in the row).
     hovered_flame: Option<(usize, usize)>,
+    /// The flame subtree the user zoomed into, as an index path from the root.
+    flame_zoom: Option<Vec<usize>>,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -377,6 +379,7 @@ impl SyslumenApp {
             last_session,
             hidden_categories: HashSet::new(),
             hovered_flame: None,
+            flame_zoom: None,
             zoom: 1.0,
             pan: 0.5,
             tab,

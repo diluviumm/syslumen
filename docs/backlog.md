@@ -65,7 +65,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Summary export and copy-row actions. **[S]**
 - [ ] Diff: only-changed toggle, per-syscall filter, export the diff. **[M]**
 - [ ] Diff across more than two traces. **[L]**
-- [ ] Flame: click a frame to zoom into its subtree. **[M]**
+- [x] Flame: click a frame to zoom into its subtree. **[M]**
 - [ ] Flame: search frames, invert (icicle), colour by module. **[M]**
 - [x] Flame: tooltip with frame time, share and module. **[S]**
 

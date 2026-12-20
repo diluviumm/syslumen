@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Clicking a flame frame zooms into its subtree; a "reset zoom" chip in the
+  header goes back to the whole graph.
 - The Summary tab can export itself as JSON (via the save dialog) and each
   syscall row has a copy action.
 - Hovering a flame frame shows its name, module, time and share of the
