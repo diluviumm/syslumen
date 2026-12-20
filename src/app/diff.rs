@@ -4,7 +4,7 @@ impl SyslumenApp {
     /// First event where the two traces differ, scanning at most 100k events.
     pub(super) fn sequence_divergence(&self) -> Option<(usize, String, String)> {
         const SCAN_LIMIT: usize = 100_000;
-        let other = self.session.compare.as_ref()?;
+        let other = self.active_compare()?;
         let text = self.session.trace.text.as_str();
         let other_text = other.text.as_str();
         let mut index = 0;
@@ -58,9 +58,8 @@ impl SyslumenApp {
         self.caches.diff = cache::Derived::Pending;
         let base = self.session.trace.clone();
         let other = self
-            .session
-            .compare
-            .clone()
+            .active_compare()
+            .cloned()
             .expect("the key needs a comparison");
         cx.spawn(async move |this, cx| {
             let data = cx
@@ -77,8 +76,16 @@ impl SyslumenApp {
     }
 
     fn diff_key(&self) -> Option<(u64, usize)> {
-        let other = self.session.compare.as_ref()?;
+        let other = self.active_compare()?;
         Some((self.session.trace_generation, Arc::as_ptr(other) as usize))
+    }
+
+    /// The comparison trace currently shown in the Diff tab.
+    pub(super) fn active_compare(&self) -> Option<&Arc<Trace>> {
+        self.session
+            .compares
+            .get(self.session.compare_active)
+            .map(|(trace, _)| trace)
     }
 }
 
@@ -113,7 +120,7 @@ impl SyslumenApp {
             .child("Compare with a trace...")
         };
 
-        if self.session.compare.is_none() {
+        if self.session.compares.is_empty() {
             return div()
                 .flex()
                 .flex_col()
@@ -138,8 +145,9 @@ impl SyslumenApp {
         }
         let label = self
             .session
-            .compare_label
-            .clone()
+            .compares
+            .get(self.session.compare_active)
+            .map(|(_, label)| label.clone())
             .unwrap_or_else(|| "comparison".into());
         let divergence = self.sequence_divergence();
         self.prepare_diff(cx);
@@ -168,6 +176,39 @@ impl SyslumenApp {
             .border_b_1()
             .border_color(rgb(border()))
             .child(div().text_sm().child(format!("Diff against {label}")))
+            .child(
+                div().flex().items_center().gap_1().children(
+                    self.session
+                        .compares
+                        .iter()
+                        .enumerate()
+                        .map(|(index, (_, chip_label))| {
+                            activate_button(
+                                div()
+                                    .id(("compare-chip", index))
+                                    .debug_selector(move || format!("compare-chip-{index}"))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .border_1()
+                                    .border_color(rgb(if index == self.session.compare_active {
+                                        accent()
+                                    } else {
+                                        border()
+                                    }))
+                                    .text_xs()
+                                    .hover(|style| style.bg(rgb(palette().hover)))
+                                    .child(chip_label.clone()),
+                                entity.clone(),
+                                focusable,
+                                move |this, cx| {
+                                    this.session.compare_active = index;
+                                    cx.notify();
+                                },
+                            )
+                        }),
+                ),
+            )
             .child(compare_button())
             .child(
                 activate_button(
@@ -182,10 +223,17 @@ impl SyslumenApp {
                         .hover(|style| style.bg(rgb(palette().hover))),
                     entity.clone(),
                     focusable,
-                    |this, _cx| {
-                        this.session.compare = None;
-                        this.session.compare_label = None;
-                        this.ui.tab = Tab::Events;
+                    |this, cx| {
+                        this.session.compares.remove(this.session.compare_active);
+                        this.session.compare_active = this
+                            .session
+                            .compare_active
+                            .min(this.session.compares.len().saturating_sub(1));
+                        this.caches.diff = cache::Derived::default();
+                        if this.session.compares.is_empty() {
+                            this.ui.tab = Tab::Events;
+                        }
+                        cx.notify();
                     },
                 )
                 .child("clear"),
@@ -421,8 +469,9 @@ impl SyslumenApp {
         };
         let label = self
             .session
-            .compare_label
-            .clone()
+            .compares
+            .get(self.session.compare_active)
+            .map(|(_, label)| label.clone())
             .unwrap_or_else(|| "comparison".into());
         let rows: Vec<serde_json::Value> = data
             .rows

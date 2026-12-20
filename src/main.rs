@@ -66,7 +66,7 @@ fn main() {
     let mut follow = false;
     let mut paths: Vec<String> = Vec::new();
     let mut run: Option<String> = None;
-    let mut compare: Option<String> = None;
+    let mut compare: Vec<String> = Vec::new();
     let mut filter = String::new();
     let mut errors_only = false;
     let mut min_duration: Option<u64> = None;
@@ -132,7 +132,7 @@ fn main() {
                     eprintln!("usage: syslumen --compare <trace-file>");
                     std::process::exit(2);
                 };
-                compare = Some(path);
+                compare.push(path);
             }
             "--run" => {
                 let Some(command) = rest.next() else {
@@ -256,19 +256,22 @@ fn main() {
         Some((trace, label)) => (Some(trace), label),
         None => (None, "no trace open".to_owned()),
     };
-    let compare = compare.map(|path| {
-        let trace =
-            syslumen::model::parse_file(std::path::Path::new(&path)).unwrap_or_else(|err| {
-                eprintln!("failed to read {path}: {err}");
-                std::process::exit(1);
-            });
-        let label = std::path::Path::new(&path)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(&path)
-            .to_owned();
-        (trace, label)
-    });
+    let compare: Vec<(syslumen::model::Trace, String)> = compare
+        .into_iter()
+        .map(|path| {
+            let trace =
+                syslumen::model::parse_file(std::path::Path::new(&path)).unwrap_or_else(|err| {
+                    eprintln!("failed to read {path}: {err}");
+                    std::process::exit(1);
+                });
+            let label = std::path::Path::new(&path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(&path)
+                .to_owned();
+            (trace, label)
+        })
+        .collect();
 
     let startup = settings::Settings::load();
     application().run(move |cx: &mut App| {
@@ -308,9 +311,11 @@ fn main() {
                         cx.notify();
                     });
                 }
-                if let Some((compare_trace, compare_label)) = compare {
+                if !compare.is_empty() {
                     view.update(cx, |app, cx| {
-                        app.set_compare(compare_trace, compare_label);
+                        for (compare_trace, compare_label) in compare {
+                            app.set_compare(compare_trace, compare_label);
+                        }
                         // An explicit --tab wins over the Diff switch.
                         if tab_given {
                             app.select_tab(tab);
@@ -348,7 +353,8 @@ Options:
   --filter <QUERY>      start with a filter (same syntax as the search box)
   --errors              start with errors only
   --min-duration <US>   hide syscalls faster than US microseconds
-  --compare <FILE>      open FILE as the comparison for the Diff tab
+  --compare <FILE>      open FILE as a comparison (repeatable); the Diff tab
+                        switches between them
   --export <FORMAT> <FILE>
                         write the trace as csv | json | markdown | html |
                         chrome and exit; FILE \"-\" prints to stdout

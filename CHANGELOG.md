@@ -18,6 +18,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Diff tab keeps several comparison traces open at once and switches
+  between them with chips; `--compare` is repeatable.
 - A benchmark regression check: `benches/check_regression.py` compares the
   parser benches with `benches/baseline.txt`, run weekly (advisory) by the
   `Bench` workflow.

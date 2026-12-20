@@ -78,7 +78,10 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Summary table: sortable columns, top-N selector. **[M]**
 - [x] Summary export and copy-row actions. **[S]**
 - [x] Diff: only-changed toggle, per-syscall filter, export the diff. **[M]**
-- [ ] Diff across more than two traces. **[L]**
+- [x] Diff across more than two traces. **[L]** Several comparison traces
+      can be open at once (repeatable `--compare`, or picked one by one) and
+      the Diff tab switches between them with chips; the alignment itself
+      stays pairwise, which is what the Myers diff gives.
 - [x] Flame: click a frame to zoom into its subtree. **[M]**
 - [x] Flame: search frames, invert (icicle), colour by module. **[M]**
 - [x] Flame: tooltip with frame time, share and module. **[S]**

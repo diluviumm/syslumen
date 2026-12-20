@@ -320,6 +320,48 @@ fn selecting_an_event_syncs_the_note_buffer(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn the_diff_switches_between_comparisons(cx: &mut gpui::TestAppContext) {
+    use gpui::AppContext as _;
+
+    let base = syslumen::model::parse(
+        "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3\n1 10:00:00.000010 read(3, \"x\", 1) = 1\n",
+    );
+    let window = cx.add_window(|_, cx| {
+        SyslumenApp::new(Some(base), "a.log", Tab::Events, None, false, None, cx)
+    });
+    let handle = gpui::AnyWindowHandle::from(window);
+    let first =
+        syslumen::model::parse("1 10:00:00.000000 openat(AT_FDCWD, \"/b\", O_RDONLY) = 3\n");
+    let second = syslumen::model::parse("1 10:00:00.000000 read(3, \"x\", 1) = 1\n");
+    window
+        .update(cx, |app, _, _| {
+            app.set_compare(first, "first.log");
+            app.set_compare(second, "second.log");
+            assert_eq!(app.session.compares.len(), 2);
+            assert_eq!(app.session.compare_active, 1, "the newest is shown");
+        })
+        .unwrap();
+    // The first frame starts the background diff; the second shows the
+    // header (and its chips).
+    cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
+    let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+    let bounds = visual
+        .debug_bounds("compare-chip-0")
+        .expect("the first comparison chip is rendered");
+    visual.simulate_click(bounds.center(), gpui::Modifiers::default());
+    drop(visual);
+    window
+        .update(cx, |app, _, _| {
+            assert_eq!(app.session.compare_active, 0, "the chip switches the diff");
+        })
+        .unwrap();
+}
+
+#[gpui::test]
 fn renders_the_sequence_diff(cx: &mut gpui::TestAppContext) {
     use gpui::AppContext as _;
     let text = include_str!("../../samples/demo.log");
@@ -1789,7 +1831,7 @@ fn finds_the_first_sequence_difference(cx: &mut gpui::TestAppContext) {
     });
     window
         .update(cx, |app, _, _| {
-            app.session.compare = Some(std::sync::Arc::new(other));
+            app.session.compares = vec![(std::sync::Arc::new(other), "altered.log".into())];
             let (index, a, b) = app.sequence_divergence().unwrap();
             assert_eq!(index, 1);
             assert!(a.starts_with("read"));

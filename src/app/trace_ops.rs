@@ -836,9 +836,7 @@ impl SyslumenApp {
             let _ = this.update(cx, |this, cx| {
                 match loaded {
                     Ok(trace) => {
-                        this.session.compare = Some(Arc::new(trace));
-                        this.session.compare_label = Some(label.into());
-                        this.ui.tab = Tab::Diff;
+                        this.add_compare(Arc::new(trace), label.into());
                     }
                     Err(err) => {
                         this.session.error = Some(AppError::File {

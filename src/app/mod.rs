@@ -326,8 +326,9 @@ struct SessionState {
     follow_state: Option<AppendState>,
     filter_generation: u64,
     time_range: Option<(u64, u64)>,
-    compare: Option<Arc<Trace>>,
-    compare_label: Option<SharedString>,
+    /// Comparison traces shown in the Diff tab, and which one is active.
+    compares: Vec<(Arc<Trace>, SharedString)>,
+    compare_active: usize,
     pending_open: Option<(Vec<PathBuf>, u64)>,
     /// Files dropped on a window that already shows a trace: replace or merge?
     pending_drop: Option<Vec<PathBuf>>,
@@ -483,8 +484,8 @@ impl SyslumenApp {
                 follow_state: None,
                 filter_generation: 0,
                 time_range: None,
-                compare: None,
-                compare_label: None,
+                compares: Vec::new(),
+                compare_active: 0,
                 pending_open: None,
                 pending_drop: None,
                 source_stamp: None,
@@ -660,10 +661,16 @@ impl SyslumenApp {
         self.ui.tab = tab;
     }
 
-    /// Loads a comparison trace and switches to the Diff tab.
+    /// Adds a comparison trace, makes it the active one and switches to the
+    /// Diff tab.
     pub fn set_compare(&mut self, trace: Trace, label: impl Into<SharedString>) {
-        self.session.compare = Some(Arc::new(trace));
-        self.session.compare_label = Some(label.into());
+        self.add_compare(Arc::new(trace), label.into());
+    }
+
+    /// Adds a comparison trace and makes it the active one.
+    pub(super) fn add_compare(&mut self, trace: Arc<Trace>, label: SharedString) {
+        self.session.compares.push((trace, label));
+        self.session.compare_active = self.session.compares.len() - 1;
         self.caches.diff = cache::Derived::default();
         self.ui.tab = Tab::Diff;
     }
