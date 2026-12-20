@@ -15,6 +15,10 @@ pub struct ProcessNode {
     pub pid: u32,
     /// How many trace lines belong to it.
     pub events: usize,
+    /// Sum of the durations of its calls.
+    pub total_ns: u64,
+    /// Calls that returned an error.
+    pub errors: usize,
     /// Signal events delivered to this pid.
     pub signals: usize,
     /// A signal event was also the end of the process.
@@ -33,8 +37,14 @@ pub fn build(trace: &Trace) -> Vec<ProcessNode> {
     let mut parents: HashMap<u32, u32> = HashMap::new();
     let mut signals: HashMap<u32, usize> = HashMap::new();
     let mut exits: HashSet<u32> = HashSet::new();
+    let mut totals: HashMap<u32, u64> = HashMap::new();
+    let mut errors: HashMap<u32, usize> = HashMap::new();
     for event in &trace.events {
         *events.entry(event.pid).or_default() += 1;
+        *totals.entry(event.pid).or_default() += event.dur_ns.unwrap_or(0);
+        if event.flags.contains(crate::model::EventFlags::ERROR) {
+            *errors.entry(event.pid).or_default() += 1;
+        }
         match event.kind {
             EventKind::Signal => *signals.entry(event.pid).or_default() += 1,
             EventKind::Exit => {
@@ -68,12 +78,18 @@ pub fn build(trace: &Trace) -> Vec<ProcessNode> {
         }
     }
 
+    struct Facts<'a> {
+        events: &'a BTreeMap<u32, usize>,
+        executables: &'a HashMap<u32, String>,
+        signals: &'a HashMap<u32, usize>,
+        exits: &'a HashSet<u32>,
+        totals: &'a HashMap<u32, u64>,
+        errors: &'a HashMap<u32, usize>,
+    }
+
     fn node(
         pid: u32,
-        events: &BTreeMap<u32, usize>,
-        executables: &HashMap<u32, String>,
-        signals: &HashMap<u32, usize>,
-        exits: &HashSet<u32>,
+        facts: &Facts<'_>,
         children: &mut HashMap<u32, Vec<u32>>,
         depth: usize,
     ) -> ProcessNode {
@@ -83,17 +99,7 @@ pub fn build(trace: &Trace) -> Vec<ProcessNode> {
                 .remove(&pid)
                 .unwrap_or_default()
                 .into_iter()
-                .map(|child| {
-                    node(
-                        child,
-                        events,
-                        executables,
-                        signals,
-                        exits,
-                        children,
-                        depth + 1,
-                    )
-                })
+                .map(|child| node(child, facts, children, depth + 1))
                 .collect()
         } else {
             Vec::new()
@@ -101,10 +107,12 @@ pub fn build(trace: &Trace) -> Vec<ProcessNode> {
         kids.sort_by_key(|kid: &ProcessNode| kid.pid);
         ProcessNode {
             pid,
-            events: events.get(&pid).copied().unwrap_or(0),
-            signals: signals.get(&pid).copied().unwrap_or(0),
-            exited: exits.contains(&pid),
-            executable: executables.get(&pid).cloned(),
+            events: facts.events.get(&pid).copied().unwrap_or(0),
+            total_ns: facts.totals.get(&pid).copied().unwrap_or(0),
+            errors: facts.errors.get(&pid).copied().unwrap_or(0),
+            signals: facts.signals.get(&pid).copied().unwrap_or(0),
+            exited: facts.exits.contains(&pid),
+            executable: facts.executables.get(&pid).cloned(),
             children: kids,
         }
     }
@@ -112,15 +120,15 @@ pub fn build(trace: &Trace) -> Vec<ProcessNode> {
     let mut forest: Vec<ProcessNode> = roots
         .into_iter()
         .map(|pid| {
-            node(
-                pid,
-                &events,
-                &executables,
-                &signals,
-                &exits,
-                &mut children,
-                0,
-            )
+            let facts = Facts {
+                events: &events,
+                executables: &executables,
+                signals: &signals,
+                exits: &exits,
+                totals: &totals,
+                errors: &errors,
+            };
+            node(pid, &facts, &mut children, 0)
         })
         .collect();
     forest.sort_by_key(|root| root.pid);
@@ -183,5 +191,7 @@ mod tests {
         assert_eq!(forest.len(), 1);
         assert_eq!(forest[0].signals, 1, "one signal line");
         assert!(forest[0].exited, "the exit line belongs to the pid");
+        assert_eq!(forest[0].total_ns, 1_000, "the read took 1 us");
+        assert_eq!(forest[0].errors, 0);
     }
 }

@@ -83,6 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The process tree also shows each pid's total time and error count (the
+  aggregates are part of `model::proctree` now).
 - The summary export writes an HTML table when the chosen file ends in
   `.html` (JSON otherwise).
 - Dropping files on a window that already shows a trace asks whether to

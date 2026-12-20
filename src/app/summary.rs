@@ -797,7 +797,12 @@ impl SyslumenApp {
                             .child(node.executable.clone().unwrap_or_default()),
                     )
                     .child(div().text_color(rgb(muted())).child({
-                        let mut meta = format!("{} events", node.events);
+                        let mut meta = format!(
+                            "{} events · {} · {} err",
+                            node.events,
+                            Self::format_dur(Some(node.total_ns)),
+                            node.errors
+                        );
                         if node.signals > 0 {
                             meta.push_str(&format!(" · {} signals", node.signals));
                         }
