@@ -58,6 +58,11 @@ impl NameAgg {
         self.histogram[bucket] += 1;
     }
 
+    /// The log2 duration histogram (one counter per bucket), for drawing.
+    pub fn histogram(&self) -> &[u32] {
+        &self.histogram
+    }
+
     /// Approximate latency percentile in nanoseconds (lower bound of the
     /// bucket where the cumulative count reaches `fraction`).
     pub fn percentile(&self, fraction: f64) -> u64 {
@@ -138,5 +143,15 @@ mod tests {
         huge.record(u64::MAX, false);
         assert_eq!(huge.count, 1);
         assert!(huge.percentile(0.5) > 0);
+    }
+
+    #[test]
+    fn the_histogram_counts_every_call() {
+        let mut agg = NameAgg::new("read".to_owned());
+        agg.record(10, false);
+        agg.record(10, true);
+        agg.record(1_000_000, false);
+        let total: u32 = agg.histogram().iter().sum();
+        assert_eq!(total as usize, agg.count, "every call lands in one bucket");
     }
 }

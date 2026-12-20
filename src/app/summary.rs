@@ -424,6 +424,27 @@ impl SyslumenApp {
                         })
                         .child(agg.errors.to_string()),
                 )
+                .child({
+                    // Latency distribution: one bar per log2 bucket.
+                    let max = agg.histogram().iter().copied().max().unwrap_or(0).max(1);
+                    div()
+                        .w(px(80.))
+                        .h(px(12.))
+                        .flex()
+                        .items_end()
+                        .gap(px(1.))
+                        .children(agg.histogram().iter().take(20).map(|&count| {
+                            div()
+                                .flex_1()
+                                .h(px(2. + 10. * count as f32 / max as f32))
+                                .rounded_t_sm()
+                                .bg(rgb(if count > 0 {
+                                    palette().accent
+                                } else {
+                                    palette().surface
+                                }))
+                        }))
+                })
                 .child(
                     activate_button(
                         div()

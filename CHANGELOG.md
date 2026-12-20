@@ -83,6 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Each syscall row in the Summary draws its latency distribution as a
+  small bar per log2 histogram bucket, next to p95.
 - The process tree also shows each pid's total time and error count (the
   aggregates are part of `model::proctree` now).
 - The summary export writes an HTML table when the chosen file ends in
