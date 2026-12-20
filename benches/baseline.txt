@@ -6,3 +6,6 @@
 parse 100k lines=17056541
 summary 100k lines=2626510
 lane grouping 100k events=1091004
+filter 100k events=7114197
+compile a query=8445
+diff 20k events=4039002
