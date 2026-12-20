@@ -93,6 +93,9 @@ pub struct WindowSettings {
     pub restore_last: bool,
     pub last_file: Option<String>,
     pub recent_files: Vec<String>,
+    /// Recent entries the user pinned; they are never trimmed or cleared.
+    #[serde(default)]
+    pub pinned_files: Vec<String>,
 }
 
 impl Default for WindowSettings {
@@ -105,16 +108,54 @@ impl Default for WindowSettings {
             restore_last: false,
             last_file: None,
             recent_files: Vec::new(),
+            pinned_files: Vec::new(),
         }
     }
 }
 
 impl WindowSettings {
     /// Moves a path to the front of the recent list, keeping it short.
+    /// Pinned entries are never trimmed away.
     pub fn remember_recent(&mut self, path: &str) {
         self.recent_files.retain(|entry| entry != path);
         self.recent_files.insert(0, path.to_owned());
-        self.recent_files.truncate(8);
+        while self.recent_files.len() > 8 {
+            match self
+                .recent_files
+                .iter()
+                .rposition(|entry| !self.pinned_files.contains(entry))
+            {
+                Some(index) => {
+                    self.recent_files.remove(index);
+                }
+                None => break,
+            }
+        }
+    }
+
+    /// Drops one recent entry (pinned or not).
+    pub fn remove_recent(&mut self, path: &str) {
+        self.recent_files.retain(|entry| entry != path);
+        self.pinned_files.retain(|entry| entry != path);
+    }
+
+    /// Clears the recent list but keeps the pinned entries.
+    pub fn clear_recent(&mut self) {
+        self.recent_files
+            .retain(|entry| self.pinned_files.contains(entry));
+    }
+
+    /// Pins or unpins a recent entry.
+    pub fn toggle_pin(&mut self, path: &str) {
+        if let Some(index) = self.pinned_files.iter().position(|entry| entry == path) {
+            self.pinned_files.remove(index);
+        } else {
+            self.pinned_files.push(path.to_owned());
+        }
+    }
+
+    pub fn is_pinned(&self, path: &str) -> bool {
+        self.pinned_files.iter().any(|entry| entry == path)
     }
 }
 
@@ -357,6 +398,7 @@ mod tests {
                 restore_last: true,
                 last_file: Some("/tmp/trace.log".to_owned()),
                 recent_files: vec!["/tmp/trace.log".to_owned()],
+                pinned_files: vec!["/tmp/trace.log".to_owned()],
             },
             table: TableSettings {
                 density: Density::Comfortable,
@@ -432,6 +474,35 @@ mod tests {
         assert_eq!(settings.tooltip_delay_ms, 600);
         assert!(!settings.window.restore_last);
         assert!(settings.saved_filters.is_empty());
+    }
+
+    #[test]
+    fn recent_files_can_be_pinned_removed_and_cleared() {
+        let mut window = WindowSettings::default();
+        for name in ["a", "b", "c"] {
+            window.remember_recent(name);
+        }
+        assert_eq!(window.recent_files, ["c", "b", "a"]);
+        window.toggle_pin("a");
+        assert!(window.is_pinned("a"));
+        window.remember_recent("d");
+        window.clear_recent();
+        assert_eq!(window.recent_files, ["a"], "clear keeps the pinned entry");
+        window.remove_recent("a");
+        assert!(window.recent_files.is_empty());
+        assert!(!window.is_pinned("a"), "removing also unpins");
+    }
+
+    #[test]
+    fn pinned_recent_files_survive_the_cap() {
+        let mut window = WindowSettings::default();
+        window.remember_recent("keep");
+        window.toggle_pin("keep");
+        for index in 0..12 {
+            window.remember_recent(&format!("f{index}"));
+        }
+        assert!(window.recent_files.len() <= 8);
+        assert!(window.recent_files.contains(&"keep".to_owned()));
     }
 
     #[test]

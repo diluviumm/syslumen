@@ -470,9 +470,39 @@ impl SyslumenApp {
                     .gap_1()
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(rgb(muted()))
-                            .child("Recent files"),
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(muted()))
+                                    .child("Recent files"),
+                            )
+                            .child(
+                                activate_button(
+                                    div()
+                                        .id("clear-recent")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(border()))
+                                        .text_xs()
+                                        .text_color(rgb(muted()))
+                                        .hover(|style| style.bg(rgb(palette().hover))),
+                                    entity.clone(),
+                                    !self.modal_open(),
+                                    |this, cx| {
+                                        this.settings.window.clear_recent();
+                                        this.save_settings_soon(cx);
+                                        cx.notify();
+                                    },
+                                )
+                                .aria_label("Clear recent files, keeping pinned ones")
+                                .child("clear"),
+                            ),
                     )
                     .children(self.settings.window.recent_files.iter().enumerate().map(
                         |(index, path)| {
@@ -481,37 +511,109 @@ impl SyslumenApp {
                                 .and_then(|name| name.to_str())
                                 .unwrap_or(path)
                                 .to_owned();
-                            activate_button(
-                                div()
-                                    .id(("recent", index))
-                                    .w_full()
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .gap_2()
-                                    .px_3()
-                                    .py_1()
-                                    .rounded_md()
-                                    .border_1()
-                                    .border_color(rgb(border()))
-                                    .bg(rgb(panel()))
-                                    .text_xs()
-                                    .hover(|style| style.bg(rgb(palette().hover))),
-                                entity.clone(),
-                                !self.modal_open(),
-                                {
-                                    let path = path.clone();
-                                    move |this, cx| this.open_paths(&[PathBuf::from(&path)], cx)
-                                },
-                            )
-                            .aria_label(format!("Open recent file {path}"))
-                            .child(name)
-                            .child(
-                                div()
-                                    .text_color(rgb(muted()))
-                                    .truncate()
-                                    .child(path.clone()),
-                            )
+                            let pinned = self.settings.window.is_pinned(path);
+                            let open_path = path.clone();
+                            let pin_path = path.clone();
+                            let remove_path = path.clone();
+                            div()
+                                .w_full()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    activate_button(
+                                        div()
+                                            .id(("recent", index))
+                                            .flex_1()
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_2()
+                                            .px_3()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(rgb(border()))
+                                            .bg(rgb(panel()))
+                                            .text_xs()
+                                            .hover(|style| style.bg(rgb(palette().hover))),
+                                        entity.clone(),
+                                        !self.modal_open(),
+                                        move |this, cx| {
+                                            this.open_paths(&[PathBuf::from(&open_path)], cx)
+                                        },
+                                    )
+                                    .aria_label(format!("Open recent file {path}"))
+                                    .child(name)
+                                    .child(
+                                        div()
+                                            .text_color(rgb(muted()))
+                                            .truncate()
+                                            .child(path.clone()),
+                                    ),
+                                )
+                                .child(
+                                    activate_button(
+                                        div()
+                                            .id(("pin-recent", index))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(rgb(if pinned {
+                                                palette().accent
+                                            } else {
+                                                border()
+                                            }))
+                                            .text_xs()
+                                            .text_color(rgb(if pinned {
+                                                palette().accent
+                                            } else {
+                                                muted()
+                                            }))
+                                            .hover(|style| style.bg(rgb(palette().hover))),
+                                        entity.clone(),
+                                        !self.modal_open(),
+                                        move |this, cx| {
+                                            this.settings.window.toggle_pin(&pin_path);
+                                            this.save_settings_soon(cx);
+                                            cx.notify();
+                                        },
+                                    )
+                                    .aria_label(if pinned {
+                                        format!("Unpin {path}")
+                                    } else {
+                                        format!("Pin {path}")
+                                    })
+                                    .child(if pinned {
+                                        "pinned"
+                                    } else {
+                                        "pin"
+                                    }),
+                                )
+                                .child(
+                                    activate_button(
+                                        div()
+                                            .id(("remove-recent", index))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(rgb(error_text()))
+                                            .text_xs()
+                                            .text_color(rgb(error_text()))
+                                            .hover(|style| style.bg(rgb(palette().error_bg))),
+                                        entity.clone(),
+                                        !self.modal_open(),
+                                        move |this, cx| {
+                                            this.settings.window.remove_recent(&remove_path);
+                                            this.save_settings_soon(cx);
+                                            cx.notify();
+                                        },
+                                    )
+                                    .aria_label(format!("Remove {path} from the recent files"))
+                                    .child("remove"),
+                                )
                         },
                     ))
             }))
