@@ -39,10 +39,12 @@ pub enum ColumnId {
     Args,
     Result,
     Duration,
+    /// Which merged file an event came from (off by default).
+    File,
 }
 
 impl ColumnId {
-    /// Every column in its default order.
+    /// The default columns in their default order.
     pub const ALL: [ColumnId; 6] = [
         ColumnId::Time,
         ColumnId::Pid,
@@ -50,6 +52,17 @@ impl ColumnId {
         ColumnId::Args,
         ColumnId::Result,
         ColumnId::Duration,
+    ];
+
+    /// Every column, including the optional ones, for the chooser list.
+    pub const EVERY: [ColumnId; 7] = [
+        ColumnId::Time,
+        ColumnId::Pid,
+        ColumnId::Syscall,
+        ColumnId::Args,
+        ColumnId::Result,
+        ColumnId::Duration,
+        ColumnId::File,
     ];
 
     pub fn label(self) -> &'static str {
@@ -60,18 +73,7 @@ impl ColumnId {
             Self::Args => "args",
             Self::Result => "result",
             Self::Duration => "duration",
-        }
-    }
-
-    /// The slot in the stored width arrays (args is 5).
-    pub fn width_index(self) -> usize {
-        match self {
-            Self::Time => 0,
-            Self::Pid => 1,
-            Self::Syscall => 2,
-            Self::Result => 3,
-            Self::Duration => 4,
-            Self::Args => 5,
+            Self::File => "file",
         }
     }
 }

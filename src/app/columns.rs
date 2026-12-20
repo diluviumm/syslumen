@@ -7,6 +7,8 @@ pub(super) const MIN_COLUMN_WIDTH: f32 = 40.0;
 pub(super) const MAX_COLUMN_WIDTH: f32 = 1200.0;
 /// The args column never shrinks below this, so its header cannot collapse.
 pub(super) const ARGS_MIN_WIDTH: f32 = 160.0;
+/// The optional source-file column has a fixed width.
+pub(super) const FILE_COLUMN_WIDTH: f32 = 96.0;
 pub(super) const COLUMN_GAP: f32 = 8.0;
 pub(super) const COLUMN_PADDING: f32 = 16.0;
 
@@ -24,20 +26,28 @@ pub(super) fn fit_columns(
     columns: &[ColumnId],
 ) -> ([f32; 5], f32) {
     let mut widths = widths;
-    for column in [
+    for (slot, column) in [
         ColumnId::Time,
         ColumnId::Pid,
         ColumnId::Syscall,
         ColumnId::Result,
         ColumnId::Duration,
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         if !columns.contains(&column) {
-            widths[column.width_index()] = 0.0;
+            widths[slot] = 0.0;
         }
     }
     let args_visible = columns.contains(&ColumnId::Args);
     let args_width = if args_visible { args_width } else { 0.0 };
-    let available = available_width(window_width, columns.len().max(1));
+    let file_width = if columns.contains(&ColumnId::File) {
+        FILE_COLUMN_WIDTH
+    } else {
+        0.0
+    };
+    let available = (available_width(window_width, columns.len().max(1)) - file_width).max(200.0);
     let total: f32 = widths.iter().sum::<f32>() + args_width;
     if total <= available {
         return (widths, args_width);
@@ -81,5 +91,11 @@ pub(super) fn column_limit(
         others += args_width;
         ARGS_MIN_WIDTH
     };
-    (available_width(window_width, columns.len().max(1)) - reserve - others).max(MIN_COLUMN_WIDTH)
+    let file_width = if columns.contains(&ColumnId::File) {
+        FILE_COLUMN_WIDTH
+    } else {
+        0.0
+    };
+    (available_width(window_width, columns.len().max(1)) - file_width - reserve - others)
+        .max(MIN_COLUMN_WIDTH)
 }

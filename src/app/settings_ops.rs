@@ -449,7 +449,7 @@ impl SyslumenApp {
         let density = self.settings.table.density;
         let table_columns = self.settings.table.visible_columns();
         let mut listed_columns = table_columns.clone();
-        for column in ColumnId::ALL {
+        for column in ColumnId::EVERY {
             if !listed_columns.contains(&column) {
                 listed_columns.push(column);
             }
@@ -648,6 +648,11 @@ impl SyslumenApp {
                                                 "column-duration",
                                                 "column-duration-left",
                                                 "column-duration-right",
+                                            ),
+                                            ColumnId::File => (
+                                                "column-file",
+                                                "column-file-left",
+                                                "column-file-right",
                                             ),
                                         };
                                         div()

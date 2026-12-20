@@ -122,6 +122,7 @@ impl SyslumenApp {
         let bookmarks = self.bookmarks.clone();
         let notes = self.notes.clone();
         let multi = self.multi.clone();
+        let sources = self.sources.clone();
         let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
         let pid_tip = self.tip(
             "Thread id that made the call (strace -f prints it). Click to sort.",
@@ -214,6 +215,13 @@ impl SyslumenApp {
                     true,
                 )
                 .into_any_element(),
+                ColumnId::File => div()
+                    .id("col-file")
+                    .w(px(FILE_COLUMN_WIDTH))
+                    .flex_shrink_0()
+                    .truncate()
+                    .child("file")
+                    .into_any_element(),
             });
         }
         let column_header = div()
@@ -382,6 +390,17 @@ impl SyslumenApp {
                                                 palette().text
                                             }))
                                             .child(Self::format_dur(event.dur_ns))
+                                            .into_any_element(),
+                                        ColumnId::File => div()
+                                            .w(px(FILE_COLUMN_WIDTH))
+                                            .flex_shrink_0()
+                                            .truncate()
+                                            .text_color(rgb(muted()))
+                                            .child(
+                                                trace_ops::source_name(&sources, event.raw.start)
+                                                    .unwrap_or("-")
+                                                    .to_owned(),
+                                            )
                                             .into_any_element(),
                                     });
                                 }

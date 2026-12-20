@@ -61,6 +61,26 @@ impl SyslumenApp {
         }
         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
         let trace = syslumen::model::parse_many(&refs);
+        // Record where each merged file starts in the combined text: the
+        // merge concatenates in order, adding a newline when one is missing.
+        let mut sources = std::mem::take(&mut self.sources);
+        let mut offset = texts[0].len() as u32;
+        if !texts[0].ends_with('\n') {
+            offset += 1;
+        }
+        for (text, path) in texts[1..].iter().zip(paths) {
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("trace")
+                .to_owned();
+            sources.push((offset, name));
+            offset += text.len() as u32;
+            if !text.ends_with('\n') {
+                offset += 1;
+            }
+        }
+        self.sources = sources;
         let added = paths
             .iter()
             .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
@@ -120,7 +140,13 @@ impl SyslumenApp {
                 .background_executor()
                 .spawn(async move {
                     if read_paths.len() == 1 {
+                        let name = read_paths[0]
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or("trace")
+                            .to_owned();
                         syslumen::model::parse_file_with_control(&read_paths[0], &read_control)
+                            .map(|trace| trace.map(|trace| (trace, vec![(0u32, name)])))
                     } else {
                         let mut texts = Vec::with_capacity(read_paths.len());
                         for path in &read_paths {
@@ -128,7 +154,24 @@ impl SyslumenApp {
                             texts.push(String::from_utf8_lossy(&bytes).into_owned());
                         }
                         let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-                        Ok::<_, std::io::Error>(Some(syslumen::model::parse_many(&refs)))
+                        let trace = syslumen::model::parse_many(&refs);
+                        // The merge concatenates the texts in this order,
+                        // adding a newline after a text that lacks one.
+                        let mut sources = Vec::with_capacity(texts.len());
+                        let mut offset = 0u32;
+                        for (text, path) in texts.iter().zip(&read_paths) {
+                            let name = path
+                                .file_name()
+                                .and_then(|name| name.to_str())
+                                .unwrap_or("trace")
+                                .to_owned();
+                            sources.push((offset, name));
+                            offset += text.len() as u32;
+                            if !text.ends_with('\n') {
+                                offset += 1;
+                            }
+                        }
+                        Ok::<_, std::io::Error>(Some((trace, sources)))
                     }
                 })
                 .await;
@@ -136,7 +179,8 @@ impl SyslumenApp {
                 this.loading = false;
                 this.parse_control = None;
                 match loaded {
-                    Ok(Some(trace)) => {
+                    Ok(Some((trace, sources))) => {
+                        this.sources = sources;
                         let label = paths
                             .iter()
                             .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
@@ -1306,6 +1350,15 @@ pub(super) fn decoded_extras(name: &str, args: &str) -> Vec<(&'static str, Strin
         extras.push(("Mode decoded", mode));
     }
     extras
+}
+
+/// The name of the merged source file that contains a byte offset.
+pub(super) fn source_name(sources: &[(u32, String)], offset: u32) -> Option<&str> {
+    let position = sources.partition_point(|(start, _)| *start <= offset);
+    position
+        .checked_sub(1)
+        .and_then(|index| sources.get(index))
+        .map(|(_, name)| name.as_str())
 }
 
 /// The first absolute path argument of a call, if any.

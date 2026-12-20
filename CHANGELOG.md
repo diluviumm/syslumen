@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- An optional `file` column (off by default, enabled in Settings) shows which
+  merged trace each event came from.
 - The table columns can be shown, hidden and reordered from Settings; a
   hidden column gives its width to the rest.
 - Stdin is streamed into the GUI: a pipe that is still being written keeps

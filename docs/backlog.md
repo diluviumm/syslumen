@@ -16,7 +16,9 @@ Nothing here is a promise; it is the pool to pick from.
 - `--compare` exists; [x] `--export <FORMAT> <PATH>` for headless exports. **[S]**
 - [x] Follow mode pauses when the user scrolls up, resumes at the bottom. **[S]**
 - [x] Reload prompt when the open file changes on disk (outside follow). **[M]**
-- [ ] Per-file source column and toggles when several traces are merged. **[M]**
+- [x] Per-file source column and toggles when several traces are merged. **[M]**
+      The optional `file` column (column chooser) shows which source each
+      event came from; open records every file, merge appends the new ones.
 - [x] Session restore: reopen the same files, tab and filter on launch. **[M]**
 - [x] Recent files: remove one, clear all, pin. **[S]**
 - [x] Drag a file onto an open window: replace or merge (no second window

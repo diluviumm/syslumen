@@ -319,6 +319,8 @@ pub struct SyslumenApp {
     sort_secondary: Option<(SortColumn, bool)>,
     stdin_rx: Option<std::sync::mpsc::Receiver<String>>,
     stdin_streaming: bool,
+    /// Byte offset where each merged source file starts, with its name.
+    sources: Vec<(u32, String)>,
     hovered: Option<usize>,
     resizing: Option<(usize, f32)>,
     show_export_menu: bool,
@@ -462,6 +464,7 @@ impl SyslumenApp {
             sort_secondary: None,
             stdin_rx: None,
             stdin_streaming: false,
+            sources: Vec::new(),
             hovered: None,
             resizing: None,
             show_export_menu: false,
@@ -2035,6 +2038,14 @@ mod tests {
                     "the dropped event is merged"
                 );
                 assert!(app.label.contains("demo.log + "), "{}", app.label);
+                // The merged file is recorded as a source of the combined text.
+                assert_eq!(app.sources.len(), 1);
+                let (start, name) = app.sources[0].clone();
+                assert_eq!(name, path.file_name().unwrap().to_str().unwrap());
+                assert_eq!(
+                    trace_ops::source_name(&app.sources, start),
+                    Some(name.as_str())
+                );
             })
             .unwrap();
         std::fs::remove_file(&path).unwrap();
@@ -3015,6 +3026,22 @@ mod tests {
             trace_ops::compare_events(SortColumn::Pid, a, b, text),
             std::cmp::Ordering::Less
         );
+    }
+
+    #[test]
+    fn merged_sources_map_offsets_to_names() {
+        let sources = vec![
+            (0u32, "a.log".to_owned()),
+            (100, "b.log".to_owned()),
+            (250, "c.log".to_owned()),
+        ];
+        assert_eq!(trace_ops::source_name(&sources, 0), Some("a.log"));
+        assert_eq!(trace_ops::source_name(&sources, 99), Some("a.log"));
+        assert_eq!(trace_ops::source_name(&sources, 100), Some("b.log"));
+        assert_eq!(trace_ops::source_name(&sources, 249), Some("b.log"));
+        assert_eq!(trace_ops::source_name(&sources, 250), Some("c.log"));
+        assert_eq!(trace_ops::source_name(&sources, 10_000), Some("c.log"));
+        assert_eq!(trace_ops::source_name(&[], 5), None);
     }
 
     #[test]
