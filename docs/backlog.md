@@ -130,8 +130,9 @@ Nothing here is a promise; it is the pool to pick from.
       **[M]** Settings, summary, diff and help already have their own files;
       the rest (detail pane, welcome screen) now lives in `detail.rs` and
       `welcome.rs`.
-- [ ] Group the ~70 `SyslumenApp` fields into sub-structs (ui, trace, caches).
-      **[M]**
+- [x] Group the ~70 `SyslumenApp` fields into sub-structs (ui, trace, caches).
+      **[M]** Done: 105 fields → `ui` (57), `session` (40, the trace side),
+      `caches` (8); the compiler checked every reference.
 - [x] Move the proctree aggregation into the library (`model::proctree`),
       where the robust fuzz target exercises it.
 - [x] Move the fds aggregation into the library (`model::fds`), where the

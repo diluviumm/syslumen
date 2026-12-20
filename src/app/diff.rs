@@ -4,12 +4,15 @@ impl SyslumenApp {
     /// First event where the two traces differ, scanning at most 100k events.
     pub(super) fn sequence_divergence(&self) -> Option<(usize, String, String)> {
         const SCAN_LIMIT: usize = 100_000;
-        let other = self.compare.as_ref()?;
-        let text = self.trace.text.as_str();
+        let other = self.session.compare.as_ref()?;
+        let text = self.session.trace.text.as_str();
         let other_text = other.text.as_str();
         let mut index = 0;
-        while index < self.trace.events.len() && index < other.events.len() && index < SCAN_LIMIT {
-            let a = &self.trace.events[index];
+        while index < self.session.trace.events.len()
+            && index < other.events.len()
+            && index < SCAN_LIMIT
+        {
+            let a = &self.session.trace.events[index];
             let b = &other.events[index];
             if a.name.as_str(text) != b.name.as_str(other_text)
                 || a.args.as_str(text) != b.args.as_str(other_text)
@@ -26,12 +29,12 @@ impl SyslumenApp {
             }
             index += 1;
         }
-        if self.trace.events.len() == other.events.len() || index >= SCAN_LIMIT {
+        if self.session.trace.events.len() == other.events.len() || index >= SCAN_LIMIT {
             None
         } else {
             Some((
                 index,
-                event_signature(self.trace.events.get(index), text),
+                event_signature(self.session.trace.events.get(index), text),
                 event_signature(other.events.get(index), other_text),
             ))
         }
@@ -41,7 +44,7 @@ impl SyslumenApp {
     /// is compared yet or the background build has not finished.
     pub(super) fn diff_data(&self) -> Option<&DiffData> {
         let key = self.diff_key()?;
-        self.diff.ready(&key)
+        self.caches.diff.ready(&key)
     }
 
     /// Starts the background build when the cached diff is stale.
@@ -49,19 +52,23 @@ impl SyslumenApp {
         let Some(key) = self.diff_key() else {
             return;
         };
-        if self.diff.ready(&key).is_some() || self.diff.is_pending() {
+        if self.caches.diff.ready(&key).is_some() || self.caches.diff.is_pending() {
             return;
         }
-        self.diff = cache::Derived::Pending;
-        let base = self.trace.clone();
-        let other = self.compare.clone().expect("the key needs a comparison");
+        self.caches.diff = cache::Derived::Pending;
+        let base = self.session.trace.clone();
+        let other = self
+            .session
+            .compare
+            .clone()
+            .expect("the key needs a comparison");
         cx.spawn(async move |this, cx| {
             let data = cx
                 .background_executor()
                 .spawn(async move { DiffData::compute(&base, &other) })
                 .await;
             this.update(cx, |this, cx| {
-                this.diff.set(key, data);
+                this.caches.diff.set(key, data);
                 cx.notify();
             })
             .ok();
@@ -70,8 +77,8 @@ impl SyslumenApp {
     }
 
     fn diff_key(&self) -> Option<(u64, usize)> {
-        let other = self.compare.as_ref()?;
-        Some((self.trace_generation, Arc::as_ptr(other) as usize))
+        let other = self.session.compare.as_ref()?;
+        Some((self.session.trace_generation, Arc::as_ptr(other) as usize))
     }
 }
 
@@ -106,7 +113,7 @@ impl SyslumenApp {
             .child("Compare with a trace...")
         };
 
-        if self.compare.is_none() {
+        if self.session.compare.is_none() {
             return div()
                 .flex()
                 .flex_col()
@@ -130,6 +137,7 @@ impl SyslumenApp {
                 .into_any_element();
         }
         let label = self
+            .session
             .compare_label
             .clone()
             .unwrap_or_else(|| "comparison".into());
@@ -149,8 +157,8 @@ impl SyslumenApp {
         };
 
         let rows = &data.rows;
-        let only_changed = self.diff_only_changed;
-        let filter_query = self.query.to_ascii_lowercase();
+        let only_changed = self.ui.diff_only_changed;
+        let filter_query = self.session.query.to_ascii_lowercase();
         let header = div()
             .flex()
             .items_center()
@@ -175,9 +183,9 @@ impl SyslumenApp {
                     entity.clone(),
                     focusable,
                     |this, _cx| {
-                        this.compare = None;
-                        this.compare_label = None;
-                        this.tab = Tab::Events;
+                        this.session.compare = None;
+                        this.session.compare_label = None;
+                        this.ui.tab = Tab::Events;
                     },
                 )
                 .child("clear"),
@@ -197,7 +205,7 @@ impl SyslumenApp {
                     entity.clone(),
                     focusable,
                     |this, cx| {
-                        this.diff_only_changed = !this.diff_only_changed;
+                        this.ui.diff_only_changed = !this.ui.diff_only_changed;
                         cx.notify();
                     },
                 )
@@ -412,6 +420,7 @@ impl SyslumenApp {
             return;
         };
         let label = self
+            .session
             .compare_label
             .clone()
             .unwrap_or_else(|| "comparison".into());

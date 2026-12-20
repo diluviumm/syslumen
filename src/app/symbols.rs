@@ -87,11 +87,11 @@ impl SyslumenApp {
     /// file is far more expensive than a hash lookup.
     pub(super) fn resolve_frame(&mut self, module: &str, address: u64) -> Option<Location> {
         let key = (module.to_owned(), address);
-        if let Some(cached) = self.symbol_cache.get(&key) {
+        if let Some(cached) = self.caches.symbol_cache.get(&key) {
             return cached.clone();
         }
         let resolved = resolve(module, address);
-        self.symbol_cache.insert(key, resolved.clone());
+        self.caches.symbol_cache.insert(key, resolved.clone());
         resolved
     }
 }

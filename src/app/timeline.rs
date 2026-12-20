@@ -13,26 +13,26 @@ impl SyslumenApp {
         let pan_right_tip = self.tip("Move the visible time range to the right.", cx);
         let reset_tip = self.tip("Reset zoom and pan to the whole trace.", cx);
         let range_tip = self.tip("Show only the events inside the visible time range.", cx);
-        let selected = self.selected;
-        let geometry = self.timeline_geometry.clone();
-        let brush = self.timeline_brush.clone();
-        let lanes = self.lanes.clone();
-        let trace = self.trace.clone();
-        let hidden = self.hidden_categories.clone();
+        let selected = self.ui.selected;
+        let geometry = self.ui.timeline_geometry.clone();
+        let brush = self.ui.timeline_brush.clone();
+        let lanes = self.session.lanes.clone();
+        let trace = self.session.trace.clone();
+        let hidden = self.ui.hidden_categories.clone();
         let hidden_for_paint = hidden.clone();
         let no_lanes = lanes.is_empty();
         let no_events = trace.events.is_empty();
-        let zoom = self.zoom;
-        let pan = self.pan;
-        let (start, end) = timeline_window(zoom, pan, self.t_min, self.t_max);
+        let zoom = self.ui.zoom;
+        let pan = self.ui.pan;
+        let (start, end) = timeline_window(zoom, pan, self.session.t_min, self.session.t_max);
         let window_span = (end - start).max(1.0);
-        let hover_readout = match self.hovered {
+        let hover_readout = match self.ui.hovered {
             Some(index) => {
-                let event = &self.trace.events[index];
+                let event = &self.session.trace.events[index];
                 format!(
                     "{}  {}  {}",
                     Self::format_time(event.t_ns),
-                    event.name.as_str(self.trace.text.as_str()),
+                    event.name.as_str(self.session.trace.text.as_str()),
                     Self::format_dur(event.dur_ns)
                 )
             }
@@ -52,7 +52,7 @@ impl SyslumenApp {
                 "zoom-out",
                 "-",
                 |this| {
-                    this.zoom = (this.zoom / 2.0).max(1.0);
+                    this.ui.zoom = (this.ui.zoom / 2.0).max(1.0);
                 },
                 zoom_out_tip.clone(),
                 focusable,
@@ -62,7 +62,7 @@ impl SyslumenApp {
                 "zoom-in",
                 "+",
                 |this| {
-                    this.zoom = (this.zoom * 2.0).min(512.0);
+                    this.ui.zoom = (this.ui.zoom * 2.0).min(512.0);
                 },
                 zoom_in_tip.clone(),
                 focusable,
@@ -72,7 +72,7 @@ impl SyslumenApp {
                 "pan-left",
                 "<",
                 |this| {
-                    this.pan = (this.pan - 0.25 / this.zoom).max(0.0);
+                    this.ui.pan = (this.ui.pan - 0.25 / this.ui.zoom).max(0.0);
                 },
                 pan_left_tip.clone(),
                 focusable,
@@ -82,7 +82,7 @@ impl SyslumenApp {
                 "pan-right",
                 ">",
                 |this| {
-                    this.pan = (this.pan + 0.25 / this.zoom).min(1.0);
+                    this.ui.pan = (this.ui.pan + 0.25 / this.ui.zoom).min(1.0);
                 },
                 pan_right_tip.clone(),
                 focusable,
@@ -92,8 +92,8 @@ impl SyslumenApp {
                 "zoom-reset",
                 "reset",
                 |this| {
-                    this.zoom = 1.0;
-                    this.pan = 0.5;
+                    this.ui.zoom = 1.0;
+                    this.ui.pan = 0.5;
                 },
                 reset_tip.clone(),
                 focusable,
@@ -103,8 +103,13 @@ impl SyslumenApp {
                 "filter-range",
                 "filter to view",
                 |this| {
-                    let (start, end) = timeline_window(this.zoom, this.pan, this.t_min, this.t_max);
-                    this.time_range = Some((start.max(0.0) as u64, end as u64));
+                    let (start, end) = timeline_window(
+                        this.ui.zoom,
+                        this.ui.pan,
+                        this.session.t_min,
+                        this.session.t_max,
+                    );
+                    this.session.time_range = Some((start.max(0.0) as u64, end as u64));
                     this.apply_filter();
                 },
                 range_tip,
@@ -468,8 +473,8 @@ impl SyslumenApp {
             entity,
             focusable,
             move |this, cx| {
-                if !this.hidden_categories.remove(label) {
-                    this.hidden_categories.insert(label);
+                if !this.ui.hidden_categories.remove(label) {
+                    this.ui.hidden_categories.insert(label);
                 }
                 cx.notify();
             },
@@ -504,15 +509,22 @@ impl SyslumenApp {
         if delta == 0.0 {
             return;
         }
-        let (origin_x, width, _, _) = self.timeline_geometry.get();
+        let (origin_x, width, _, _) = self.ui.timeline_geometry.get();
         if width <= 0.0 {
             return;
         }
         let cursor = ((event.position.x.as_f32() - origin_x) / width).clamp(0.0, 1.0) as f64;
         let factor = if delta > 0.0 { 1.25 } else { 0.8 };
-        let (zoom, pan) = zoom_at(self.t_min, self.t_max, self.zoom, self.pan, cursor, factor);
-        self.zoom = zoom;
-        self.pan = pan;
+        let (zoom, pan) = zoom_at(
+            self.session.t_min,
+            self.session.t_max,
+            self.ui.zoom,
+            self.ui.pan,
+            cursor,
+            factor,
+        );
+        self.ui.zoom = zoom;
+        self.ui.pan = pan;
         cx.notify();
     }
 }

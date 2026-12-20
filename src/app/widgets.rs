@@ -90,7 +90,7 @@ impl SyslumenApp {
                 .tooltip_show_delay(Self::tooltip_delay())
                 .on_click(move |_, _, cx| {
                     entity.update(cx, |this, cx| {
-                        this.tab = tab;
+                        this.ui.tab = tab;
                         cx.notify();
                     });
                 })
@@ -107,7 +107,7 @@ impl SyslumenApp {
                 }),
             key_entity,
             focusable,
-            move |this, _cx| this.tab = tab,
+            move |this, _cx| this.ui.tab = tab,
         )
     }
 

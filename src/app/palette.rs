@@ -78,7 +78,7 @@ impl SyslumenApp {
 
     /// The actions matching the typed query, in list order.
     pub(super) fn filtered_palette_actions(&self) -> Vec<PaletteAction> {
-        let needle = self.palette_query.trim().to_lowercase();
+        let needle = self.ui.palette_query.trim().to_lowercase();
         Self::all_palette_actions()
             .into_iter()
             .filter(|action| fuzzy_match(action.label(), &needle))
@@ -89,25 +89,25 @@ impl SyslumenApp {
         let keystroke = &event.keystroke;
         let count = self.filtered_palette_actions().len();
         match keystroke.key.as_str() {
-            "escape" => self.show_palette = false,
+            "escape" => self.ui.show_palette = false,
             "enter" => self.run_palette_action(cx),
-            "up" => self.palette_selected = self.palette_selected.saturating_sub(1),
+            "up" => self.ui.palette_selected = self.ui.palette_selected.saturating_sub(1),
             "down" => {
                 if count > 0 {
-                    self.palette_selected = (self.palette_selected + 1).min(count - 1);
+                    self.ui.palette_selected = (self.ui.palette_selected + 1).min(count - 1);
                 }
             }
             "backspace" => {
-                self.palette_query.pop();
-                self.palette_selected = 0;
+                self.ui.palette_query.pop();
+                self.ui.palette_selected = 0;
             }
             _ => {
                 if let Some(text) = &keystroke.key_char
                     && !text.is_empty()
                     && !text.chars().any(|c| c.is_control())
                 {
-                    self.palette_query.push_str(text);
-                    self.palette_selected = 0;
+                    self.ui.palette_query.push_str(text);
+                    self.ui.palette_selected = 0;
                 }
             }
         }
@@ -116,38 +116,38 @@ impl SyslumenApp {
 
     pub(super) fn run_palette_action(&mut self, cx: &mut Context<Self>) {
         let actions = self.filtered_palette_actions();
-        let Some(action) = actions.get(self.palette_selected).copied() else {
+        let Some(action) = actions.get(self.ui.palette_selected).copied() else {
             return;
         };
-        self.show_palette = false;
+        self.ui.show_palette = false;
         match action {
-            PaletteAction::Tab(tab) => self.tab = tab,
+            PaletteAction::Tab(tab) => self.ui.tab = tab,
             PaletteAction::ToggleErrors => {
-                self.errors_only = !self.errors_only;
+                self.session.errors_only = !self.session.errors_only;
                 self.apply_filter();
             }
             PaletteAction::ToggleBookmarks => {
-                self.bookmarked_only = !self.bookmarked_only;
+                self.ui.bookmarked_only = !self.ui.bookmarked_only;
                 self.apply_filter();
             }
             PaletteAction::ToggleNotes => {
-                self.notes_only = !self.notes_only;
+                self.ui.notes_only = !self.ui.notes_only;
                 self.apply_filter();
             }
             PaletteAction::ToggleFollow => self.toggle_follow(cx),
             PaletteAction::ResetFilter => {
-                self.query.clear();
-                self.errors_only = false;
-                self.bookmarked_only = false;
-                self.notes_only = false;
-                self.min_duration_index = 0;
-                self.time_range = None;
+                self.session.query.clear();
+                self.session.errors_only = false;
+                self.ui.bookmarked_only = false;
+                self.ui.notes_only = false;
+                self.session.min_duration_index = 0;
+                self.session.time_range = None;
                 self.apply_filter();
             }
             PaletteAction::OpenFile => self.pick_file(cx),
             PaletteAction::ExportMenu => self.open_export_menu(cx),
-            PaletteAction::Settings => self.show_settings = true,
-            PaletteAction::Help => self.show_help = true,
+            PaletteAction::Settings => self.ui.show_settings = true,
+            PaletteAction::Help => self.ui.show_help = true,
             PaletteAction::Home => self.go_home(cx),
         }
         cx.notify();
@@ -155,7 +155,10 @@ impl SyslumenApp {
 
     pub(super) fn render_palette(&mut self, _entity: Entity<Self>) -> AnyElement {
         let actions = self.filtered_palette_actions();
-        let selected = self.palette_selected.min(actions.len().saturating_sub(1));
+        let selected = self
+            .ui
+            .palette_selected
+            .min(actions.len().saturating_sub(1));
         div()
             .absolute()
             .inset_0()
@@ -185,17 +188,17 @@ impl SyslumenApp {
                             .border_1()
                             .border_color(rgb(accent()))
                             .text_xs()
-                            .text_color(rgb(if self.palette_query.is_empty() {
+                            .text_color(rgb(if self.ui.palette_query.is_empty() {
                                 muted()
                             } else {
                                 text()
                             }))
                             .role(Role::TextInput)
                             .aria_label("Command palette")
-                            .child(if self.palette_query.is_empty() {
+                            .child(if self.ui.palette_query.is_empty() {
                                 "type an action...".to_owned()
                             } else {
-                                format!("{}|", self.palette_query)
+                                format!("{}|", self.ui.palette_query)
                             }),
                     )
                     .children(actions.iter().take(10).enumerate().map(|(index, action)| {

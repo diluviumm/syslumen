@@ -221,12 +221,13 @@ struct Lane {
 }
 
 pub struct SyslumenApp {
-    trace: Arc<Trace>,
-    label: SharedString,
-    summary: Summary,
-    loaded: bool,
-    loading: bool,
-    error: Option<AppError>,
+    ui: UiState,
+    session: SessionState,
+    caches: Caches,
+}
+
+/// Widget state: what the window shows and how the user drives it.
+struct UiState {
     show_help: bool,
     show_settings: bool,
     /// Command palette state.
@@ -239,21 +240,8 @@ pub struct SyslumenApp {
     settings_pending: bool,
     tooltips: HashMap<&'static str, Entity<TooltipView>>,
     selected: Option<usize>,
-    query: String,
-    errors_only: bool,
-    min_duration_index: usize,
-    visible: Arc<Vec<u32>>,
-    lanes: Arc<Vec<Lane>>,
-    t_min: u64,
-    t_max: u64,
-    /// 99th percentile of the event durations, for the slow-call highlight.
-    p99_ns: u64,
     /// Last saved top row of the events list.
     last_scroll: usize,
-    /// Applied filters, oldest first, and the position inside that list.
-    filter_history: Vec<trace_ops::FilterSnapshot>,
-    filter_history_pos: usize,
-    restoring_history: bool,
     /// The tab and filter of the last view, restored with `restore_last`.
     last_session: LastSession,
     /// Legend categories the user switched off in the timeline.
@@ -279,13 +267,6 @@ pub struct SyslumenApp {
     sort: Option<(SortColumn, bool)>,
     copied: bool,
     scroll_handle: UniformListScrollHandle,
-    follow: bool,
-    follow_path: Option<PathBuf>,
-    follow_generation: u64,
-    last_len: u64,
-    follow_state: Option<AppendState>,
-    filter_generation: u64,
-    time_range: Option<(u64, u64)>,
     command: String,
     command_focus: FocusHandle,
     running_command: Option<String>,
@@ -295,6 +276,56 @@ pub struct SyslumenApp {
     notes_only: bool,
     note_buffer: String,
     note_focus: FocusHandle,
+    /// Text typed into the Settings search box.
+    settings_search: String,
+    settings_search_focus: FocusHandle,
+    timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
+    timeline_brush: std::rc::Rc<std::cell::Cell<Option<(f32, f32)>>>,
+    context_menu: Option<(usize, f32, f32)>,
+    multi: HashSet<usize>,
+    sort_secondary: Option<(SortColumn, bool)>,
+    hovered: Option<usize>,
+    resizing: Option<(usize, f32)>,
+    show_export_menu: bool,
+    capturing_shortcut: Option<&'static str>,
+    note_focused: bool,
+    editing_color: Option<usize>,
+    resizing_pane: Option<(f32, f32)>,
+    duration_focus: FocusHandle,
+    duration_input: String,
+    window_title: SharedString,
+    status: Option<(SharedString, u64)>,
+    status_generation: u64,
+}
+
+/// The loaded trace and everything filtered from it.
+struct SessionState {
+    trace: Arc<Trace>,
+    label: SharedString,
+    summary: Summary,
+    loaded: bool,
+    loading: bool,
+    error: Option<AppError>,
+    query: String,
+    errors_only: bool,
+    min_duration_index: usize,
+    visible: Arc<Vec<u32>>,
+    lanes: Arc<Vec<Lane>>,
+    t_min: u64,
+    t_max: u64,
+    /// 99th percentile of the event durations, for the slow-call highlight.
+    p99_ns: u64,
+    /// Applied filters, oldest first, and the position inside that list.
+    filter_history: Vec<trace_ops::FilterSnapshot>,
+    filter_history_pos: usize,
+    restoring_history: bool,
+    follow: bool,
+    follow_path: Option<PathBuf>,
+    follow_generation: u64,
+    last_len: u64,
+    follow_state: Option<AppendState>,
+    filter_generation: u64,
+    time_range: Option<(u64, u64)>,
     compare: Option<Arc<Trace>>,
     compare_label: Option<SharedString>,
     pending_open: Option<(Vec<PathBuf>, u64)>,
@@ -306,36 +337,20 @@ pub struct SyslumenApp {
     reload_pending: bool,
     /// Progress and cancellation of the running open, if any.
     parse_control: Option<Arc<syslumen::model::ParseControl>>,
-    /// Text typed into the Settings search box.
-    settings_search: String,
-    settings_search_focus: FocusHandle,
     slowest: Vec<u32>,
     errno_counts: Vec<(String, usize)>,
-    timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
-    timeline_brush: std::rc::Rc<std::cell::Cell<Option<(f32, f32)>>>,
-    context_menu: Option<(usize, f32, f32)>,
-    multi: HashSet<usize>,
-    sort_secondary: Option<(SortColumn, bool)>,
     stdin_rx: Option<std::sync::mpsc::Receiver<String>>,
     stdin_streaming: bool,
     /// Byte offset where each merged source file starts, with its name.
     sources: Vec<(u32, String)>,
-    hovered: Option<usize>,
-    resizing: Option<(usize, f32)>,
-    show_export_menu: bool,
-    capturing_shortcut: Option<&'static str>,
-    note_focused: bool,
     source_display: Option<String>,
-    editing_color: Option<usize>,
-    resizing_pane: Option<(f32, f32)>,
-    duration_focus: FocusHandle,
-    duration_input: String,
     custom_duration: Option<u64>,
-    window_title: SharedString,
-    status: Option<(SharedString, u64)>,
-    status_generation: u64,
     last_filter: Option<trace_ops::FilterState>,
     trace_generation: u64,
+}
+
+/// Derived values, rebuilt when the trace generation changes.
+struct Caches {
     fd_report: cache::TraceCache<fds::FdReport>,
     process_tree: cache::TraceCache<Vec<proctree::ProcessNode>>,
     exec_times: cache::TraceCache<Vec<(String, u64, usize)>>,
@@ -384,141 +399,147 @@ impl SyslumenApp {
             settings.window.height,
         );
         let mut this = Self {
-            trace: Arc::new(trace),
-            label: label.into(),
-            summary,
-            loaded,
-            loading: false,
-            error: None,
-            show_help: false,
-            show_settings: false,
-            show_palette: false,
-            palette_query: String::new(),
-            palette_selected: 0,
-            settings,
-            last_window,
-            settings_generation: 0,
-            settings_pending: false,
-            tooltips: HashMap::new(),
-            selected: None,
-            query: String::new(),
-            errors_only: false,
-            min_duration_index: 0,
-            visible: Arc::new(Vec::new()),
-            lanes: Arc::new(Vec::new()),
-            t_min,
-            t_max: t_max.max(t_min + 1),
-            p99_ns,
-            last_scroll: 0,
-            filter_history: Vec::new(),
-            filter_history_pos: 0,
-            restoring_history: false,
-            last_session,
-            hidden_categories: HashSet::new(),
-            hovered_flame: None,
-            flame_zoom: None,
-            flame_inverted: false,
-            flame_color_by_module: false,
-            diff_only_changed: false,
-            summary_sort: None,
-            summary_limit: 40,
-            zoom: 1.0,
-            pan: 0.5,
-            tab,
-            focus: cx.focus_handle(),
-            root_focus: cx.focus_handle(),
-            sort,
-            copied: false,
-            scroll_handle: UniformListScrollHandle::new(),
-            follow,
-            follow_path: source,
-            follow_generation: 0,
-            last_len: 0,
-            follow_state: None,
-            filter_generation: 0,
-            time_range: None,
-            command: String::new(),
-            command_focus: cx.focus_handle(),
-            running_command: None,
-            bookmarks: Arc::new(HashSet::new()),
-            bookmarked_only: false,
-            notes: Arc::new(HashMap::new()),
-            notes_only: false,
-            note_buffer: String::new(),
-            note_focus: cx.focus_handle(),
-            compare: None,
-            compare_label: None,
-            pending_open: None,
-            pending_drop: None,
-            source_stamp: None,
-            reload_pending: false,
-            parse_control: None,
-            settings_search: String::new(),
-            slowest: Vec::new(),
-            errno_counts: Vec::new(),
-            timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
-            timeline_brush: std::rc::Rc::new(std::cell::Cell::new(None)),
-            context_menu: None,
-            multi: HashSet::new(),
-            sort_secondary: None,
-            stdin_rx: None,
-            stdin_streaming: false,
-            sources: Vec::new(),
-            hovered: None,
-            resizing: None,
-            show_export_menu: false,
-            capturing_shortcut: None,
-            note_focused: false,
-            source_display: source_display.clone(),
-            editing_color: None,
-            resizing_pane: None,
-            duration_focus: cx.focus_handle(),
-            settings_search_focus: cx.focus_handle(),
-            duration_input: String::new(),
-            custom_duration: None,
-            window_title: "Syslumen".into(),
-            status: None,
-            status_generation: 0,
-            last_filter: None,
-            trace_generation: 0,
-            fd_report: cache::TraceCache::default(),
-            process_tree: cache::TraceCache::default(),
-            exec_times: cache::TraceCache::default(),
-            retry_loops: cache::TraceCache::default(),
-            wall_time: cache::TraceCache::default(),
-            flame: cache::Derived::default(),
-            diff: cache::Derived::default(),
-            symbol_cache: HashMap::new(),
+            ui: UiState {
+                show_help: false,
+                show_settings: false,
+                show_palette: false,
+                palette_query: String::new(),
+                palette_selected: 0,
+                settings,
+                last_window,
+                settings_generation: 0,
+                settings_pending: false,
+                tooltips: HashMap::new(),
+                selected: None,
+                last_scroll: 0,
+                last_session,
+                hidden_categories: HashSet::new(),
+                hovered_flame: None,
+                flame_zoom: None,
+                flame_inverted: false,
+                flame_color_by_module: false,
+                diff_only_changed: false,
+                summary_sort: None,
+                summary_limit: 40,
+                zoom: 1.0,
+                pan: 0.5,
+                tab,
+                focus: cx.focus_handle(),
+                root_focus: cx.focus_handle(),
+                sort,
+                copied: false,
+                scroll_handle: UniformListScrollHandle::new(),
+                command: String::new(),
+                command_focus: cx.focus_handle(),
+                running_command: None,
+                bookmarks: Arc::new(HashSet::new()),
+                bookmarked_only: false,
+                notes: Arc::new(HashMap::new()),
+                notes_only: false,
+                note_buffer: String::new(),
+                note_focus: cx.focus_handle(),
+                settings_search: String::new(),
+                timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
+                timeline_brush: std::rc::Rc::new(std::cell::Cell::new(None)),
+                context_menu: None,
+                multi: HashSet::new(),
+                sort_secondary: None,
+                hovered: None,
+                resizing: None,
+                show_export_menu: false,
+                capturing_shortcut: None,
+                note_focused: false,
+                editing_color: None,
+                resizing_pane: None,
+                duration_focus: cx.focus_handle(),
+                settings_search_focus: cx.focus_handle(),
+                duration_input: String::new(),
+                window_title: "Syslumen".into(),
+                status: None,
+                status_generation: 0,
+            },
+            session: SessionState {
+                trace: Arc::new(trace),
+                label: label.into(),
+                summary,
+                loaded,
+                loading: false,
+                error: None,
+                query: String::new(),
+                errors_only: false,
+                min_duration_index: 0,
+                visible: Arc::new(Vec::new()),
+                lanes: Arc::new(Vec::new()),
+                t_min,
+                t_max: t_max.max(t_min + 1),
+                p99_ns,
+                filter_history: Vec::new(),
+                filter_history_pos: 0,
+                restoring_history: false,
+                follow,
+                follow_path: source,
+                follow_generation: 0,
+                last_len: 0,
+                follow_state: None,
+                filter_generation: 0,
+                time_range: None,
+                compare: None,
+                compare_label: None,
+                pending_open: None,
+                pending_drop: None,
+                source_stamp: None,
+                reload_pending: false,
+                parse_control: None,
+                slowest: Vec::new(),
+                errno_counts: Vec::new(),
+                stdin_rx: None,
+                stdin_streaming: false,
+                sources: Vec::new(),
+                source_display: source_display.clone(),
+                custom_duration: None,
+                last_filter: None,
+                trace_generation: 0,
+            },
+            caches: Caches {
+                fd_report: cache::TraceCache::default(),
+                process_tree: cache::TraceCache::default(),
+                exec_times: cache::TraceCache::default(),
+                retry_loops: cache::TraceCache::default(),
+                wall_time: cache::TraceCache::default(),
+                flame: cache::Derived::default(),
+                diff: cache::Derived::default(),
+                symbol_cache: HashMap::new(),
+            },
         };
         this.apply_filter();
-        TOOLTIP_DELAY_MS.store(this.settings.tooltip_delay_ms, Ordering::Relaxed);
-        if !this.loaded
-            && this.settings.window.restore_last
-            && let Some(path) = this.settings.window.last_file.clone()
+        TOOLTIP_DELAY_MS.store(this.ui.settings.tooltip_delay_ms, Ordering::Relaxed);
+        if !this.session.loaded
+            && this.ui.settings.window.restore_last
+            && let Some(path) = this.ui.settings.window.last_file.clone()
         {
             this.open_paths(&[PathBuf::from(&path)], cx);
             // The filter fields are read when the trace finishes loading, so
             // they can be set right after the open request.
-            let session = this.settings.window.last_session.clone();
+            let session = this.ui.settings.window.last_session.clone();
             if let Some(tab) = session.tab.as_deref().and_then(Tab::from_name) {
-                this.tab = tab;
+                this.ui.tab = tab;
             }
-            this.query = session.filter;
-            this.errors_only = session.errors_only;
-            this.min_duration_index = session.min_duration_index;
-            this.custom_duration = session.custom_duration;
+            this.session.query = session.filter;
+            this.session.errors_only = session.errors_only;
+            this.session.min_duration_index = session.min_duration_index;
+            this.session.custom_duration = session.custom_duration;
         }
-        if this.follow
-            && let Some(path) = this.follow_path.clone()
+        if this.session.follow
+            && let Some(path) = this.session.follow_path.clone()
         {
             this.start_follow(path, cx);
         }
         if let Some(display) = source_display {
             this.restore_bookmarks(&display);
             this.restore_notes(&display);
-            this.settings.window.last_file = Some(display.clone());
-            this.settings.window.remember_recent(&display);
-            this.settings.save();
+            this.ui.settings.window.last_file = Some(display.clone());
+            this.ui.settings.window.remember_recent(&display);
+            this.ui.settings.save();
         }
         // The initial trace never goes through update_trace, so derive the
         // extra views here as well.
@@ -528,15 +549,18 @@ impl SyslumenApp {
 
     /// True while an overlay owns the keyboard.
     fn modal_open(&self) -> bool {
-        self.show_help || self.show_settings || self.show_export_menu || self.show_palette
+        self.ui.show_help
+            || self.ui.show_settings
+            || self.ui.show_export_menu
+            || self.ui.show_palette
     }
 
     fn tip(&mut self, text: &'static str, cx: &mut Context<Self>) -> Entity<TooltipView> {
-        if let Some(tip) = self.tooltips.get(text) {
+        if let Some(tip) = self.ui.tooltips.get(text) {
             return tip.clone();
         }
         let tip = cx.new(|_| TooltipView { text: text.into() });
-        self.tooltips.insert(text, tip.clone());
+        self.ui.tooltips.insert(text, tip.clone());
         tip
     }
 
@@ -551,17 +575,18 @@ impl SyslumenApp {
     }
 
     fn nearest_event(&self, time_ns: f64) -> Option<usize> {
-        let events = &self.trace.events;
-        if self.sort.is_none() && self.sort_secondary.is_none() {
+        let events = &self.session.trace.events;
+        if self.ui.sort.is_none() && self.ui.sort_secondary.is_none() {
             // The visible list follows trace order, which is chronological,
             // so the nearest event sits on one side of the insertion point.
             let at = self
+                .session
                 .visible
                 .partition_point(|&index| (events[index as usize].t_ns as f64) < time_ns);
             let before = at
                 .checked_sub(1)
-                .map(|position| self.visible[position] as usize);
-            let after = self.visible.get(at).map(|&index| index as usize);
+                .map(|position| self.session.visible[position] as usize);
+            let after = self.session.visible.get(at).map(|&index| index as usize);
             return match (before, after) {
                 (Some(a), Some(b)) => {
                     let da = (events[a].t_ns as f64 - time_ns).abs();
@@ -573,7 +598,8 @@ impl SyslumenApp {
                 (None, None) => None,
             };
         }
-        self.visible
+        self.session
+            .visible
             .iter()
             .map(|&index| {
                 let event = &events[index as usize];
@@ -585,7 +611,7 @@ impl SyslumenApp {
 
     /// Event under a window position on the timeline, if any.
     fn hovered_at(&self, position: Point<Pixels>) -> Option<usize> {
-        let (left, width, start, end) = self.timeline_geometry.get();
+        let (left, width, start, end) = self.ui.timeline_geometry.get();
         if width <= 0.0 {
             return None;
         }
@@ -598,19 +624,20 @@ impl SyslumenApp {
     }
 
     fn set_status(&mut self, message: impl Into<SharedString>, cx: &mut Context<Self>) {
-        self.status_generation += 1;
-        let generation = self.status_generation;
-        self.status = Some((message.into(), generation));
+        self.ui.status_generation += 1;
+        let generation = self.ui.status_generation;
+        self.ui.status = Some((message.into(), generation));
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(4)).await;
             let _ = this.update(cx, |this, cx| {
                 if this
+                    .ui
                     .status
                     .as_ref()
                     .is_some_and(|(_, id)| *id == generation)
                 {
-                    this.status = None;
+                    this.ui.status = None;
                     cx.notify();
                 }
             });
@@ -620,49 +647,49 @@ impl SyslumenApp {
 
     /// Applies the filter flags given on the command line.
     pub fn set_filter(&mut self, query: &str, errors_only: bool, min_duration_us: Option<u64>) {
-        self.query = query.to_owned();
-        self.errors_only |= errors_only;
+        self.session.query = query.to_owned();
+        self.session.errors_only |= errors_only;
         if let Some(us) = min_duration_us {
-            self.custom_duration = Some(us.saturating_mul(1000));
+            self.session.custom_duration = Some(us.saturating_mul(1000));
         }
         self.apply_filter();
     }
 
     /// Switches the visible tab.
     pub fn select_tab(&mut self, tab: Tab) {
-        self.tab = tab;
+        self.ui.tab = tab;
     }
 
     /// Loads a comparison trace and switches to the Diff tab.
     pub fn set_compare(&mut self, trace: Trace, label: impl Into<SharedString>) {
-        self.compare = Some(Arc::new(trace));
-        self.compare_label = Some(label.into());
-        self.diff = cache::Derived::default();
-        self.tab = Tab::Diff;
+        self.session.compare = Some(Arc::new(trace));
+        self.session.compare_label = Some(label.into());
+        self.caches.diff = cache::Derived::default();
+        self.ui.tab = Tab::Diff;
     }
 
     pub fn root_focus(&self) -> FocusHandle {
-        self.root_focus.clone()
+        self.ui.root_focus.clone()
     }
 }
 
 impl Render for SyslumenApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.track_window_size(window, cx);
-        let title: SharedString = if self.loaded {
-            format!("Syslumen - {}", self.label).into()
+        let title: SharedString = if self.session.loaded {
+            format!("Syslumen - {}", self.session.label).into()
         } else {
             "Syslumen".into()
         };
-        if self.window_title != title {
+        if self.ui.window_title != title {
             window.set_window_title(title.as_ref());
-            self.window_title = title;
+            self.ui.window_title = title;
         }
-        let trace = self.trace.clone();
-        let visible = self.visible.clone();
+        let trace = self.session.trace.clone();
+        let visible = self.session.visible.clone();
         let entity = cx.entity();
-        let selected = self.selected;
-        let active_tab = self.tab;
+        let selected = self.ui.selected;
+        let active_tab = self.ui.tab;
         let tip_demo = self.tip(
             "Open the bundled sample trace to explore Syslumen without a file.",
             cx,
@@ -700,9 +727,9 @@ impl Render for SyslumenApp {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                                    this.resizing_pane = Some((
+                                    this.ui.resizing_pane = Some((
                                         event.position.x.as_f32(),
-                                        this.settings.table.detail_width,
+                                        this.ui.settings.table.detail_width,
                                     ));
                                     cx.notify();
                                 }),
@@ -710,7 +737,7 @@ impl Render for SyslumenApp {
                     );
                     panes = panes.child(
                         div()
-                            .w(px(self.settings.table.detail_width))
+                            .w(px(self.ui.settings.table.detail_width))
                             .h_full()
                             .flex_shrink_0()
                             .border_l_1()
@@ -729,7 +756,7 @@ impl Render for SyslumenApp {
             Tab::Flame => self.render_flame(entity.clone(), cx),
         };
 
-        let body: AnyElement = if self.loaded {
+        let body: AnyElement = if self.session.loaded {
             div()
                 .flex()
                 .flex_col()
@@ -743,7 +770,7 @@ impl Render for SyslumenApp {
             self.render_welcome(entity.clone(), tip_demo, tip_open, cx)
         };
 
-        let error_banner = self.error.as_ref().map(|err| {
+        let error_banner = self.session.error.as_ref().map(|err| {
             div()
                 .px_3()
                 .py_1()
@@ -755,9 +782,9 @@ impl Render for SyslumenApp {
                 .child(err.to_string())
         });
 
-        let root_focus = self.root_focus.clone();
+        let root_focus = self.ui.root_focus.clone();
 
-        let confirm_bar = self.pending_open.as_ref().map(|(paths, size)| {
+        let confirm_bar = self.session.pending_open.as_ref().map(|(paths, size)| {
             div()
                 .flex()
                 .items_center()
@@ -789,7 +816,7 @@ impl Render for SyslumenApp {
                         {
                             let paths = paths.clone();
                             move |this, cx| {
-                                this.pending_open = None;
+                                this.session.pending_open = None;
                                 this.open_paths_now(&paths, cx);
                             }
                         },
@@ -808,17 +835,18 @@ impl Render for SyslumenApp {
                             .hover(|style| style.bg(rgb(palette().hover))),
                         entity.clone(),
                         !self.modal_open(),
-                        |this, _cx| this.pending_open = None,
+                        |this, _cx| this.session.pending_open = None,
                     )
                     .child("Cancel"),
                 )
         });
 
         let loading_bar = self
+            .session
             .parse_control
             .clone()
             .map(|control| self.render_loading(control, entity.clone()));
-        let drop_bar = self.pending_drop.as_ref().map(|paths| {
+        let drop_bar = self.session.pending_drop.as_ref().map(|paths| {
             div()
                 .flex()
                 .items_center()
@@ -849,7 +877,7 @@ impl Render for SyslumenApp {
                         {
                             let paths = paths.clone();
                             move |this, cx| {
-                                this.pending_drop = None;
+                                this.session.pending_drop = None;
                                 this.open_paths(&paths, cx);
                             }
                         },
@@ -872,7 +900,7 @@ impl Render for SyslumenApp {
                         {
                             let paths = paths.clone();
                             move |this, cx| {
-                                this.pending_drop = None;
+                                this.session.pending_drop = None;
                                 this.merge_paths_now(&paths, cx);
                             }
                         },
@@ -891,12 +919,12 @@ impl Render for SyslumenApp {
                             .hover(|style| style.bg(rgb(palette().hover))),
                         entity.clone(),
                         !self.modal_open(),
-                        |this, _cx| this.pending_drop = None,
+                        |this, _cx| this.session.pending_drop = None,
                     )
                     .child("Cancel"),
                 )
         });
-        let reload_bar = self.reload_pending.then(|| {
+        let reload_bar = self.session.reload_pending.then(|| {
             div()
                 .flex()
                 .items_center()
@@ -922,8 +950,8 @@ impl Render for SyslumenApp {
                         entity.clone(),
                         !self.modal_open(),
                         |this, cx| {
-                            this.reload_pending = false;
-                            if let Some(path) = this.follow_path.clone() {
+                            this.session.reload_pending = false;
+                            if let Some(path) = this.session.follow_path.clone() {
                                 this.open_paths_now(&[path], cx);
                             }
                         },
@@ -943,8 +971,9 @@ impl Render for SyslumenApp {
                         entity.clone(),
                         !self.modal_open(),
                         |this, _cx| {
-                            this.reload_pending = false;
-                            this.source_stamp = this
+                            this.session.reload_pending = false;
+                            this.session.source_stamp = this
+                                .session
                                 .follow_path
                                 .as_ref()
                                 .and_then(|path| trace_ops::file_stamp(path));
@@ -964,7 +993,7 @@ impl Render for SyslumenApp {
             .size_full()
             .bg(rgb(bg()))
             .text_color(rgb(text()))
-            .text_size(px(match self.settings.table.font_size {
+            .text_size(px(match self.ui.settings.table.font_size {
                 0 => 12.,
                 1 => 13.,
                 2 => 15.,
@@ -977,27 +1006,27 @@ impl Render for SyslumenApp {
             .children(loading_bar)
             .children(error_banner)
             .child(body)
-            .children(if self.show_help {
+            .children(if self.ui.show_help {
                 Some(self.render_help(entity.clone(), cx))
             } else {
                 None
             })
-            .children(if self.show_settings {
+            .children(if self.ui.show_settings {
                 Some(self.render_settings(entity.clone(), cx))
             } else {
                 None
             })
-            .children(if self.show_export_menu {
+            .children(if self.ui.show_export_menu {
                 Some(self.render_export_menu(entity.clone(), cx))
             } else {
                 None
             })
-            .children(if self.show_palette {
+            .children(if self.ui.show_palette {
                 Some(self.render_palette(entity.clone()))
             } else {
                 None
             })
-            .children(if self.context_menu.is_some() {
+            .children(if self.ui.context_menu.is_some() {
                 Some(self.render_context_menu(entity.clone(), cx))
             } else {
                 None
@@ -1006,9 +1035,9 @@ impl Render for SyslumenApp {
                 if paths.paths().is_empty() {
                     return;
                 }
-                if this.loaded {
+                if this.session.loaded {
                     // A trace is open: let the user choose replace or merge.
-                    this.pending_drop = Some(paths.paths().to_vec());
+                    this.session.pending_drop = Some(paths.paths().to_vec());
                     cx.notify();
                 } else {
                     this.open_paths(paths.paths(), cx);
@@ -1038,8 +1067,8 @@ impl SyslumenApp {}
 
 impl Drop for SyslumenApp {
     fn drop(&mut self) {
-        if self.settings_pending {
-            self.settings.save();
+        if self.ui.settings_pending {
+            self.ui.settings.save();
         }
     }
 }

@@ -45,7 +45,7 @@ impl SyslumenApp {
         entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.summary.by_name.is_empty() {
+        if self.session.summary.by_name.is_empty() {
             return div()
                 .flex()
                 .flex_col()
@@ -69,6 +69,7 @@ impl SyslumenApp {
         }
         let tip = self.tip("Click to show only this syscall in the events table.", cx);
         let max_count = self
+            .session
             .summary
             .by_name
             .iter()
@@ -76,9 +77,9 @@ impl SyslumenApp {
             .max()
             .unwrap_or(1)
             .max(1) as f32;
-        let summary_sort = self.summary_sort;
-        let limit = self.summary_limit;
-        let shown: Vec<NameAgg> = ordered_rows(&self.summary.by_name, summary_sort)
+        let summary_sort = self.ui.summary_sort;
+        let limit = self.ui.summary_limit;
+        let shown: Vec<NameAgg> = ordered_rows(&self.session.summary.by_name, summary_sort)
             .into_iter()
             .take(limit)
             .cloned()
@@ -141,7 +142,7 @@ impl SyslumenApp {
                                         entity.clone(),
                                         !self.modal_open(),
                                         |this, cx| {
-                                            this.summary_limit = match this.summary_limit {
+                                            this.ui.summary_limit = match this.ui.summary_limit {
                                                 10 => 40,
                                                 40 => 100,
                                                 100 => usize::MAX,
@@ -181,7 +182,7 @@ impl SyslumenApp {
                 ),
         );
         rows = rows.child(div().pt_3().text_sm().child("Slowest calls"));
-        if self.slowest.is_empty() {
+        if self.session.slowest.is_empty() {
             rows = rows.child(
                 div()
                     .text_xs()
@@ -189,9 +190,9 @@ impl SyslumenApp {
                     .child("No durations recorded."),
             );
         }
-        for &index in &self.slowest {
-            let event = &self.trace.events[index as usize];
-            let text = self.trace.text.as_str();
+        for &index in &self.session.slowest {
+            let event = &self.session.trace.events[index as usize];
+            let text = self.session.trace.text.as_str();
             let name = event.name.as_str(text).to_owned();
             let duration = Self::format_dur(event.dur_ns);
             let when = Self::format_time(event.t_ns);
@@ -209,8 +210,8 @@ impl SyslumenApp {
                     entity.clone(),
                     !self.modal_open(),
                     move |this, _cx| {
-                        this.selected = Some(index as usize);
-                        this.tab = Tab::Events;
+                        this.ui.selected = Some(index as usize);
+                        this.ui.tab = Tab::Events;
                     },
                 )
                 .focus(|style| style.border_color(rgb(accent())).bg(rgb(palette().hover)))
@@ -227,7 +228,7 @@ impl SyslumenApp {
             );
         }
         rows = rows.child(div().pt_3().text_sm().child("Errors by errno"));
-        if self.errno_counts.is_empty() {
+        if self.session.errno_counts.is_empty() {
             rows = rows.child(
                 div()
                     .text_xs()
@@ -235,7 +236,7 @@ impl SyslumenApp {
                     .child("No failed calls."),
             );
         }
-        for (position, (name, count)) in self.errno_counts.iter().enumerate() {
+        for (position, (name, count)) in self.session.errno_counts.iter().enumerate() {
             let query = format!("errno:{name}");
             rows = rows.child(
                 activate_button(
@@ -251,9 +252,9 @@ impl SyslumenApp {
                     entity.clone(),
                     !self.modal_open(),
                     move |this, _cx| {
-                        this.query = query.clone();
+                        this.session.query = query.clone();
                         this.apply_filter();
-                        this.tab = Tab::Events;
+                        this.ui.tab = Tab::Events;
                     },
                 )
                 .focus(|style| style.border_color(rgb(accent())).bg(rgb(palette().hover)))
@@ -273,7 +274,7 @@ impl SyslumenApp {
                 entity.clone(),
                 focusable,
                 move |this, cx| {
-                    this.summary_sort = match this.summary_sort {
+                    this.ui.summary_sort = match this.ui.summary_sort {
                         Some((active, ascending)) if active == column => {
                             if ascending {
                                 Some((column, false))
@@ -289,11 +290,12 @@ impl SyslumenApp {
             .aria_label(format!("Sort by {label}"))
             .child(format!("{label}{}", marker(column)))
         };
-        let generation = self.trace_generation;
+        let generation = self.session.trace_generation;
         rows = rows.child(div().pt_3().text_sm().child("Retry loops"));
         let loops: Vec<(u32, String, usize, usize)> = self
+            .caches
             .retry_loops
-            .get(generation, || trace_ops::retry_loops(&self.trace))
+            .get(generation, || trace_ops::retry_loops(&self.session.trace))
             .clone();
         if loops.is_empty() {
             rows = rows.child(
@@ -320,8 +322,8 @@ impl SyslumenApp {
                     entity.clone(),
                     focusable,
                     move |this, _cx| {
-                        this.selected = Some(first);
-                        this.tab = Tab::Events;
+                        this.ui.selected = Some(first);
+                        this.ui.tab = Tab::Events;
                     },
                 )
                 .aria_label(format!("Show the {count} repeated {name} calls"))
@@ -343,8 +345,9 @@ impl SyslumenApp {
                 .child("Wall time: blocked vs working"),
         );
         let (blocked, working) = *self
+            .caches
             .wall_time
-            .get(generation, || trace_ops::wall_time(&self.trace));
+            .get(generation, || trace_ops::wall_time(&self.session.trace));
         let total = blocked.saturating_add(working);
         let pct = if total == 0 {
             0.0
@@ -397,9 +400,9 @@ impl SyslumenApp {
                     entity.clone(),
                     !self.modal_open(),
                     move |this, _cx| {
-                        this.query = name.clone();
+                        this.session.query = name.clone();
                         this.apply_filter();
-                        this.tab = Tab::Events;
+                        this.ui.tab = Tab::Events;
                     },
                 )
                 .focus(|style| style.border_color(rgb(accent())).bg(rgb(palette().hover)))
@@ -487,8 +490,9 @@ impl SyslumenApp {
             );
         }
         let process_tree = self
+            .caches
             .process_tree
-            .get(generation, || proctree::build(&self.trace));
+            .get(generation, || proctree::build(&self.session.trace));
         rows = rows.child(div().pt_3().text_sm().child("Processes"));
         if process_tree.is_empty() {
             rows = rows.child(
@@ -502,9 +506,9 @@ impl SyslumenApp {
             rows = rows.child(row);
         }
 
-        let exec_times = self
-            .exec_times
-            .get(generation, || trace_ops::time_per_executable(&self.trace));
+        let exec_times = self.caches.exec_times.get(generation, || {
+            trace_ops::time_per_executable(&self.session.trace)
+        });
         rows = rows.child(div().pt_3().text_sm().child("Time per executable"));
         if exec_times.is_empty() {
             rows = rows.child(
@@ -540,9 +544,11 @@ impl SyslumenApp {
 
         rows = rows.child(div().pt_3().text_sm().child(format!(
             "Open calls at the end ({})",
-            self.trace.stats.open_at_end
+            self.session.trace.stats.open_at_end
         )));
-        if self.trace.stats.open_at_end == 0 && self.trace.stats.unmatched_resumed == 0 {
+        if self.session.trace.stats.open_at_end == 0
+            && self.session.trace.stats.unmatched_resumed == 0
+        {
             rows = rows.child(
                 div()
                     .text_xs()
@@ -552,9 +558,10 @@ impl SyslumenApp {
         } else {
             rows = rows.child(div().text_xs().text_color(rgb(muted())).child(format!(
                 "{} never resumed, {} resumes without an open call.",
-                self.trace.stats.open_at_end, self.trace.stats.unmatched_resumed
+                self.session.trace.stats.open_at_end, self.session.trace.stats.unmatched_resumed
             )));
             let open_calls = self
+                .session
                 .trace
                 .events
                 .iter()
@@ -566,8 +573,8 @@ impl SyslumenApp {
                 .map(|(index, _)| index)
                 .take(20);
             for index in open_calls {
-                let event = &self.trace.events[index];
-                let text = self.trace.text.as_str();
+                let event = &self.session.trace.events[index];
+                let text = self.session.trace.text.as_str();
                 let when = Self::format_time(event.t_ns);
                 let name = event.name.as_str(text).to_owned();
                 let args = event.args.as_str(text).to_owned();
@@ -585,8 +592,8 @@ impl SyslumenApp {
                         entity.clone(),
                         !self.modal_open(),
                         move |this, _cx| {
-                            this.selected = Some(index);
-                            this.tab = Tab::Events;
+                            this.ui.selected = Some(index);
+                            this.ui.tab = Tab::Events;
                         },
                     )
                     .aria_label(format!("Open call {name} in the table"))
@@ -603,23 +610,21 @@ impl SyslumenApp {
             }
         }
 
-        rows = rows.child(
-            div()
-                .pt_3()
-                .text_sm()
-                .child(format!("Unparsed lines ({})", self.trace.stats.unparsed)),
-        );
-        if self.trace.unparsed_lines.is_empty() {
+        rows = rows.child(div().pt_3().text_sm().child(format!(
+            "Unparsed lines ({})",
+            self.session.trace.stats.unparsed
+        )));
+        if self.session.trace.unparsed_lines.is_empty() {
             rows = rows.child(div().text_xs().text_color(rgb(muted())).child(
-                if self.trace.stats.unparsed > 0 {
+                if self.session.trace.stats.unparsed > 0 {
                     "Too many to record individually."
                 } else {
                     "Every line was parsed."
                 },
             ));
         }
-        for line in self.trace.unparsed_lines.iter().take(100) {
-            let text = line.raw.as_str(self.trace.text.as_str());
+        for line in self.session.trace.unparsed_lines.iter().take(100) {
+            let text = line.raw.as_str(self.session.trace.text.as_str());
             rows = rows.child(
                 div()
                     .flex()
@@ -639,7 +644,10 @@ impl SyslumenApp {
             );
         }
 
-        let fd_report = self.fd_report.get(generation, || fds::build(&self.trace));
+        let fd_report = self
+            .caches
+            .fd_report
+            .get(generation, || fds::build(&self.session.trace));
         rows = rows.child(div().pt_3().text_sm().child("Open file descriptors"));
         if fd_report.table.is_empty() {
             rows = rows.child(
@@ -742,15 +750,15 @@ impl SyslumenApp {
     /// Saves the summary (counts, totals, p95 and errors per syscall) as JSON,
     /// or as an HTML table when the chosen file ends in `.html`.
     pub(super) fn export_summary(&mut self, cx: &mut Context<Self>) {
-        let stats = &self.trace.stats;
+        let stats = &self.session.trace.stats;
         let payload = serde_json::json!({
             "lines": stats.lines,
             "parsed": stats.parsed,
             "unparsed": stats.unparsed,
-            "events": self.trace.events.len(),
-            "syscalls": self.summary.syscalls,
-            "errors": self.summary.errors,
-            "by_name": self
+            "events": self.session.trace.events.len(),
+            "syscalls": self.session.summary.syscalls,
+            "errors": self.session.summary.errors,
+            "by_name": self.session
                 .summary
                 .by_name
                 .iter()
@@ -766,8 +774,11 @@ impl SyslumenApp {
                 .collect::<Vec<_>>(),
         });
         let json_text = serde_json::to_string_pretty(&payload).unwrap_or_default();
-        let html_text =
-            Self::summary_html(&self.summary, self.trace.events.len(), self.label.as_ref());
+        let html_text = Self::summary_html(
+            &self.session.summary,
+            self.session.trace.events.len(),
+            self.session.label.as_ref(),
+        );
         cx.spawn(async move |this, cx| {
             let mut written = None;
             let mut error = None;

@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- `SyslumenApp`'s 105 fields are grouped into `UiState`, `SessionState` and
+  `Caches` (same behaviour, checked by the compiler and the full test suite).
 - The diff algorithm moved into the library (`model::diff`) together with its
   tests, and is benchmarked (`benches/diff.rs`: 20k events in ~3.8 ms).
 - The filter query language moved into the library (`model::query`), is

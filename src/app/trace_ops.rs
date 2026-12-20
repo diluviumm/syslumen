@@ -7,14 +7,14 @@ impl SyslumenApp {
         }
         // Opening a file ends any stdin stream: its bytes belong to the old
         // trace.
-        self.stdin_streaming = false;
+        self.session.stdin_streaming = false;
         let total_size: u64 = paths
             .iter()
             .filter_map(|path| std::fs::metadata(path).ok())
             .map(|meta| meta.len())
             .sum();
         if total_size > u32::MAX as u64 {
-            self.error = Some(AppError::File {
+            self.session.error = Some(AppError::File {
                 action: "Cannot open",
                 path: format!("{} files", paths.len()),
                 message: format!(
@@ -26,7 +26,7 @@ impl SyslumenApp {
             return;
         }
         if total_size > MEMORY_WARNING_BYTES {
-            self.pending_open = Some((paths.to_vec(), total_size));
+            self.session.pending_open = Some((paths.to_vec(), total_size));
             cx.notify();
             return;
         }
@@ -34,12 +34,12 @@ impl SyslumenApp {
     }
 
     pub(super) fn merge_paths_now(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
-        let mut texts = vec![self.trace.text.as_str().to_owned()];
+        let mut texts = vec![self.session.trace.text.as_str().to_owned()];
         for path in paths {
             match std::fs::read(path) {
                 Ok(bytes) => texts.push(String::from_utf8_lossy(&bytes).into_owned()),
                 Err(err) => {
-                    self.error = Some(AppError::File {
+                    self.session.error = Some(AppError::File {
                         action: "Could not merge",
                         path: path.display().to_string(),
                         message: err.to_string(),
@@ -51,7 +51,7 @@ impl SyslumenApp {
         }
         let combined: u64 = texts.iter().map(|text| text.len() as u64).sum();
         if combined > u32::MAX as u64 {
-            self.error = Some(AppError::File {
+            self.session.error = Some(AppError::File {
                 action: "Cannot merge",
                 path: format!("{} files", paths.len()),
                 message: "the combined trace is over the 4 GB span limit".to_owned(),
@@ -63,7 +63,7 @@ impl SyslumenApp {
         let trace = syslumen::model::parse_many(&refs);
         // Record where each merged file starts in the combined text: the
         // merge concatenates in order, adding a newline when one is missing.
-        let mut sources = std::mem::take(&mut self.sources);
+        let mut sources = std::mem::take(&mut self.session.sources);
         let mut offset = texts[0].len() as u32;
         if !texts[0].ends_with('\n') {
             offset += 1;
@@ -80,13 +80,13 @@ impl SyslumenApp {
                 offset += 1;
             }
         }
-        self.sources = sources;
+        self.session.sources = sources;
         let added = paths
             .iter()
             .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
             .collect::<Vec<_>>()
             .join(" + ");
-        self.label = format!("{} + {}", self.label, added).into();
+        self.session.label = format!("{} + {}", self.session.label, added).into();
         self.update_trace(trace);
         cx.notify();
     }
@@ -102,10 +102,10 @@ impl SyslumenApp {
                 .collect::<Vec<_>>()
                 .join(", ")
         ));
-        self.loading = true;
-        self.error = None;
+        self.session.loading = true;
+        self.session.error = None;
         let control = Arc::new(syslumen::model::ParseControl::new());
-        self.parse_control = Some(control.clone());
+        self.session.parse_control = Some(control.clone());
         cx.notify();
         // Keep the progress readout fresh while the parse runs. Bounded, so a
         // wedged parse cannot spin forever.
@@ -117,7 +117,7 @@ impl SyslumenApp {
                     .await;
                 let keep = this
                     .update(cx, |this, cx| {
-                        let Some(control) = this.parse_control.as_ref() else {
+                        let Some(control) = this.session.parse_control.as_ref() else {
                             return false;
                         };
                         if !Arc::ptr_eq(&polled, control) {
@@ -176,11 +176,11 @@ impl SyslumenApp {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.loading = false;
-                this.parse_control = None;
+                this.session.loading = false;
+                this.session.parse_control = None;
                 match loaded {
                     Ok(Some((trace, sources))) => {
-                        this.sources = sources;
+                        this.session.sources = sources;
                         let label = paths
                             .iter()
                             .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
@@ -193,45 +193,49 @@ impl SyslumenApp {
                         this.load_trace(trace, label.into());
                         this.restore_bookmarks(&paths[0].display().to_string());
                         this.restore_notes(&paths[0].display().to_string());
-                        this.source_stamp = trace_ops::file_stamp(&paths[0]);
-                        this.reload_pending = false;
+                        this.session.source_stamp = trace_ops::file_stamp(&paths[0]);
+                        this.session.reload_pending = false;
                         if let Some(top) = this
+                            .ui
                             .settings
                             .window
                             .scroll_for(&paths[0].display().to_string())
                         {
-                            this.scroll_handle
+                            this.ui
+                                .scroll_handle
                                 .scroll_to_item(top, ScrollStrategy::Center);
-                            this.last_scroll = top;
+                            this.ui.last_scroll = top;
                         }
-                        this.settings.window.last_file = Some(paths[0].display().to_string());
+                        this.ui.settings.window.last_file = Some(paths[0].display().to_string());
                         for path in &paths {
-                            this.settings
+                            this.ui
+                                .settings
                                 .window
                                 .remember_recent(&path.display().to_string());
                         }
-                        this.settings.save();
-                        this.follow_path = if paths.len() == 1 {
+                        this.ui.settings.save();
+                        this.session.follow_path = if paths.len() == 1 {
                             Some(paths[0].clone())
                         } else {
                             None
                         };
-                        this.last_len = this
+                        this.session.last_len = this
+                            .session
                             .follow_path
                             .as_ref()
                             .and_then(|path| std::fs::metadata(path).ok())
                             .map(|meta| meta.len())
                             .unwrap_or(0);
-                        if this.follow
-                            && let Some(path) = this.follow_path.clone()
+                        if this.session.follow
+                            && let Some(path) = this.session.follow_path.clone()
                         {
-                            this.follow_generation += 1;
+                            this.session.follow_generation += 1;
                             this.spawn_follow(path, cx);
                         }
                     }
                     Ok(None) => this.set_status("Open cancelled.", cx),
                     Err(err) => {
-                        this.error = Some(AppError::File {
+                        this.session.error = Some(AppError::File {
                             action: "Could not open",
                             path: paths[0].display().to_string(),
                             message: err.to_string(),
@@ -301,7 +305,7 @@ impl SyslumenApp {
                     entity,
                     true,
                     move |this, cx| {
-                        if let Some(control) = &this.parse_control {
+                        if let Some(control) = &this.session.parse_control {
                             control.cancel();
                         }
                         this.set_status("Cancelling the open...", cx);
@@ -313,15 +317,15 @@ impl SyslumenApp {
     }
 
     pub(super) fn load_trace(&mut self, trace: Trace, label: SharedString) {
-        self.label = label;
-        self.loaded = true;
-        self.error = None;
-        self.selected = None;
-        self.query.clear();
-        self.errors_only = false;
-        self.min_duration_index = 0;
-        self.zoom = 1.0;
-        self.pan = 0.5;
+        self.session.label = label;
+        self.session.loaded = true;
+        self.session.error = None;
+        self.ui.selected = None;
+        self.session.query.clear();
+        self.session.errors_only = false;
+        self.session.min_duration_index = 0;
+        self.ui.zoom = 1.0;
+        self.ui.pan = 0.5;
         self.update_trace(trace);
     }
 
@@ -410,7 +414,7 @@ impl SyslumenApp {
                 if !chosen.is_empty() {
                     this.open_paths(&chosen, cx);
                 } else if let Some(message) = error {
-                    this.error = Some(AppError::Portal(message));
+                    this.session.error = Some(AppError::Portal(message));
                     cx.notify();
                 }
             });
@@ -419,10 +423,10 @@ impl SyslumenApp {
     }
 
     pub(super) fn export_visible(&mut self, cx: &mut Context<Self>) {
-        let format = self.settings.export_format;
-        let label = self.label.to_string();
-        let trace = self.trace.clone();
-        let indices = self.visible.clone();
+        let format = self.ui.settings.export_format;
+        let label = self.session.label.to_string();
+        let trace = self.session.trace.clone();
+        let indices = self.session.visible.clone();
         cx.spawn(async move |this, cx| {
             let mut chosen = None;
             let mut error: Option<AppError> = None;
@@ -476,7 +480,7 @@ impl SyslumenApp {
             }
             let _ = this.update(cx, |this, cx| {
                 if let Some(message) = error {
-                    this.error = Some(message);
+                    this.session.error = Some(message);
                     cx.notify();
                 } else if let Some((path, count)) = written {
                     this.set_status(format!("Exported {count} events to {}", path.display()), cx);
@@ -488,23 +492,24 @@ impl SyslumenApp {
 
     /// True when the visible list can simply grow instead of being rebuilt.
     pub(super) fn can_extend_visible(&self) -> bool {
-        self.query.is_empty()
-            && !self.errors_only
-            && !self.bookmarked_only
-            && !self.notes_only
-            && self.time_range.is_none()
+        self.session.query.is_empty()
+            && !self.session.errors_only
+            && !self.ui.bookmarked_only
+            && !self.ui.notes_only
+            && self.session.time_range.is_none()
             && self
+                .session
                 .custom_duration
-                .unwrap_or(MIN_DURATIONS[self.min_duration_index])
+                .unwrap_or(MIN_DURATIONS[self.session.min_duration_index])
                 == 0
-            && self.sort.is_none()
+            && self.ui.sort.is_none()
     }
 
     pub(super) fn extend_visible(&mut self, first_new: usize) {
-        let trace = &self.trace;
+        let trace = &self.session.trace;
         let text = trace.text.as_str();
-        let visible = Arc::make_mut(&mut self.visible);
-        let lanes = Arc::make_mut(&mut self.lanes);
+        let visible = Arc::make_mut(&mut self.session.visible);
+        let lanes = Arc::make_mut(&mut self.session.lanes);
         for (offset, event) in trace.events[first_new..].iter().enumerate() {
             let index = first_new + offset;
             visible.push(index as u32);
@@ -522,14 +527,14 @@ impl SyslumenApp {
                 }),
             }
         }
-        self.p99_ns = p99_duration(&self.trace);
+        self.session.p99_ns = p99_duration(&self.session.trace);
     }
 
     /// Adds the new events to the summary instead of recomputing it from all.
     pub(super) fn extend_summary(&mut self, first_new: usize) {
-        let mut summary = self.summary.clone();
-        let events = &self.trace.events[first_new..];
-        let text = self.trace.text.as_str();
+        let mut summary = self.session.summary.clone();
+        let events = &self.session.trace.events[first_new..];
+        let text = self.session.trace.text.as_str();
         for event in events {
             if event.kind != EventKind::Syscall {
                 continue;
@@ -553,141 +558,144 @@ impl SyslumenApp {
         summary
             .by_name
             .sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
-        self.summary = summary;
+        self.session.summary = summary;
     }
 
     /// Recomputes the summary extras from every event.
     pub(super) fn recompute_insights(&mut self) {
-        self.slowest = Vec::new();
-        self.errno_counts = Vec::new();
+        self.session.slowest = Vec::new();
+        self.session.errno_counts = Vec::new();
         self.extend_insights(0);
     }
 
     /// Adds new events to the slowest list and the errno counts.
     pub(super) fn extend_insights(&mut self, first_new: usize) {
         const SLOWEST: usize = 10;
-        let mut errno: HashMap<String, usize> = self.errno_counts.iter().cloned().collect();
-        let mut slowest = std::mem::take(&mut self.slowest);
-        for index in first_new..self.trace.events.len() {
-            let event = &self.trace.events[index];
+        let mut errno: HashMap<String, usize> = self.session.errno_counts.iter().cloned().collect();
+        let mut slowest = std::mem::take(&mut self.session.slowest);
+        for index in first_new..self.session.trace.events.len() {
+            let event = &self.session.trace.events[index];
             if let Some(duration) = event.dur_ns {
                 let keep = slowest.len() < SLOWEST
                     || slowest.last().is_some_and(|&last| {
-                        duration > self.trace.events[last as usize].dur_ns.unwrap_or(0)
+                        duration > self.session.trace.events[last as usize].dur_ns.unwrap_or(0)
                     });
                 if keep {
                     slowest.push(index as u32);
                     slowest.sort_by_key(|&i| {
-                        std::cmp::Reverse(self.trace.events[i as usize].dur_ns.unwrap_or(0))
+                        std::cmp::Reverse(self.session.trace.events[i as usize].dur_ns.unwrap_or(0))
                     });
                     slowest.truncate(SLOWEST);
                 }
             }
             if let Ret::Errno(span) = &event.ret {
                 *errno
-                    .entry(span.as_str(self.trace.text.as_str()).to_owned())
+                    .entry(span.as_str(self.session.trace.text.as_str()).to_owned())
                     .or_default() += 1;
             }
         }
         let mut errno_counts: Vec<(String, usize)> = errno.into_iter().collect();
         errno_counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        self.slowest = slowest;
-        self.errno_counts = errno_counts;
+        self.session.slowest = slowest;
+        self.session.errno_counts = errno_counts;
     }
 
     pub(super) fn update_trace(&mut self, trace: Trace) {
-        self.trace_generation += 1;
-        self.summary = trace.summary();
-        self.p99_ns = p99_duration(&trace);
-        self.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
-        self.t_max = trace
+        self.session.trace_generation += 1;
+        self.session.summary = trace.summary();
+        self.session.p99_ns = p99_duration(&trace);
+        self.session.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
+        self.session.t_max = trace
             .events
             .iter()
             .map(|e| e.t_ns)
             .max()
             .unwrap_or(1)
-            .max(self.t_min + 1);
-        self.trace = Arc::new(trace);
+            .max(self.session.t_min + 1);
+        self.session.trace = Arc::new(trace);
         self.recompute_insights();
         if self
+            .ui
             .selected
-            .is_some_and(|index| index >= self.trace.events.len())
+            .is_some_and(|index| index >= self.session.trace.events.len())
         {
-            self.selected = None;
+            self.ui.selected = None;
         }
         self.apply_filter();
     }
 
     /// Leaves the trace view and shows the welcome screen again.
     pub(super) fn go_home(&mut self, cx: &mut Context<Self>) {
-        self.trace_generation += 1;
-        self.follow = false;
-        self.follow_generation += 1;
-        self.follow_path = None;
-        self.loaded = false;
-        self.loading = false;
-        self.error = None;
-        self.last_scroll = 0;
-        self.source_display = None;
-        self.label = "no trace open".into();
-        self.trace = Arc::new(Trace {
+        self.session.trace_generation += 1;
+        self.session.follow = false;
+        self.session.follow_generation += 1;
+        self.session.follow_path = None;
+        self.session.loaded = false;
+        self.session.loading = false;
+        self.session.error = None;
+        self.ui.last_scroll = 0;
+        self.session.source_display = None;
+        self.session.label = "no trace open".into();
+        self.session.trace = Arc::new(Trace {
             text: TraceText::Owned(String::new()),
             events: Vec::new(),
             stats: Default::default(),
             unparsed_lines: Vec::new(),
         });
-        self.summary = Summary::default();
-        self.slowest.clear();
-        self.errno_counts.clear();
-        self.selected = None;
-        self.query.clear();
-        self.errors_only = false;
-        self.bookmarked_only = false;
-        self.notes_only = false;
-        self.min_duration_index = 0;
-        self.time_range = None;
-        self.sort = None;
-        self.sort_secondary = None;
-        self.zoom = 1.0;
-        self.pan = 0.5;
+        self.session.summary = Summary::default();
+        self.session.slowest.clear();
+        self.session.errno_counts.clear();
+        self.ui.selected = None;
+        self.session.query.clear();
+        self.session.errors_only = false;
+        self.ui.bookmarked_only = false;
+        self.ui.notes_only = false;
+        self.session.min_duration_index = 0;
+        self.session.time_range = None;
+        self.ui.sort = None;
+        self.ui.sort_secondary = None;
+        self.ui.zoom = 1.0;
+        self.ui.pan = 0.5;
         self.apply_filter();
         cx.notify();
     }
 
     /// Opens the export menu, or says why it cannot when nothing is visible.
     pub(super) fn open_export_menu(&mut self, cx: &mut Context<Self>) {
-        if self.visible.is_empty() {
+        if self.session.visible.is_empty() {
             self.set_status("Nothing to export: no event matches the filter.", cx);
             return;
         }
-        self.show_export_menu = true;
+        self.ui.show_export_menu = true;
         cx.notify();
     }
 
     pub(super) fn apply_filter(&mut self) {
-        if !self.restoring_history {
+        if !self.session.restoring_history {
             self.record_filter_history();
         }
-        let names = process_names(&self.trace);
+        let names = process_names(&self.session.trace);
         let state = FilterState {
-            query: self.query.to_ascii_lowercase(),
-            errors_only: self.errors_only,
-            bookmarked_only: self.bookmarked_only,
-            notes_only: self.notes_only,
-            time_range: self.time_range,
+            query: self.session.query.to_ascii_lowercase(),
+            errors_only: self.session.errors_only,
+            bookmarked_only: self.ui.bookmarked_only,
+            notes_only: self.ui.notes_only,
+            time_range: self.session.time_range,
             min_duration: self
+                .session
                 .custom_duration
-                .unwrap_or(MIN_DURATIONS[self.min_duration_index]),
-            trace_generation: self.trace_generation,
+                .unwrap_or(MIN_DURATIONS[self.session.min_duration_index]),
+            trace_generation: self.session.trace_generation,
         };
-        let text = self.trace.text.as_str();
+        let text = self.session.trace.text.as_str();
         let matcher = QueryMatcher::new(&state.query);
-        let bookmarks = self.bookmarks.clone();
-        let notes = &self.notes;
-        let events = &self.trace.events;
+        let bookmarks = self.ui.bookmarks.clone();
+        let notes = &self.ui.notes;
+        let events = &self.session.trace.events;
         // When the new filter can only narrow the last result, walk that
         // (usually much shorter) list instead of the whole trace.
         let refine = self
+            .session
             .last_filter
             .as_ref()
             .is_some_and(|old| old.is_refined_by(&state));
@@ -695,12 +703,12 @@ impl SyslumenApp {
             collect_matching(
                 events,
                 text,
-                self.visible.iter().map(|&index| index as usize),
+                self.session.visible.iter().map(|&index| index as usize),
                 &matcher,
                 &state,
                 &bookmarks,
                 notes,
-                self.visible.len(),
+                self.session.visible.len(),
             )
         } else {
             collect_matching(
@@ -725,11 +733,15 @@ impl SyslumenApp {
             .collect();
         lanes.sort_by(|a, b| b.events.len().cmp(&a.events.len()).then(a.pid.cmp(&b.pid)));
 
-        if self.sort.is_some() || self.sort_secondary.is_some() {
-            let events = &self.trace.events;
-            let text = self.trace.text.as_str();
-            let keys: Vec<(SortColumn, bool)> =
-                self.sort.into_iter().chain(self.sort_secondary).collect();
+        if self.ui.sort.is_some() || self.ui.sort_secondary.is_some() {
+            let events = &self.session.trace.events;
+            let text = self.session.trace.text.as_str();
+            let keys: Vec<(SortColumn, bool)> = self
+                .ui
+                .sort
+                .into_iter()
+                .chain(self.ui.sort_secondary)
+                .collect();
             visible.sort_by(|&a, &b| {
                 let ea = &events[a as usize];
                 let eb = &events[b as usize];
@@ -748,21 +760,21 @@ impl SyslumenApp {
             });
         }
 
-        self.visible = Arc::new(visible);
-        self.lanes = Arc::new(lanes);
-        self.last_filter = Some(state);
+        self.session.visible = Arc::new(visible);
+        self.session.lanes = Arc::new(lanes);
+        self.session.last_filter = Some(state);
     }
 
     /// Coalesces keystrokes so a large trace is filtered once, not per key.
     pub(super) fn schedule_filter(&mut self, cx: &mut Context<Self>) {
-        self.filter_generation += 1;
-        let generation = self.filter_generation;
+        self.session.filter_generation += 1;
+        let generation = self.session.filter_generation;
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(120))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if this.filter_generation == generation {
+                if this.session.filter_generation == generation {
                     this.apply_filter();
                     cx.notify();
                 }
@@ -805,7 +817,7 @@ impl SyslumenApp {
             let Some(path) = chosen else {
                 if let Some(message) = error {
                     let _ = this.update(cx, |this, cx| {
-                        this.error = Some(AppError::Portal(message));
+                        this.session.error = Some(AppError::Portal(message));
                         cx.notify();
                     });
                 }
@@ -824,12 +836,12 @@ impl SyslumenApp {
             let _ = this.update(cx, |this, cx| {
                 match loaded {
                     Ok(trace) => {
-                        this.compare = Some(Arc::new(trace));
-                        this.compare_label = Some(label.into());
-                        this.tab = Tab::Diff;
+                        this.session.compare = Some(Arc::new(trace));
+                        this.session.compare_label = Some(label.into());
+                        this.ui.tab = Tab::Diff;
                     }
                     Err(err) => {
-                        this.error = Some(AppError::File {
+                        this.session.error = Some(AppError::File {
                             action: "Could not open",
                             path: path.display().to_string(),
                             message: err.to_string(),
@@ -889,61 +901,64 @@ pub(super) fn compare_events(
 impl SyslumenApp {
     fn record_filter_history(&mut self) {
         let snapshot = FilterSnapshot {
-            query: self.query.clone(),
-            errors_only: self.errors_only,
-            bookmarked_only: self.bookmarked_only,
-            notes_only: self.notes_only,
-            time_range: self.time_range,
-            min_duration_index: self.min_duration_index,
-            custom_duration: self.custom_duration,
-            sort: self.sort,
-            sort_secondary: self.sort_secondary,
+            query: self.session.query.clone(),
+            errors_only: self.session.errors_only,
+            bookmarked_only: self.ui.bookmarked_only,
+            notes_only: self.ui.notes_only,
+            time_range: self.session.time_range,
+            min_duration_index: self.session.min_duration_index,
+            custom_duration: self.session.custom_duration,
+            sort: self.ui.sort,
+            sort_secondary: self.ui.sort_secondary,
         };
         // A new filter after going back drops the redo entries.
-        self.filter_history.truncate(self.filter_history_pos);
-        if self.filter_history.last() != Some(&snapshot) {
-            self.filter_history.push(snapshot);
-            if self.filter_history.len() > 50 {
-                self.filter_history.remove(0);
+        self.session
+            .filter_history
+            .truncate(self.session.filter_history_pos);
+        if self.session.filter_history.last() != Some(&snapshot) {
+            self.session.filter_history.push(snapshot);
+            if self.session.filter_history.len() > 50 {
+                self.session.filter_history.remove(0);
             }
         }
-        self.filter_history_pos = self.filter_history.len();
+        self.session.filter_history_pos = self.session.filter_history.len();
     }
 
     pub(super) fn filter_history_back(&mut self, cx: &mut Context<Self>) {
-        if self.filter_history_pos > 1 {
-            self.filter_history_pos -= 1;
+        if self.session.filter_history_pos > 1 {
+            self.session.filter_history_pos -= 1;
             self.restore_filter_history(cx);
         }
     }
 
     pub(super) fn filter_history_forward(&mut self, cx: &mut Context<Self>) {
-        if self.filter_history_pos < self.filter_history.len() {
-            self.filter_history_pos += 1;
+        if self.session.filter_history_pos < self.session.filter_history.len() {
+            self.session.filter_history_pos += 1;
             self.restore_filter_history(cx);
         }
     }
 
     fn restore_filter_history(&mut self, cx: &mut Context<Self>) {
         let Some(snapshot) = self
+            .session
             .filter_history
-            .get(self.filter_history_pos.saturating_sub(1))
+            .get(self.session.filter_history_pos.saturating_sub(1))
             .cloned()
         else {
             return;
         };
-        self.query = snapshot.query;
-        self.errors_only = snapshot.errors_only;
-        self.bookmarked_only = snapshot.bookmarked_only;
-        self.notes_only = snapshot.notes_only;
-        self.time_range = snapshot.time_range;
-        self.min_duration_index = snapshot.min_duration_index;
-        self.custom_duration = snapshot.custom_duration;
-        self.sort = snapshot.sort;
-        self.sort_secondary = snapshot.sort_secondary;
-        self.restoring_history = true;
+        self.session.query = snapshot.query;
+        self.session.errors_only = snapshot.errors_only;
+        self.ui.bookmarked_only = snapshot.bookmarked_only;
+        self.ui.notes_only = snapshot.notes_only;
+        self.session.time_range = snapshot.time_range;
+        self.session.min_duration_index = snapshot.min_duration_index;
+        self.session.custom_duration = snapshot.custom_duration;
+        self.ui.sort = snapshot.sort;
+        self.ui.sort_secondary = snapshot.sort_secondary;
+        self.session.restoring_history = true;
         self.apply_filter();
-        self.restoring_history = false;
+        self.session.restoring_history = false;
         cx.notify();
     }
 }

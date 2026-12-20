@@ -54,10 +54,10 @@ impl SyslumenApp {
         entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let generation = self.trace_generation;
-        if self.flame.ready(&generation).is_none() && !self.flame.is_pending() {
-            self.flame = cache::Derived::Pending;
-            let trace = self.trace.clone();
+        let generation = self.session.trace_generation;
+        if self.caches.flame.ready(&generation).is_none() && !self.caches.flame.is_pending() {
+            self.caches.flame = cache::Derived::Pending;
+            let trace = self.session.trace.clone();
             cx.spawn(async move |this, cx| {
                 let data = cx
                     .background_executor()
@@ -71,14 +71,14 @@ impl SyslumenApp {
                     })
                     .await;
                 this.update(cx, |this, cx| {
-                    this.flame.set(generation, data);
+                    this.caches.flame.set(generation, data);
                     cx.notify();
                 })
                 .ok();
             })
             .detach();
         }
-        let Some(data) = self.flame.ready(&generation) else {
+        let Some(data) = self.caches.flame.ready(&generation) else {
             return div()
                 .flex()
                 .flex_1()
@@ -91,7 +91,7 @@ impl SyslumenApp {
         };
 
         if data.total_ns == 0 {
-            let (title, hint) = if self.trace.events.is_empty() {
+            let (title, hint) = if self.session.trace.events.is_empty() {
                 (
                     "Open a trace to see its flame graph",
                     "Drop a file on the window, or press o.",
@@ -120,22 +120,22 @@ impl SyslumenApp {
         }
 
         let mut rows: Vec<Vec<(Vec<usize>, &FlameNode)>> = Vec::new();
-        let zoom = self.flame_zoom.clone();
+        let zoom = self.ui.flame_zoom.clone();
         let zoomed_root = zoom.as_deref().and_then(|path| resolve(&data.tree, path));
         let root_slice: &[FlameNode] = match zoomed_root {
             Some(node) => std::slice::from_ref(node),
             None => &data.tree,
         };
         collect(root_slice, 0, &mut Vec::new(), &mut rows);
-        let query = self.query.to_ascii_lowercase();
-        let inverted = self.flame_inverted;
-        let by_module = self.flame_color_by_module;
+        let query = self.session.query.to_ascii_lowercase();
+        let inverted = self.ui.flame_inverted;
+        let by_module = self.ui.flame_color_by_module;
         if inverted {
             // The root ends up at the bottom, like a classic flame graph.
             rows.reverse();
         }
         let depth = rows.len();
-        let hovered = self.hovered_flame.and_then(|(level, position)| {
+        let hovered = self.ui.hovered_flame.and_then(|(level, position)| {
             rows.get(level)
                 .and_then(|row| row.get(position))
                 .map(|(_, node)| *node)
@@ -191,7 +191,7 @@ impl SyslumenApp {
                                     entity.clone(),
                                     true,
                                     |this, cx| {
-                                        this.flame_inverted = !this.flame_inverted;
+                                        this.ui.flame_inverted = !this.ui.flame_inverted;
                                         cx.notify();
                                     },
                                 )
@@ -220,7 +220,8 @@ impl SyslumenApp {
                                     entity.clone(),
                                     true,
                                     |this, cx| {
-                                        this.flame_color_by_module = !this.flame_color_by_module;
+                                        this.ui.flame_color_by_module =
+                                            !this.ui.flame_color_by_module;
                                         cx.notify();
                                     },
                                 )
@@ -244,7 +245,7 @@ impl SyslumenApp {
                                     entity.clone(),
                                     true,
                                     |this, cx| {
-                                        this.flame_zoom = None;
+                                        this.ui.flame_zoom = None;
                                         cx.notify();
                                     },
                                 )
@@ -292,20 +293,20 @@ impl SyslumenApp {
                                         .on_click(move |_, _, cx| {
                                             let zoom_path = zoom_path.clone();
                                             click_entity.update(cx, |this, cx| {
-                                                this.flame_zoom = Some(zoom_path);
-                                                this.hovered_flame = None;
+                                                this.ui.flame_zoom = Some(zoom_path);
+                                                this.ui.hovered_flame = None;
                                                 cx.notify();
                                             });
                                         })
                                         .on_hover(move |hovered, _, cx| {
                                             hover_entity.update(cx, |this, cx| {
                                                 if *hovered {
-                                                    this.hovered_flame = Some((level, position));
+                                                    this.ui.hovered_flame = Some((level, position));
                                                     cx.notify();
-                                                } else if this.hovered_flame
+                                                } else if this.ui.hovered_flame
                                                     == Some((level, position))
                                                 {
-                                                    this.hovered_flame = None;
+                                                    this.ui.hovered_flame = None;
                                                     cx.notify();
                                                 }
                                             });

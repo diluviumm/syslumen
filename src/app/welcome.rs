@@ -114,27 +114,27 @@ impl SyslumenApp {
                             .bg(rgb(panel()))
                             .border_1()
                             .border_color(rgb(border()))
-                            .track_focus(&self.command_focus)
+                            .track_focus(&self.ui.command_focus)
                             .role(Role::TextInput)
                             .aria_label("Command to run under strace")
-                            .aria_value(self.command.clone())
+                            .aria_value(self.ui.command.clone())
                             .on_key_down(cx.listener(Self::on_command_key_down))
                             .on_click(cx.listener(|this, _, window, cx| {
-                                window.focus(&this.command_focus, cx);
+                                window.focus(&this.ui.command_focus, cx);
                             }))
                             .child(
                                 div()
                                     .flex_1()
                                     .text_xs()
-                                    .text_color(rgb(if self.command.is_empty() {
+                                    .text_color(rgb(if self.ui.command.is_empty() {
                                         muted()
                                     } else {
                                         text()
                                     }))
-                                    .child(if self.command.is_empty() {
+                                    .child(if self.ui.command.is_empty() {
                                         "run a command under strace...".to_owned()
                                     } else {
-                                        format!("{}|", self.command)
+                                        format!("{}|", self.ui.command)
                                     }),
                             ),
                     )
@@ -154,21 +154,21 @@ impl SyslumenApp {
                             !self.modal_open(),
                             move |this, cx| this.run_command(cx),
                         )
-                        .child(if self.running_command.is_some() {
+                        .child(if self.ui.running_command.is_some() {
                             "running..."
                         } else {
                             "run under strace"
                         }),
                     ),
             )
-            .children(self.running_command.as_ref().map(|command| {
+            .children(self.ui.running_command.as_ref().map(|command| {
                 div()
                     .mt_2()
                     .text_xs()
                     .text_color(rgb(muted()))
                     .child(format!("running: {command}"))
             }))
-            .children((!self.settings.window.recent_files.is_empty()).then(|| {
+            .children((!self.ui.settings.window.recent_files.is_empty()).then(|| {
                 div()
                     .mt_4()
                     .w(px(560.))
@@ -203,7 +203,7 @@ impl SyslumenApp {
                                     entity.clone(),
                                     !self.modal_open(),
                                     |this, cx| {
-                                        this.settings.window.clear_recent();
+                                        this.ui.settings.window.clear_recent();
                                         this.save_settings_soon(cx);
                                         cx.notify();
                                     },
@@ -212,14 +212,14 @@ impl SyslumenApp {
                                 .child("clear"),
                             ),
                     )
-                    .children(self.settings.window.recent_files.iter().enumerate().map(
+                    .children(self.ui.settings.window.recent_files.iter().enumerate().map(
                         |(index, path)| {
                             let name = std::path::Path::new(path)
                                 .file_name()
                                 .and_then(|name| name.to_str())
                                 .unwrap_or(path)
                                 .to_owned();
-                            let pinned = self.settings.window.is_pinned(path);
+                            let pinned = self.ui.settings.window.is_pinned(path);
                             let open_path = path.clone();
                             let pin_path = path.clone();
                             let remove_path = path.clone();
@@ -283,7 +283,7 @@ impl SyslumenApp {
                                         entity.clone(),
                                         !self.modal_open(),
                                         move |this, cx| {
-                                            this.settings.window.toggle_pin(&pin_path);
+                                            this.ui.settings.window.toggle_pin(&pin_path);
                                             this.save_settings_soon(cx);
                                             cx.notify();
                                         },
@@ -314,7 +314,7 @@ impl SyslumenApp {
                                         entity.clone(),
                                         !self.modal_open(),
                                         move |this, cx| {
-                                            this.settings.window.remove_recent(&remove_path);
+                                            this.ui.settings.window.remove_recent(&remove_path);
                                             this.save_settings_soon(cx);
                                             cx.notify();
                                         },

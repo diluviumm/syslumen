@@ -13,30 +13,31 @@ impl SyslumenApp {
         let keystroke = &event.keystroke;
         match keystroke.key.as_str() {
             "backspace" => {
-                self.note_buffer.pop();
+                self.ui.note_buffer.pop();
             }
             "escape" => {
-                self.note_buffer = self
+                self.ui.note_buffer = self
+                    .ui
                     .selected
-                    .and_then(|index| self.notes.get(&index).cloned())
+                    .and_then(|index| self.ui.notes.get(&index).cloned())
                     .unwrap_or_default();
-                self.note_focused = false;
-                window.focus(&self.root_focus, cx);
+                self.ui.note_focused = false;
+                window.focus(&self.ui.root_focus, cx);
             }
             "enter" => {
-                self.note_focused = false;
+                self.ui.note_focused = false;
                 self.save_note(cx);
             }
             _ => {
                 if keystroke.modifiers.control && keystroke.key == "v" {
                     if let Some(pasted) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                        self.note_buffer.push_str(&pasted);
+                        self.ui.note_buffer.push_str(&pasted);
                     }
                 } else if let Some(text) = &keystroke.key_char
                     && !text.is_empty()
                     && !text.chars().any(|c| c.is_control())
                 {
-                    self.note_buffer.push_str(text);
+                    self.ui.note_buffer.push_str(text);
                 }
             }
         }
@@ -51,14 +52,14 @@ impl SyslumenApp {
     ) {
         match event.keystroke.key.as_str() {
             "backspace" => {
-                self.settings_search.pop();
+                self.ui.settings_search.pop();
             }
             _ => {
                 if let Some(text) = &event.keystroke.key_char
                     && !text.is_empty()
                     && !text.chars().any(|c| c.is_control())
                 {
-                    self.settings_search.push_str(text);
+                    self.ui.settings_search.push_str(text);
                 }
             }
         }
@@ -71,35 +72,35 @@ impl SyslumenApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some((start_x, start_width)) = self.resizing_pane {
+        if let Some((start_x, start_width)) = self.ui.resizing_pane {
             let delta = event.position.x.as_f32() - start_x;
-            self.settings.table.detail_width = (start_width - delta).clamp(220.0, 720.0);
+            self.ui.settings.table.detail_width = (start_width - delta).clamp(220.0, 720.0);
             cx.notify();
             return;
         }
-        let Some((index, last_x)) = self.resizing else {
+        let Some((index, last_x)) = self.ui.resizing else {
             return;
         };
         let window_width = window.bounds().size.width.as_f32();
         // Normalize first so a drag always matches what is on screen.
         let (fitted, fitted_args) = fit_columns(
-            self.settings.table.column_widths,
-            self.settings.table.args_width,
+            self.ui.settings.table.column_widths,
+            self.ui.settings.table.args_width,
             window_width,
-            &self.settings.table.visible_columns(),
+            &self.ui.settings.table.visible_columns(),
         );
-        self.settings.table.column_widths = fitted;
-        self.settings.table.args_width = fitted_args;
+        self.ui.settings.table.column_widths = fitted;
+        self.ui.settings.table.args_width = fitted_args;
         let x = event.position.x.as_f32();
         let limit = column_limit(
             window_width,
-            &self.settings.table.column_widths,
-            self.settings.table.args_width,
+            &self.ui.settings.table.column_widths,
+            self.ui.settings.table.args_width,
             index,
-            &self.settings.table.visible_columns(),
+            &self.ui.settings.table.visible_columns(),
         );
         self.resize_by(index, x - last_x, Some(limit));
-        self.resizing = Some((index, x));
+        self.ui.resizing = Some((index, x));
         cx.notify();
     }
 
@@ -110,9 +111,9 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) {
         // A brush whose release landed outside the chart is dropped here.
-        self.timeline_brush.set(None);
-        if self.resizing.take().is_some() || self.resizing_pane.take().is_some() {
-            self.settings.save();
+        self.ui.timeline_brush.set(None);
+        if self.ui.resizing.take().is_some() || self.ui.resizing_pane.take().is_some() {
+            self.ui.settings.save();
             cx.notify();
         }
     }
@@ -124,14 +125,15 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) {
         let mut dirty = false;
-        if let Some((anchor, _)) = self.timeline_brush.get() {
-            self.timeline_brush
+        if let Some((anchor, _)) = self.ui.timeline_brush.get() {
+            self.ui
+                .timeline_brush
                 .set(Some((anchor, event.position.x.as_f32())));
             dirty = true;
         }
         let hovered = self.hovered_at(event.position);
-        if hovered != self.hovered {
-            self.hovered = hovered;
+        if hovered != self.ui.hovered {
+            self.ui.hovered = hovered;
             dirty = true;
         }
         if dirty {
@@ -145,7 +147,7 @@ impl SyslumenApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (left, width, _, _) = self.timeline_geometry.get();
+        let (left, width, _, _) = self.ui.timeline_geometry.get();
         if width <= 0.0 {
             return;
         }
@@ -154,7 +156,7 @@ impl SyslumenApp {
             return;
         }
         // Nothing is applied yet: a drag brushes a range, a click selects.
-        self.timeline_brush.set(Some((x, x)));
+        self.ui.timeline_brush.set(Some((x, x)));
         cx.notify();
     }
 
@@ -164,13 +166,13 @@ impl SyslumenApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some((anchor, _)) = self.timeline_brush.take() else {
+        let Some((anchor, _)) = self.ui.timeline_brush.take() else {
             return;
         };
         let x = event.position.x.as_f32();
-        let (left, width, start, end) = self.timeline_geometry.get();
+        let (left, width, start, end) = self.ui.timeline_geometry.get();
         if let Some((from, to)) = timeline::brush_range(left, width, start, end, anchor, x) {
-            self.time_range = Some((from, to));
+            self.session.time_range = Some((from, to));
             self.apply_filter();
             cx.notify();
             return;
@@ -182,9 +184,9 @@ impl SyslumenApp {
         let fraction = ((x - left) / width) as f64;
         let time = start + fraction * (end - start);
         if let Some(index) = self.nearest_event(time) {
-            self.selected = Some(index);
-            self.note_buffer = self.notes.get(&index).cloned().unwrap_or_default();
-            self.tab = Tab::Events;
+            self.ui.selected = Some(index);
+            self.ui.note_buffer = self.ui.notes.get(&index).cloned().unwrap_or_default();
+            self.ui.tab = Tab::Events;
             cx.notify();
         }
     }
@@ -192,20 +194,20 @@ impl SyslumenApp {
     /// Selects one event by its index in the trace, keeping the note buffer in
     /// sync. Used by clicks and by keyboard focus entering the table.
     pub(super) fn select_event(&mut self, index: usize, cx: &mut Context<Self>) {
-        self.selected = Some(index);
-        self.copied = false;
-        self.note_buffer = self.notes.get(&index).cloned().unwrap_or_default();
+        self.ui.selected = Some(index);
+        self.ui.copied = false;
+        self.ui.note_buffer = self.ui.notes.get(&index).cloned().unwrap_or_default();
         cx.notify();
     }
 
     /// Cycles a column through ascending, descending and off. With shift the
     /// column becomes the secondary key instead of the primary one.
     pub(super) fn cycle_sort(&mut self, column: SortColumn, shift: bool, cx: &mut Context<Self>) {
-        let secondary = shift && self.sort.is_some();
+        let secondary = shift && self.ui.sort.is_some();
         let current = if secondary {
-            self.sort_secondary
+            self.ui.sort_secondary
         } else {
-            self.sort
+            self.ui.sort
         };
         let next = match current {
             Some((active, ascending)) if active == column => {
@@ -218,15 +220,15 @@ impl SyslumenApp {
             _ => Some((column, true)),
         };
         if secondary {
-            self.sort_secondary = next;
+            self.ui.sort_secondary = next;
         } else {
-            self.sort = next;
+            self.ui.sort = next;
         }
         // The secondary key only makes sense behind a primary one, and never
         // repeats it.
-        let primary = self.sort.map(|(column, _)| column);
-        if primary.is_none() || self.sort_secondary.map(|(column, _)| column) == primary {
-            self.sort_secondary = None;
+        let primary = self.ui.sort.map(|(column, _)| column);
+        if primary.is_none() || self.ui.sort_secondary.map(|(column, _)| column) == primary {
+            self.ui.sort_secondary = None;
         }
         self.apply_filter();
         cx.notify();
@@ -244,44 +246,52 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) {
         if shift {
-            if let Some(anchor) = self.selected {
-                let range = selection_range(&self.visible, anchor, position);
-                self.multi.extend(range);
+            if let Some(anchor) = self.ui.selected {
+                let range = selection_range(&self.session.visible, anchor, position);
+                self.ui.multi.extend(range);
             }
         } else if ctrl {
-            if !self.multi.remove(&index) {
-                self.multi.insert(index);
+            if !self.ui.multi.remove(&index) {
+                self.ui.multi.insert(index);
             }
         } else {
-            self.multi.clear();
+            self.ui.multi.clear();
         }
         self.select_event(index, cx);
     }
 
     pub(super) fn select_visible(&mut self, index: usize, cx: &mut Context<Self>) {
-        if self.visible.is_empty() {
+        if self.session.visible.is_empty() {
             return;
         }
-        let index = index.min(self.visible.len() - 1);
-        self.selected = Some(self.visible[index] as usize);
-        self.copied = false;
-        self.note_buffer = self
+        let index = index.min(self.session.visible.len() - 1);
+        self.ui.selected = Some(self.session.visible[index] as usize);
+        self.ui.copied = false;
+        self.ui.note_buffer = self
+            .ui
             .selected
-            .and_then(|selected| self.notes.get(&selected).cloned())
+            .and_then(|selected| self.ui.notes.get(&selected).cloned())
             .unwrap_or_default();
-        self.scroll_handle
+        self.ui
+            .scroll_handle
             .scroll_to_item(index, ScrollStrategy::Center);
         cx.notify();
     }
 
     pub(super) fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.visible.is_empty() {
+        if self.session.visible.is_empty() {
             return;
         }
-        let len = self.visible.len() as isize;
+        let len = self.session.visible.len() as isize;
         let current = self
+            .ui
             .selected
-            .and_then(|selected| self.visible.iter().position(|&i| i as usize == selected))
+            .and_then(|selected| {
+                self.session
+                    .visible
+                    .iter()
+                    .position(|&i| i as usize == selected)
+            })
             .map(|position| position as isize);
         let index = match current {
             Some(position) => (position + delta).clamp(0, len - 1),
@@ -303,48 +313,48 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) {
         // A shortcut being recorded takes the next key.
-        if let Some(action) = self.capturing_shortcut {
+        if let Some(action) = self.ui.capturing_shortcut {
             self.capture_key(action, event, cx);
             return;
         }
         // An open context menu or a multi-row selection clears on Escape
         // before anything else.
         if event.keystroke.key.as_str() == "escape"
-            && (self.context_menu.is_some() || !self.multi.is_empty())
+            && (self.ui.context_menu.is_some() || !self.ui.multi.is_empty())
         {
-            self.context_menu = None;
-            self.multi.clear();
+            self.ui.context_menu = None;
+            self.ui.multi.clear();
             cx.notify();
             return;
         }
         // The command palette owns the keyboard while it is open.
-        if self.show_palette {
+        if self.ui.show_palette {
             self.on_palette_key(event, cx);
             return;
         }
         // An open modal owns the keyboard: only Escape does something.
         if self.modal_open() {
             if event.keystroke.key.as_str() == "escape" {
-                self.show_help = false;
-                self.show_settings = false;
-                self.show_export_menu = false;
-                self.settings_search.clear();
+                self.ui.show_help = false;
+                self.ui.show_settings = false;
+                self.ui.show_export_menu = false;
+                self.ui.settings_search.clear();
                 // The modal's controls are gone: give the keyboard back to the
                 // main view instead of leaving focus on a removed element.
-                window.focus(&self.root_focus, cx);
+                window.focus(&self.ui.root_focus, cx);
                 cx.notify();
             }
             return;
         }
-        if self.focus.is_focused(window)
-            || self.command_focus.is_focused(window)
-            || self.note_focus.is_focused(window)
-            || self.duration_focus.is_focused(window)
+        if self.ui.focus.is_focused(window)
+            || self.ui.command_focus.is_focused(window)
+            || self.ui.note_focus.is_focused(window)
+            || self.ui.duration_focus.is_focused(window)
         {
             return;
         }
-        if self.note_focused && !self.note_focus.is_focused(window) {
-            self.note_focused = false;
+        if self.ui.note_focused && !self.ui.note_focus.is_focused(window) {
+            self.ui.note_focused = false;
         }
         let keystroke = &event.keystroke;
         let typed = keystroke
@@ -353,9 +363,9 @@ impl SyslumenApp {
             .unwrap_or(keystroke.key.as_str());
         match typed {
             "k" if keystroke.modifiers.control => {
-                self.show_palette = true;
-                self.palette_query.clear();
-                self.palette_selected = 0;
+                self.ui.show_palette = true;
+                self.ui.palette_query.clear();
+                self.ui.palette_selected = 0;
             }
             "j" | "down" => self.move_selection(1, cx),
             "k" | "up" => self.move_selection(-1, cx),
@@ -369,31 +379,31 @@ impl SyslumenApp {
             "pageup" => self.move_selection(-(PAGE_ROWS as isize), cx),
             "pagedown" => self.move_selection(PAGE_ROWS as isize, cx),
             "1" => {
-                self.tab = Tab::Events;
+                self.ui.tab = Tab::Events;
                 cx.notify();
             }
             "2" => {
-                self.tab = Tab::Timeline;
+                self.ui.tab = Tab::Timeline;
                 cx.notify();
             }
             "3" => {
-                self.tab = Tab::Summary;
+                self.ui.tab = Tab::Summary;
                 cx.notify();
             }
             "4" => {
-                self.tab = Tab::Diff;
+                self.ui.tab = Tab::Diff;
                 cx.notify();
             }
             "5" => {
-                self.tab = Tab::Flame;
+                self.ui.tab = Tab::Flame;
                 cx.notify();
             }
             "escape" => {
-                if self.selected.is_some() {
-                    self.selected = None;
-                    self.copied = false;
-                } else if !self.query.is_empty() {
-                    self.query.clear();
+                if self.ui.selected.is_some() {
+                    self.ui.selected = None;
+                    self.ui.copied = false;
+                } else if !self.session.query.is_empty() {
+                    self.session.query.clear();
                     self.apply_filter();
                 }
                 cx.notify();
@@ -407,7 +417,8 @@ impl SyslumenApp {
     }
 
     pub(super) fn key_for(&self, action: &str) -> String {
-        self.settings
+        self.ui
+            .settings
             .keymap
             .get(action)
             .cloned()
@@ -428,81 +439,84 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) {
         match action {
-            "search" => window.focus(&self.focus, cx),
+            "search" => window.focus(&self.ui.focus, cx),
             "help" => {
-                self.show_help = !self.show_help;
-                self.show_settings = false;
+                self.ui.show_help = !self.ui.show_help;
+                self.ui.show_settings = false;
                 cx.notify();
             }
             "bookmark" => {
-                let targets: Vec<usize> = if self.multi.is_empty() {
-                    self.selected.into_iter().collect()
+                let targets: Vec<usize> = if self.ui.multi.is_empty() {
+                    self.ui.selected.into_iter().collect()
                 } else {
-                    let mut list: Vec<usize> = self.multi.iter().copied().collect();
+                    let mut list: Vec<usize> = self.ui.multi.iter().copied().collect();
                     list.sort_unstable();
                     list
                 };
                 if !targets.is_empty() {
                     // All-or-nothing: if every target is bookmarked, remove them.
-                    let add = !targets.iter().all(|index| self.bookmarks.contains(index));
+                    let add = !targets
+                        .iter()
+                        .all(|index| self.ui.bookmarks.contains(index));
                     self.set_bookmarks(&targets, add);
                     cx.notify();
                 }
             }
             "note" => {
-                if self.selected.is_some() {
-                    window.focus(&self.note_focus, cx);
+                if self.ui.selected.is_some() {
+                    window.focus(&self.ui.note_focus, cx);
                 }
             }
             "copy" => {
-                if !self.multi.is_empty() {
-                    let mut indices: Vec<usize> = self.multi.iter().copied().collect();
+                if !self.ui.multi.is_empty() {
+                    let mut indices: Vec<usize> = self.ui.multi.iter().copied().collect();
                     indices.sort_unstable();
-                    let text = self.trace.text.as_str();
+                    let text = self.session.trace.text.as_str();
                     let joined = indices
                         .iter()
-                        .filter_map(|&index| self.trace.events.get(index))
+                        .filter_map(|&index| self.session.trace.events.get(index))
                         .map(|event| event.raw.as_str(text))
                         .collect::<Vec<_>>()
                         .join("\n");
                     cx.write_to_clipboard(ClipboardItem::new_string(joined));
-                    self.copied = true;
+                    self.ui.copied = true;
                     cx.notify();
-                } else if let Some(index) = self.selected {
-                    let raw = self.trace.events[index]
+                } else if let Some(index) = self.ui.selected {
+                    let raw = self.session.trace.events[index]
                         .raw
-                        .as_str(self.trace.text.as_str())
+                        .as_str(self.session.trace.text.as_str())
                         .to_owned();
                     cx.write_to_clipboard(ClipboardItem::new_string(raw));
-                    self.copied = true;
+                    self.ui.copied = true;
                     cx.notify();
                 }
             }
             "errors" => {
-                self.errors_only = !self.errors_only;
+                self.session.errors_only = !self.session.errors_only;
                 self.apply_filter();
                 cx.notify();
             }
             "duration" => {
-                self.min_duration_index = (self.min_duration_index + 1) % MIN_DURATIONS.len();
+                self.session.min_duration_index =
+                    (self.session.min_duration_index + 1) % MIN_DURATIONS.len();
                 self.apply_filter();
                 cx.notify();
             }
             "bookmarks_only" => {
-                self.bookmarked_only = !self.bookmarked_only;
+                self.ui.bookmarked_only = !self.ui.bookmarked_only;
                 self.apply_filter();
                 cx.notify();
             }
             "notes_only" => {
-                self.notes_only = !self.notes_only;
+                self.ui.notes_only = !self.ui.notes_only;
                 self.apply_filter();
                 cx.notify();
             }
             "follow" => self.toggle_follow(cx),
             "open" => self.pick_file(cx),
             "settings" => {
-                self.show_settings = !self.show_settings;
-                self.show_help = false;
+                self.ui.show_settings = !self.ui.show_settings;
+                self.ui.show_help = false;
                 cx.notify();
             }
             _ => {}
@@ -521,7 +535,7 @@ impl SyslumenApp {
             .clone()
             .unwrap_or_else(|| event.keystroke.key.clone());
         if key == "escape" {
-            self.capturing_shortcut = None;
+            self.ui.capturing_shortcut = None;
             cx.notify();
             return;
         }
@@ -535,12 +549,12 @@ impl SyslumenApp {
         }
         for (id, _, _) in SHORTCUTS {
             if *id != action && self.key_for(id) == key {
-                self.settings.keymap.remove(*id);
+                self.ui.settings.keymap.remove(*id);
             }
         }
-        self.settings.keymap.insert(action.to_owned(), key);
-        self.settings.save();
-        self.capturing_shortcut = None;
+        self.ui.settings.keymap.insert(action.to_owned(), key);
+        self.ui.settings.save();
+        self.ui.capturing_shortcut = None;
         cx.notify();
     }
 
@@ -553,25 +567,25 @@ impl SyslumenApp {
         let keystroke = &event.keystroke;
         match keystroke.key.as_str() {
             "backspace" => {
-                self.duration_input.pop();
+                self.ui.duration_input.pop();
             }
             "escape" => {
-                self.duration_input.clear();
-                window.focus(&self.root_focus, cx);
+                self.ui.duration_input.clear();
+                window.focus(&self.ui.root_focus, cx);
             }
             "enter" => {
-                if let Ok(value) = self.duration_input.parse::<u64>() {
-                    self.custom_duration = Some(value.saturating_mul(1000));
+                if let Ok(value) = self.ui.duration_input.parse::<u64>() {
+                    self.session.custom_duration = Some(value.saturating_mul(1000));
                 }
-                window.focus(&self.root_focus, cx);
+                window.focus(&self.ui.root_focus, cx);
                 self.apply_filter();
             }
             _ => {
                 if let Some(text) = &keystroke.key_char
                     && text.chars().all(|c| c.is_ascii_digit())
-                    && self.duration_input.len() < 9
+                    && self.ui.duration_input.len() < 9
                 {
-                    self.duration_input.push_str(text);
+                    self.ui.duration_input.push_str(text);
                 }
             }
         }
@@ -587,25 +601,25 @@ impl SyslumenApp {
         let keystroke = &event.keystroke;
         let mut changed = false;
         match keystroke.key.as_str() {
-            "backspace" => changed = self.query.pop().is_some(),
+            "backspace" => changed = self.session.query.pop().is_some(),
             "escape" => {
-                if !self.query.is_empty() {
-                    self.query.clear();
+                if !self.session.query.is_empty() {
+                    self.session.query.clear();
                     changed = true;
                 }
-                window.focus(&self.root_focus, cx);
+                window.focus(&self.ui.root_focus, cx);
             }
             _ => {
                 if keystroke.modifiers.control && keystroke.key == "v" {
                     if let Some(pasted) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                        self.query.push_str(&pasted);
+                        self.session.query.push_str(&pasted);
                         changed = true;
                     }
                 } else if let Some(text) = &keystroke.key_char
                     && !text.is_empty()
                     && !text.chars().any(|c| c.is_control())
                 {
-                    self.query.push_str(text);
+                    self.session.query.push_str(text);
                     changed = true;
                 }
             }
@@ -625,23 +639,23 @@ impl SyslumenApp {
         let keystroke = &event.keystroke;
         match keystroke.key.as_str() {
             "backspace" => {
-                self.command.pop();
+                self.ui.command.pop();
             }
             "escape" => {
-                self.command.clear();
-                window.focus(&self.root_focus, cx);
+                self.ui.command.clear();
+                window.focus(&self.ui.root_focus, cx);
             }
             "enter" => self.run_command(cx),
             _ => {
                 if keystroke.modifiers.control && keystroke.key == "v" {
                     if let Some(pasted) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                        self.command.push_str(&pasted);
+                        self.ui.command.push_str(&pasted);
                     }
                 } else if let Some(text) = &keystroke.key_char
                     && !text.is_empty()
                     && !text.chars().any(|c| c.is_control())
                 {
-                    self.command.push_str(text);
+                    self.ui.command.push_str(text);
                 }
             }
         }
@@ -649,16 +663,16 @@ impl SyslumenApp {
     }
 
     pub(super) fn run_command(&mut self, cx: &mut Context<Self>) {
-        if self.running_command.is_some() {
+        if self.ui.running_command.is_some() {
             return;
         }
-        let command = self.command.trim().to_owned();
+        let command = self.ui.command.trim().to_owned();
         if command.is_empty() {
             return;
         }
         crate::log::info(format_args!("running under strace: {command}"));
-        self.running_command = Some(command.clone());
-        self.error = None;
+        self.ui.running_command = Some(command.clone());
+        self.session.error = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let run = command.clone();
@@ -667,18 +681,18 @@ impl SyslumenApp {
                 .spawn(async move { syslumen::run::trace_command(&run) })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.running_command = None;
+                this.ui.running_command = None;
                 match result {
                     Ok((trace, status)) => {
                         this.load_trace(trace, format!("run: {command}").into());
                         if !status.success() {
-                            this.error = Some(AppError::Command(format!(
+                            this.session.error = Some(AppError::Command(format!(
                                 "exited with {status}; the trace is still loaded"
                             )));
                         }
                     }
                     Err(err) => {
-                        this.error =
+                        this.session.error =
                             Some(AppError::Command(format!("Could not run strace: {err}")));
                     }
                 }

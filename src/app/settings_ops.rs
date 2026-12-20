@@ -8,13 +8,13 @@ const SWATCHES: &[u32] = &[
 
 impl SyslumenApp {
     pub(super) fn toggle_bookmark(&mut self, index: usize, cx: &mut Context<Self>) {
-        let mut bookmarks = (*self.bookmarks).clone();
+        let mut bookmarks = (*self.ui.bookmarks).clone();
         if !bookmarks.remove(&index) {
             bookmarks.insert(index);
         }
-        self.bookmarks = Arc::new(bookmarks);
+        self.ui.bookmarks = Arc::new(bookmarks);
         self.persist_bookmarks();
-        if self.bookmarked_only {
+        if self.ui.bookmarked_only {
             self.apply_filter();
         }
         cx.notify();
@@ -22,7 +22,7 @@ impl SyslumenApp {
 
     /// Sets or clears the bookmark of every index at once (bulk selection).
     pub(super) fn set_bookmarks(&mut self, indices: &[usize], bookmarked: bool) {
-        let mut bookmarks = (*self.bookmarks).clone();
+        let mut bookmarks = (*self.ui.bookmarks).clone();
         for &index in indices {
             if bookmarked {
                 bookmarks.insert(index);
@@ -30,58 +30,60 @@ impl SyslumenApp {
                 bookmarks.remove(&index);
             }
         }
-        self.bookmarks = Arc::new(bookmarks);
+        self.ui.bookmarks = Arc::new(bookmarks);
         self.persist_bookmarks();
-        if self.bookmarked_only {
+        if self.ui.bookmarked_only {
             self.apply_filter();
         }
     }
 
     /// Shows or hides one table column.
     pub(super) fn toggle_column(&mut self, column: ColumnId) {
-        let mut columns = self.settings.table.visible_columns();
+        let mut columns = self.ui.settings.table.visible_columns();
         if let Some(position) = columns.iter().position(|candidate| *candidate == column) {
             columns.remove(position);
         } else {
             columns.push(column);
         }
-        self.settings.table.columns = columns;
+        self.ui.settings.table.columns = columns;
     }
 
     /// Moves one table column one step left or right in the display order.
     pub(super) fn move_column(&mut self, column: ColumnId, delta: isize) {
-        let mut columns = self.settings.table.visible_columns();
+        let mut columns = self.ui.settings.table.visible_columns();
         let Some(position) = columns.iter().position(|candidate| *candidate == column) else {
             return;
         };
         let target = (position as isize + delta).clamp(0, columns.len() as isize - 1) as usize;
         columns.swap(position, target);
-        self.settings.table.columns = columns;
+        self.ui.settings.table.columns = columns;
     }
 
     pub(super) fn file_key(&self) -> Option<String> {
-        self.follow_path
+        self.session
+            .follow_path
             .as_ref()
             .map(|path| path.display().to_string())
-            .or_else(|| self.settings.window.last_file.clone())
+            .or_else(|| self.ui.settings.window.last_file.clone())
     }
 
     pub(super) fn persist_bookmarks(&mut self) {
         let Some(key) = self.file_key() else {
             return;
         };
-        let mut list: Vec<usize> = self.bookmarks.iter().copied().collect();
+        let mut list: Vec<usize> = self.ui.bookmarks.iter().copied().collect();
         list.sort_unstable();
         if list.is_empty() {
-            self.settings.bookmarks.remove(&key);
+            self.ui.settings.bookmarks.remove(&key);
         } else {
-            self.settings.bookmarks.insert(key, list);
+            self.ui.settings.bookmarks.insert(key, list);
         }
-        self.settings.save();
+        self.ui.settings.save();
     }
 
     pub(super) fn restore_bookmarks(&mut self, key: &str) {
         let saved = self
+            .ui
             .settings
             .bookmarks
             .get(key)
@@ -89,104 +91,105 @@ impl SyslumenApp {
             .unwrap_or_default();
         let valid = saved
             .into_iter()
-            .filter(|&index| index < self.trace.events.len())
+            .filter(|&index| index < self.session.trace.events.len())
             .collect();
-        self.bookmarks = Arc::new(valid);
+        self.ui.bookmarks = Arc::new(valid);
     }
 
     pub(super) fn save_current_filter(&mut self, cx: &mut Context<Self>) {
-        let mut label = if self.query.is_empty() {
+        let mut label = if self.session.query.is_empty() {
             "all events".to_owned()
         } else {
-            self.query.clone()
+            self.session.query.clone()
         };
-        if self.errors_only {
+        if self.session.errors_only {
             label.push_str(" + errors");
         }
         let min_duration = self
+            .session
             .custom_duration
-            .unwrap_or(MIN_DURATIONS[self.min_duration_index]);
+            .unwrap_or(MIN_DURATIONS[self.session.min_duration_index]);
         if min_duration > 0 {
             label.push_str(&format!(" + >= {}", Self::format_dur(Some(min_duration))));
         }
         let saved = SavedFilter {
             label,
-            query: self.query.clone(),
-            errors_only: self.errors_only,
-            min_duration_index: self.min_duration_index,
+            query: self.session.query.clone(),
+            errors_only: self.session.errors_only,
+            min_duration_index: self.session.min_duration_index,
         };
-        if !self.settings.saved_filters.contains(&saved) {
-            self.settings.saved_filters.push(saved);
-            self.settings.save();
+        if !self.ui.settings.saved_filters.contains(&saved) {
+            self.ui.settings.saved_filters.push(saved);
+            self.ui.settings.save();
         }
         cx.notify();
     }
 
     pub(super) fn apply_saved_filter(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(saved) = self.settings.saved_filters.get(index).cloned() {
-            self.query = saved.query;
-            self.errors_only = saved.errors_only;
-            self.min_duration_index = saved.min_duration_index;
+        if let Some(saved) = self.ui.settings.saved_filters.get(index).cloned() {
+            self.session.query = saved.query;
+            self.session.errors_only = saved.errors_only;
+            self.session.min_duration_index = saved.min_duration_index;
             self.apply_filter();
             cx.notify();
         }
     }
 
     pub(super) fn delete_saved_filter(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index < self.settings.saved_filters.len() {
-            self.settings.saved_filters.remove(index);
-            self.settings.save();
+        if index < self.ui.settings.saved_filters.len() {
+            self.ui.settings.saved_filters.remove(index);
+            self.ui.settings.save();
             cx.notify();
         }
     }
 
     pub(super) fn restore_notes(&mut self, key: &str) {
-        let mut notes = self.settings.notes.get(key).cloned().unwrap_or_default();
-        notes.retain(|&index, _| index < self.trace.events.len());
-        self.notes = Arc::new(notes);
+        let mut notes = self.ui.settings.notes.get(key).cloned().unwrap_or_default();
+        notes.retain(|&index, _| index < self.session.trace.events.len());
+        self.ui.notes = Arc::new(notes);
     }
 
     pub(super) fn persist_notes(&mut self) {
         let Some(key) = self.file_key() else {
             return;
         };
-        if self.notes.is_empty() {
-            self.settings.notes.remove(&key);
+        if self.ui.notes.is_empty() {
+            self.ui.settings.notes.remove(&key);
         } else {
-            self.settings.notes.insert(key, (*self.notes).clone());
+            self.ui.settings.notes.insert(key, (*self.ui.notes).clone());
         }
-        self.settings.save();
+        self.ui.settings.save();
     }
 
     pub(super) fn save_note(&mut self, cx: &mut Context<Self>) {
-        let Some(index) = self.selected else {
+        let Some(index) = self.ui.selected else {
             return;
         };
-        let text = self.note_buffer.trim().to_owned();
+        let text = self.ui.note_buffer.trim().to_owned();
         if text.is_empty() {
-            Arc::make_mut(&mut self.notes).remove(&index);
+            Arc::make_mut(&mut self.ui.notes).remove(&index);
         } else {
-            Arc::make_mut(&mut self.notes).insert(index, text);
+            Arc::make_mut(&mut self.ui.notes).insert(index, text);
         }
         self.persist_notes();
         cx.notify();
     }
 
     pub(super) fn set_export_format(&mut self, format: ExportFormat) {
-        self.settings.export_format = format;
-        self.settings.save();
-        self.show_export_menu = false;
+        self.ui.settings.export_format = format;
+        self.ui.settings.save();
+        self.ui.show_export_menu = false;
     }
 
     pub(super) fn set_column_width(&mut self, index: usize, width: f32) {
-        if let Some(slot) = self.settings.table.column_widths.get_mut(index) {
+        if let Some(slot) = self.ui.settings.table.column_widths.get_mut(index) {
             *slot = width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
         }
     }
 
     /// Writes the settings file to a location the user picks.
     pub(super) fn export_settings(&mut self, cx: &mut Context<Self>) {
-        let text = serde_json::to_string_pretty(&self.settings).unwrap_or_default();
+        let text = serde_json::to_string_pretty(&self.ui.settings).unwrap_or_default();
         self.save_json_file(
             "Export settings",
             "syslumen-config.json",
@@ -230,7 +233,7 @@ impl SyslumenApp {
             });
             let _ = this.update(cx, |this, cx| {
                 if let Some(message) = error {
-                    this.error = Some(message);
+                    this.session.error = Some(message);
                     cx.notify();
                     return;
                 }
@@ -240,7 +243,7 @@ impl SyslumenApp {
                 match parsed {
                     Some(settings) => this.apply_imported_settings(settings, cx),
                     None => {
-                        this.error = Some(AppError::File {
+                        this.session.error = Some(AppError::File {
                             action: "Could not import",
                             path: path.display().to_string(),
                             message: "not a Syslumen settings file".to_owned(),
@@ -254,11 +257,11 @@ impl SyslumenApp {
     }
 
     pub(super) fn apply_imported_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
-        self.settings = settings;
-        self.settings.save();
-        theme::set_theme(self.settings.colors.theme);
+        self.ui.settings = settings;
+        self.ui.settings.save();
+        theme::set_theme(self.ui.settings.colors.theme);
         theme::set_overrides(parse_palette_overrides(
-            &self.settings.colors.palette_overrides,
+            &self.ui.settings.colors.palette_overrides,
         ));
         self.reset_columns();
         self.apply_filter();
@@ -267,53 +270,55 @@ impl SyslumenApp {
 
     /// Back to factory defaults: settings, theme and palette overrides.
     pub(super) fn reset_all_settings(&mut self) {
-        self.settings = Settings::default();
-        self.settings.save();
-        theme::set_theme(self.settings.colors.theme);
+        self.ui.settings = Settings::default();
+        self.ui.settings.save();
+        theme::set_theme(self.ui.settings.colors.theme);
         theme::set_overrides(Vec::new());
         self.reset_columns();
         self.apply_filter();
     }
 
     pub(super) fn reset_layout(&mut self) {
-        self.settings.table.detail_width = 320.0;
-        self.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
-        self.settings.table.args_width = Settings::default().table.args_width;
-        self.settings.save();
+        self.ui.settings.table.detail_width = 320.0;
+        self.ui.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+        self.ui.settings.table.args_width = Settings::default().table.args_width;
+        self.ui.settings.save();
     }
 
     pub(super) fn set_palette_color(&mut self, role: &str, color: u32) {
-        self.settings
+        self.ui
+            .settings
             .colors
             .palette_overrides
             .insert(role.to_owned(), format!("#{color:06x}"));
-        self.settings.save();
+        self.ui.settings.save();
         theme::set_overrides(parse_palette_overrides(
-            &self.settings.colors.palette_overrides,
+            &self.ui.settings.colors.palette_overrides,
         ));
     }
 
     pub(super) fn reset_palette(&mut self) {
-        self.settings.colors.palette_overrides.clear();
-        self.settings.save();
+        self.ui.settings.colors.palette_overrides.clear();
+        self.ui.settings.save();
         theme::set_overrides(Vec::new());
     }
 
     pub(super) fn reset_columns(&mut self) {
-        self.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
-        self.settings.save();
+        self.ui.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+        self.ui.settings.save();
     }
 
     pub(super) fn resize_by(&mut self, index: usize, delta: f32, limit: Option<f32>) {
         if index == 5 {
-            let mut width = self.settings.table.args_width + delta;
+            let mut width = self.ui.settings.table.args_width + delta;
             if let Some(limit) = limit {
                 width = width.min(limit);
             }
-            self.settings.table.args_width = width.clamp(ARGS_MIN_WIDTH, MAX_COLUMN_WIDTH);
+            self.ui.settings.table.args_width = width.clamp(ARGS_MIN_WIDTH, MAX_COLUMN_WIDTH);
             return;
         }
         let current = self
+            .ui
             .settings
             .table
             .column_widths
@@ -329,17 +334,17 @@ impl SyslumenApp {
 
     /// Coalesces settings writes, for example while a window is resized.
     pub(super) fn save_settings_soon(&mut self, cx: &mut Context<Self>) {
-        self.settings_generation += 1;
-        self.settings_pending = true;
-        let generation = self.settings_generation;
+        self.ui.settings_generation += 1;
+        self.ui.settings_pending = true;
+        let generation = self.ui.settings_generation;
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(400))
                 .await;
             let _ = this.update(cx, |this, _| {
-                if this.settings_generation == generation {
-                    this.settings_pending = false;
-                    this.settings.save();
+                if this.ui.settings_generation == generation {
+                    this.ui.settings_pending = false;
+                    this.ui.settings.save();
                 }
             });
         })
@@ -354,49 +359,49 @@ impl SyslumenApp {
             bounds.size.width.as_f32(),
             bounds.size.height.as_f32(),
         );
-        if now != self.last_window {
-            self.last_window = now;
-            self.settings.window.x = Some(now.0);
-            self.settings.window.y = Some(now.1);
-            self.settings.window.width = now.2;
-            self.settings.window.height = now.3;
+        if now != self.ui.last_window {
+            self.ui.last_window = now;
+            self.ui.settings.window.x = Some(now.0);
+            self.ui.settings.window.y = Some(now.1);
+            self.ui.settings.window.width = now.2;
+            self.ui.settings.window.height = now.3;
             self.save_settings_soon(cx);
         }
         // Remember where the user is reading in each file.
-        let top = self.scroll_handle.0.borrow().base_handle.top_item();
-        if top != self.last_scroll {
-            self.last_scroll = top;
-            if let Some(path) = &self.source_display {
-                self.settings.window.remember_scroll(path.clone(), top);
+        let top = self.ui.scroll_handle.0.borrow().base_handle.top_item();
+        if top != self.ui.last_scroll {
+            self.ui.last_scroll = top;
+            if let Some(path) = &self.session.source_display {
+                self.ui.settings.window.remember_scroll(path.clone(), top);
                 self.save_settings_soon(cx);
             }
         }
         // Remember the tab and filter so restore_last can bring them back.
-        if self.loaded {
+        if self.session.loaded {
             let session = LastSession {
-                tab: Some(self.tab.name().to_owned()),
-                filter: self.query.clone(),
-                errors_only: self.errors_only,
-                min_duration_index: self.min_duration_index,
-                custom_duration: self.custom_duration,
+                tab: Some(self.ui.tab.name().to_owned()),
+                filter: self.session.query.clone(),
+                errors_only: self.session.errors_only,
+                min_duration_index: self.session.min_duration_index,
+                custom_duration: self.session.custom_duration,
             };
-            if session != self.last_session {
-                self.last_session = session.clone();
-                self.settings.window.last_session = session;
+            if session != self.ui.last_session {
+                self.ui.last_session = session.clone();
+                self.ui.settings.window.last_session = session;
                 self.save_settings_soon(cx);
             }
         }
         // Offer a reload when the open file changed on disk (outside follow).
-        if self.loaded
-            && !self.follow
-            && !self.reload_pending
-            && let Some(path) = &self.follow_path
+        if self.session.loaded
+            && !self.session.follow
+            && !self.session.reload_pending
+            && let Some(path) = &self.session.follow_path
             && let Some(stamp) = trace_ops::file_stamp(path)
         {
-            match self.source_stamp {
-                None => self.source_stamp = Some(stamp),
+            match self.session.source_stamp {
+                None => self.session.source_stamp = Some(stamp),
                 Some(old) if old != stamp => {
-                    self.reload_pending = true;
+                    self.session.reload_pending = true;
                     cx.notify();
                 }
                 _ => {}
@@ -415,7 +420,7 @@ impl SyslumenApp {
         let role_tip = self.tip("Edit this colour.", cx);
         let swatch_tip = self.tip("Use this colour.", cx);
         let key_tip = self.tip("Rebind this shortcut.", cx);
-        let query = self.settings_search.to_ascii_lowercase();
+        let query = self.ui.settings_search.to_ascii_lowercase();
         let section = move |title: &'static str, body: Div| -> Option<Div> {
             settings_match(&query, title).then(|| {
                 div()
@@ -446,18 +451,18 @@ impl SyslumenApp {
                 })
         };
 
-        let density = self.settings.table.density;
-        let table_columns = self.settings.table.visible_columns();
+        let density = self.ui.settings.table.density;
+        let table_columns = self.ui.settings.table.visible_columns();
         let mut listed_columns = table_columns.clone();
         for column in ColumnId::EVERY {
             if !listed_columns.contains(&column) {
                 listed_columns.push(column);
             }
         }
-        let theme_choice = self.settings.colors.theme;
-        let font_size = self.settings.table.font_size;
-        let delay = self.settings.tooltip_delay_ms;
-        let restore = self.settings.window.restore_last;
+        let theme_choice = self.ui.settings.colors.theme;
+        let font_size = self.ui.settings.table.font_size;
+        let delay = self.ui.settings.tooltip_delay_ms;
+        let restore = self.ui.settings.window.restore_last;
         let path = Settings::path()
             .map(|path| path.display().to_string())
             .unwrap_or_else(|| "~/.config/syslumen/config.json".to_owned());
@@ -510,7 +515,7 @@ impl SyslumenApp {
                                         .hover(|style| style.bg(rgb(palette().hover))),
                                         entity.clone(),
                                         true,
-                                        |this, _cx| this.show_settings = false,
+                                        |this, _cx| this.ui.show_settings = false,
                                     )
                                     .child("close"),
                             ),
@@ -529,23 +534,23 @@ impl SyslumenApp {
                                     .border_1()
                                     .border_color(rgb(border()))
                                     .text_xs()
-                                    .track_focus(&self.settings_search_focus)
+                                    .track_focus(&self.ui.settings_search_focus)
                                     .role(Role::TextInput)
                                     .aria_label("Find a setting")
                                     .on_key_down(cx.listener(Self::on_settings_search_key_down))
                                     .on_click(cx.listener(|this, _, window, cx| {
-                                        window.focus(&this.settings_search_focus, cx);
+                                        window.focus(&this.ui.settings_search_focus, cx);
                                         cx.notify();
                                     }))
-                                    .text_color(rgb(if self.settings_search.is_empty() {
+                                    .text_color(rgb(if self.ui.settings_search.is_empty() {
                                         muted()
                                     } else {
                                         text()
                                     }))
-                                    .child(if self.settings_search.is_empty() {
+                                    .child(if self.ui.settings_search.is_empty() {
                                         "find a setting...".to_owned()
                                     } else {
-                                        format!("{}|", self.settings_search)
+                                        format!("{}|", self.ui.settings_search)
                                     }),
                             ),
                     )
@@ -569,28 +574,28 @@ impl SyslumenApp {
                                         "Small",
                                         font_size == 0,
                                         entity.clone(),
-                                        |this| this.settings.table.font_size = 0,
+                                        |this| this.ui.settings.table.font_size = 0,
                                     ))
                                     .child(chip(
                                         "font-medium",
                                         "Medium",
                                         font_size == 1,
                                         entity.clone(),
-                                        |this| this.settings.table.font_size = 1,
+                                        |this| this.ui.settings.table.font_size = 1,
                                     ))
                                     .child(chip(
                                         "font-large",
                                         "Large",
                                         font_size == 2,
                                         entity.clone(),
-                                        |this| this.settings.table.font_size = 2,
+                                        |this| this.ui.settings.table.font_size = 2,
                                     ))
                                     .child(chip(
                                         "font-huge",
                                         "Extra large",
                                         font_size >= 3,
                                         entity.clone(),
-                                        |this| this.settings.table.font_size = 3,
+                                        |this| this.ui.settings.table.font_size = 3,
                                     )),
                             ))
                             .children(section(
@@ -603,14 +608,14 @@ impl SyslumenApp {
                                         Density::Compact.label(),
                                         density == Density::Compact,
                                         entity.clone(),
-                                        |this| this.settings.table.density = Density::Compact,
+                                        |this| this.ui.settings.table.density = Density::Compact,
                                     ))
                                     .child(chip(
                                         "density-comfortable",
                                         Density::Comfortable.label(),
                                         density == Density::Comfortable,
                                         entity.clone(),
-                                        |this| this.settings.table.density = Density::Comfortable,
+                                        |this| this.ui.settings.table.density = Density::Comfortable,
                                     )),
                             ))
                             .children(section(
@@ -695,8 +700,8 @@ impl SyslumenApp {
                                         theme_choice == Theme::Dark,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.colors.follow_system = false;
-                                            this.settings.colors.theme = Theme::Dark;
+                                            this.ui.settings.colors.follow_system = false;
+                                            this.ui.settings.colors.theme = Theme::Dark;
                                             theme::set_theme(Theme::Dark);
                                         },
                                     ))
@@ -706,8 +711,8 @@ impl SyslumenApp {
                                         theme_choice == Theme::Light,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.colors.follow_system = false;
-                                            this.settings.colors.theme = Theme::Light;
+                                            this.ui.settings.colors.follow_system = false;
+                                            this.ui.settings.colors.theme = Theme::Light;
                                             theme::set_theme(Theme::Light);
                                         },
                                     ))
@@ -717,8 +722,8 @@ impl SyslumenApp {
                                         theme_choice == Theme::HighContrast,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.colors.follow_system = false;
-                                            this.settings.colors.theme = Theme::HighContrast;
+                                            this.ui.settings.colors.follow_system = false;
+                                            this.ui.settings.colors.theme = Theme::HighContrast;
                                             theme::set_theme(Theme::HighContrast);
                                         },
                                     ))
@@ -728,27 +733,27 @@ impl SyslumenApp {
                                         theme_choice == Theme::ColorBlind,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.colors.follow_system = false;
-                                            this.settings.colors.theme = Theme::ColorBlind;
+                                            this.ui.settings.colors.follow_system = false;
+                                            this.ui.settings.colors.theme = Theme::ColorBlind;
                                             theme::set_theme(Theme::ColorBlind);
                                         },
                                     ))
                                     .child(chip(
                                         "theme-follow-system",
                                         "Follow system",
-                                        self.settings.colors.follow_system,
+                                        self.ui.settings.colors.follow_system,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.colors.follow_system =
-                                                !this.settings.colors.follow_system;
-                                            let applied = if this.settings.colors.follow_system {
+                                            this.ui.settings.colors.follow_system =
+                                                !this.ui.settings.colors.follow_system;
+                                            let applied = if this.ui.settings.colors.follow_system {
                                                 theme::system_preference()
-                                                    .unwrap_or(this.settings.colors.theme)
+                                                    .unwrap_or(this.ui.settings.colors.theme)
                                             } else {
-                                                this.settings.colors.theme
+                                                this.ui.settings.colors.theme
                                             };
-                                            if this.settings.colors.follow_system {
-                                                this.settings.colors.theme = applied;
+                                            if this.ui.settings.colors.follow_system {
+                                                this.ui.settings.colors.theme = applied;
                                             }
                                             theme::set_theme(applied);
                                         },
@@ -772,7 +777,7 @@ impl SyslumenApp {
                                                 |(position, role)| {
                                                     let color = palette().get(role).unwrap_or(0);
                                                     let active =
-                                                        self.editing_color == Some(position);
+                                                        self.ui.editing_color == Some(position);
                                                         activate_button(
                                                         div()
                                                             .id(("role", position as u32))
@@ -797,7 +802,7 @@ impl SyslumenApp {
                                                             }),
                                                             entity.clone(),
                                                             true,
-                                                            move |this, _cx| this.editing_color = Some(position),
+                                                            move |this, _cx| this.ui.editing_color = Some(position),
                                                         )
                                                         .child(
                                                             div()
@@ -810,7 +815,7 @@ impl SyslumenApp {
                                                 },
                                             )),
                                     )
-                                    .children(self.editing_color.and_then(|index| {
+                                    .children(self.ui.editing_color.and_then(|index| {
                                         super::theme::EDITABLE_ROLES.get(index).map(|role| {
                                             div()
                                                 .flex()
@@ -883,11 +888,11 @@ impl SyslumenApp {
                                         entity.clone(),
                                         |this| {
                                             this.reset_columns();
-                                            this.sort = None;
-                                            this.sort_secondary = None;
-                                            this.query.clear();
-                                            this.errors_only = false;
-                                            this.min_duration_index = 0;
+                                            this.ui.sort = None;
+                                            this.ui.sort_secondary = None;
+                                            this.session.query.clear();
+                                            this.session.errors_only = false;
+                                            this.session.min_duration_index = 0;
                                             this.apply_filter();
                                         },
                                     )),
@@ -906,7 +911,7 @@ impl SyslumenApp {
                                             let action_id = *action;
                                             let key = self.key_for(action);
                                             let capturing =
-                                                self.capturing_shortcut == Some(action_id);
+                                                self.ui.capturing_shortcut == Some(action_id);
                                             div()
                                                 .flex()
                                                 .items_center()
@@ -943,7 +948,7 @@ impl SyslumenApp {
                                                             }),
                                                             entity.clone(),
                                                             true,
-                                                            move |this, _cx| this.capturing_shortcut = Some(action_id),
+                                                            move |this, _cx| this.ui.capturing_shortcut = Some(action_id),
                                                         )
                                                         .child(if capturing {
                                                             "press a key...".to_owned()
@@ -965,7 +970,7 @@ impl SyslumenApp {
                                         delay == 0,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.tooltip_delay_ms = 0;
+                                            this.ui.settings.tooltip_delay_ms = 0;
                                             TOOLTIP_DELAY_MS.store(0, Ordering::Relaxed);
                                         },
                                     ))
@@ -975,7 +980,7 @@ impl SyslumenApp {
                                         delay == 600,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.tooltip_delay_ms = 600;
+                                            this.ui.settings.tooltip_delay_ms = 600;
                                             TOOLTIP_DELAY_MS.store(600, Ordering::Relaxed);
                                         },
                                     ))
@@ -985,7 +990,7 @@ impl SyslumenApp {
                                         delay == 1200,
                                         entity.clone(),
                                         |this| {
-                                            this.settings.tooltip_delay_ms = 1200;
+                                            this.ui.settings.tooltip_delay_ms = 1200;
                                             TOOLTIP_DELAY_MS.store(1200, Ordering::Relaxed);
                                         },
                                     )),
@@ -1000,14 +1005,14 @@ impl SyslumenApp {
                                         "On",
                                         restore,
                                         entity.clone(),
-                                        |this| this.settings.window.restore_last = true,
+                                        |this| this.ui.settings.window.restore_last = true,
                                     ))
                                     .child(chip(
                                         "restore-off",
                                         "Off",
                                         !restore,
                                         entity.clone(),
-                                        |this| this.settings.window.restore_last = false,
+                                        |this| this.ui.settings.window.restore_last = false,
                                     )),
                             ))
                             .children(section(
@@ -1103,7 +1108,7 @@ where
         .on_click(move |_, _, cx| {
             entity.update(cx, |this, cx| {
                 apply(this);
-                this.settings.save();
+                this.ui.settings.save();
                 cx.notify();
             });
         })
@@ -1113,7 +1118,7 @@ where
                 if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                     entity.update(cx, |this, cx| {
                         key_apply(this);
-                        this.settings.save();
+                        this.ui.settings.save();
                         cx.notify();
                     });
                 }

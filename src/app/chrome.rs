@@ -8,8 +8,8 @@ impl SyslumenApp {
         entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let label = self.label.clone();
-        let stats = self.trace.stats;
+        let label = self.session.label.clone();
+        let stats = self.session.trace.stats;
         let modal = self.modal_open();
         let tip_open = self.tip("Open a trace file from disk.", cx);
         let tip_settings = self.tip(
@@ -18,8 +18,8 @@ impl SyslumenApp {
         );
         let tip_help = self.tip("Open help: concepts, colors, filters and shortcuts.", cx);
         let tip_home = self.tip("Back to the home screen.", cx);
-        let summary = &self.summary;
-        let event_count = self.trace.events.len();
+        let summary = &self.session.summary;
+        let event_count = self.session.trace.events.len();
         let header = div()
             .flex()
             .items_center()
@@ -33,7 +33,7 @@ impl SyslumenApp {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .children(self.loaded.then(|| {
+                    .children(self.session.loaded.then(|| {
                         div()
                             .id("home")
                             .px_2()
@@ -61,16 +61,17 @@ impl SyslumenApp {
                             .gap_1()
                             .min_w_0()
                             .child(div().text_color(rgb(text())).truncate().child(
-                                if self.loading {
+                                if self.session.loading {
                                     "opening...".to_owned()
                                 } else {
                                     label.to_string()
                                 },
                             ))
                             .children(
-                                self.source_display
+                                self.session
+                                    .source_display
                                     .as_deref()
-                                    .filter(|_| !self.loading)
+                                    .filter(|_| !self.session.loading)
                                     .map(|path| {
                                         div().text_color(rgb(muted())).truncate().child(
                                             std::path::Path::new(path)
@@ -81,7 +82,7 @@ impl SyslumenApp {
                                     }),
                             ),
                     )
-                    .children(self.status.as_ref().map(|(message, _)| {
+                    .children(self.ui.status.as_ref().map(|(message, _)| {
                         div()
                             .text_xs()
                             .text_color(rgb(accent()))
@@ -93,7 +94,7 @@ impl SyslumenApp {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .children(self.loaded.then(|| {
+                    .children(self.session.loaded.then(|| {
                         let stat = |value: String, label: &'static str, color: u32| {
                             div()
                                 .flex()
@@ -171,8 +172,8 @@ impl SyslumenApp {
                                 let entity = entity.clone();
                                 move |_, _, cx| {
                                     entity.update(cx, |this, cx| {
-                                        this.show_settings = !this.show_settings;
-                                        this.show_help = false;
+                                        this.ui.show_settings = !this.ui.show_settings;
+                                        this.ui.show_help = false;
                                         cx.notify();
                                     });
                                 }
@@ -183,8 +184,8 @@ impl SyslumenApp {
                         entity.clone(),
                         !modal,
                         |this, _cx| {
-                            this.show_settings = !this.show_settings;
-                            this.show_help = false;
+                            this.ui.show_settings = !this.ui.show_settings;
+                            this.ui.show_help = false;
                         },
                     ))
                     .child(Self::activate(
@@ -205,8 +206,8 @@ impl SyslumenApp {
                                 let entity = entity.clone();
                                 move |_, _, cx| {
                                     entity.update(cx, |this, cx| {
-                                        this.show_help = !this.show_help;
-                                        this.show_settings = false;
+                                        this.ui.show_help = !this.ui.show_help;
+                                        this.ui.show_settings = false;
                                         cx.notify();
                                     });
                                 }
@@ -218,8 +219,8 @@ impl SyslumenApp {
                         entity.clone(),
                         !modal,
                         |this, _cx| {
-                            this.show_help = !this.show_help;
-                            this.show_settings = false;
+                            this.ui.show_help = !this.ui.show_help;
+                            this.ui.show_settings = false;
                         },
                     )),
             );
@@ -231,7 +232,7 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let modal = self.modal_open();
-        let active_tab = self.tab;
+        let active_tab = self.ui.tab;
         let tip_events = self.tip(
             "Table of every syscall: time, thread, syscall, arguments, result, duration.",
             cx,
@@ -312,21 +313,22 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let modal = self.modal_open();
-        let total_events = self.trace.events.len();
-        let errors_only = self.errors_only;
-        let follow = self.follow;
-        let bookmarked_only = self.bookmarked_only;
-        let bookmark_count = self.bookmarks.len();
-        let notes_only = self.notes_only;
-        let note_count = self.notes.len();
-        let time_range = self.time_range;
+        let total_events = self.session.trace.events.len();
+        let errors_only = self.session.errors_only;
+        let follow = self.session.follow;
+        let bookmarked_only = self.ui.bookmarked_only;
+        let bookmark_count = self.ui.bookmarks.len();
+        let notes_only = self.ui.notes_only;
+        let note_count = self.ui.notes.len();
+        let time_range = self.session.time_range;
         let min_duration = self
+            .session
             .custom_duration
-            .unwrap_or(MIN_DURATIONS[self.min_duration_index]);
-        let has_filter = !self.query.is_empty() || errors_only || min_duration > 0;
-        let visible_count = self.visible.len();
-        let focused = self.focus.is_focused(window);
-        let focus = self.focus.clone();
+            .unwrap_or(MIN_DURATIONS[self.session.min_duration_index]);
+        let has_filter = !self.session.query.is_empty() || errors_only || min_duration > 0;
+        let visible_count = self.session.visible.len();
+        let focused = self.ui.focus.is_focused(window);
+        let focus = self.ui.focus.clone();
         let tip_search = self.tip(
             "Filter events by syscall name, file path, or thread id. Type to narrow the table.",
             cx,
@@ -337,7 +339,7 @@ impl SyslumenApp {
             cx,
         );
         let tip_clear = self.tip("Clear the filter text.", cx);
-        let can_export = !self.visible.is_empty();
+        let can_export = !self.session.visible.is_empty();
         let tip_export = self.tip("Save the filtered events as a CSV file.", cx);
         let tip_save_filter = self.tip("Save the current filter so it can be reused.", cx);
         let tip_saved_filter = self.tip("Apply this saved filter.", cx);
@@ -354,11 +356,11 @@ impl SyslumenApp {
             "Reload the trace automatically as the file grows (like tail -f).",
             cx,
         );
-        let can_back = self.filter_history_pos > 1;
-        let can_forward = self.filter_history_pos < self.filter_history.len();
+        let can_back = self.session.filter_history_pos > 1;
+        let can_forward = self.session.filter_history_pos < self.session.filter_history.len();
         let tip_history_back = self.tip("Go back to the previous filter (Alt+Left).", cx);
         let tip_history_forward = self.tip("Go forward to the next filter (Alt+Right).", cx);
-        let query = self.query.as_str();
+        let query = self.session.query.as_str();
         let filter_bar = div()
             .flex()
             .items_center()
@@ -387,7 +389,7 @@ impl SyslumenApp {
                     .aria_value(query)
                     .on_key_down(cx.listener(Self::on_search_key_down))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        window.focus(&this.focus, cx);
+                        window.focus(&this.ui.focus, cx);
                     }))
                     .child(
                         div()
@@ -412,7 +414,7 @@ impl SyslumenApp {
                             entity.clone(),
                             !modal,
                             |this, _cx| {
-                                this.query.clear();
+                                this.session.query.clear();
                                 this.apply_filter();
                             },
                         )
@@ -422,7 +424,7 @@ impl SyslumenApp {
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.query.clear();
+                            this.session.query.clear();
                             this.apply_filter();
                             cx.notify();
                         }
@@ -489,7 +491,7 @@ impl SyslumenApp {
                         let entity = entity.clone();
                         move |_, _, cx| {
                             entity.update(cx, |this, cx| {
-                                this.errors_only = !this.errors_only;
+                                this.session.errors_only = !this.session.errors_only;
                                 this.apply_filter();
                                 cx.notify();
                             });
@@ -502,7 +504,7 @@ impl SyslumenApp {
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.errors_only = !this.errors_only;
+                            this.session.errors_only = !this.session.errors_only;
                             this.apply_filter();
                             cx.notify();
                         }
@@ -527,10 +529,10 @@ impl SyslumenApp {
                         let entity = entity.clone();
                         move |_, _, cx| {
                             entity.update(cx, |this, cx| {
-                                this.custom_duration = None;
-                                this.duration_input.clear();
-                                this.min_duration_index =
-                                    (this.min_duration_index + 1) % MIN_DURATIONS.len();
+                                this.session.custom_duration = None;
+                                this.ui.duration_input.clear();
+                                this.session.min_duration_index =
+                                    (this.session.min_duration_index + 1) % MIN_DURATIONS.len();
                                 this.apply_filter();
                                 cx.notify();
                             });
@@ -547,10 +549,10 @@ impl SyslumenApp {
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.custom_duration = None;
-                            this.duration_input.clear();
-                            this.min_duration_index =
-                                (this.min_duration_index + 1) % MIN_DURATIONS.len();
+                            this.session.custom_duration = None;
+                            this.ui.duration_input.clear();
+                            this.session.min_duration_index =
+                                (this.session.min_duration_index + 1) % MIN_DURATIONS.len();
                             this.apply_filter();
                             cx.notify();
                         }
@@ -565,24 +567,24 @@ impl SyslumenApp {
                     .py_1()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(if self.custom_duration.is_some() {
+                    .border_color(rgb(if self.session.custom_duration.is_some() {
                         palette().warning
                     } else {
                         border()
                     }))
                     .bg(rgb(bg()))
-                    .track_focus(&self.duration_focus)
+                    .track_focus(&self.ui.duration_focus)
                     .role(Role::TextInput)
                     .aria_label("Minimum duration in microseconds")
                     .on_key_down(cx.listener(Self::on_duration_key_down))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        window.focus(&this.duration_focus, cx);
+                        window.focus(&this.ui.duration_focus, cx);
                     }))
                     .child(div().text_xs().text_color(rgb(muted())).child(
-                        if self.duration_input.is_empty() {
+                        if self.ui.duration_input.is_empty() {
                             "us".to_owned()
                         } else {
-                            format!("{} us", self.duration_input)
+                            format!("{} us", self.ui.duration_input)
                         },
                     )),
             )
@@ -624,7 +626,7 @@ impl SyslumenApp {
                         let entity = entity.clone();
                         move |_, _, cx| {
                             entity.update(cx, |this, cx| {
-                                this.bookmarked_only = !this.bookmarked_only;
+                                this.ui.bookmarked_only = !this.ui.bookmarked_only;
                                 this.apply_filter();
                                 cx.notify();
                             });
@@ -637,7 +639,7 @@ impl SyslumenApp {
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.bookmarked_only = !this.bookmarked_only;
+                            this.ui.bookmarked_only = !this.ui.bookmarked_only;
                             this.apply_filter();
                             cx.notify();
                         }
@@ -656,7 +658,7 @@ impl SyslumenApp {
                     entity.clone(),
                     !modal,
                     |this, _cx| {
-                        this.time_range = None;
+                        this.session.time_range = None;
                         this.apply_filter();
                     },
                 )
@@ -685,7 +687,7 @@ impl SyslumenApp {
                         let entity = entity.clone();
                         move |_, _, cx| {
                             entity.update(cx, |this, cx| {
-                                this.notes_only = !this.notes_only;
+                                this.ui.notes_only = !this.ui.notes_only;
                                 this.apply_filter();
                                 cx.notify();
                             });
@@ -698,7 +700,7 @@ impl SyslumenApp {
                     .focus(|style| style.border_color(rgb(accent())))
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.notes_only = !this.notes_only;
+                            this.ui.notes_only = !this.ui.notes_only;
                             this.apply_filter();
                             cx.notify();
                         }
@@ -779,72 +781,67 @@ impl SyslumenApp {
                     .child(format!("{visible_count} / {total_events} events")),
             );
 
-        let saved_row =
-            (!self.settings.saved_filters.is_empty()).then(|| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py_1()
-                    .border_b_1()
-                    .border_color(rgb(border()))
-                    .text_xs()
-                    .child(div().text_color(rgb(muted())).child("saved:"))
-                    .children(self.settings.saved_filters.iter().enumerate().map(
-                        |(index, saved)| {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .px_2()
-                                .py_1()
-                                .rounded_md()
-                                .border_1()
-                                .border_color(rgb(border()))
-                                .bg(rgb(panel()))
-                                .child(
-                                    activate_button(
-                                        div()
-                                            .id(("saved-filter", index))
-                                            .px_1()
-                                            .rounded_sm()
-                                            .hover(|style| style.bg(rgb(palette().hover)))
-                                            .tooltip(Self::tooltip_builder(
-                                                tip_saved_filter.clone(),
-                                            ))
-                                            .tooltip_show_delay(Self::tooltip_delay()),
-                                        entity.clone(),
-                                        !modal,
-                                        move |this, cx| this.apply_saved_filter(index, cx),
-                                    )
-                                    .child(saved.label.clone()),
+        let saved_row = (!self.ui.settings.saved_filters.is_empty()).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_1()
+                .border_b_1()
+                .border_color(rgb(border()))
+                .text_xs()
+                .child(div().text_color(rgb(muted())).child("saved:"))
+                .children(self.ui.settings.saved_filters.iter().enumerate().map(
+                    |(index, saved)| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .bg(rgb(panel()))
+                            .child(
+                                activate_button(
+                                    div()
+                                        .id(("saved-filter", index))
+                                        .px_1()
+                                        .rounded_sm()
+                                        .hover(|style| style.bg(rgb(palette().hover)))
+                                        .tooltip(Self::tooltip_builder(tip_saved_filter.clone()))
+                                        .tooltip_show_delay(Self::tooltip_delay()),
+                                    entity.clone(),
+                                    !modal,
+                                    move |this, cx| this.apply_saved_filter(index, cx),
                                 )
-                                .child(
-                                    activate_button(
-                                        div()
-                                            .id(("delete-filter", index))
-                                            .px_1()
-                                            .rounded_sm()
-                                            .text_color(rgb(muted()))
-                                            .hover(|style| {
-                                                style
-                                                    .bg(rgb(palette().error_bg))
-                                                    .text_color(rgb(error_text()))
-                                            })
-                                            .tooltip(Self::tooltip_builder(
-                                                tip_delete_filter.clone(),
-                                            ))
-                                            .tooltip_show_delay(Self::tooltip_delay()),
-                                        entity.clone(),
-                                        !modal,
-                                        move |this, cx| this.delete_saved_filter(index, cx),
-                                    )
-                                    .child("x"),
+                                .child(saved.label.clone()),
+                            )
+                            .child(
+                                activate_button(
+                                    div()
+                                        .id(("delete-filter", index))
+                                        .px_1()
+                                        .rounded_sm()
+                                        .text_color(rgb(muted()))
+                                        .hover(|style| {
+                                            style
+                                                .bg(rgb(palette().error_bg))
+                                                .text_color(rgb(error_text()))
+                                        })
+                                        .tooltip(Self::tooltip_builder(tip_delete_filter.clone()))
+                                        .tooltip_show_delay(Self::tooltip_delay()),
+                                    entity.clone(),
+                                    !modal,
+                                    move |this, cx| this.delete_saved_filter(index, cx),
                                 )
-                        },
-                    ))
-            });
+                                .child("x"),
+                            )
+                    },
+                ))
+        });
         div()
             .flex()
             .flex_col()

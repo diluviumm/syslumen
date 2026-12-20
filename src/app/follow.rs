@@ -9,7 +9,7 @@ pub(super) fn near_bottom(offset_y: f32, max_y: f32, row: f32) -> bool {
 impl SyslumenApp {
     /// Whether the events list is at the bottom right now.
     pub(super) fn at_bottom(&self) -> bool {
-        let state = self.scroll_handle.0.borrow();
+        let state = self.ui.scroll_handle.0.borrow();
         let row = state
             .last_item_size
             .map(|size| size.item.height)
@@ -22,14 +22,14 @@ impl SyslumenApp {
     }
 
     pub(super) fn toggle_follow(&mut self, cx: &mut Context<Self>) {
-        self.follow = !self.follow;
-        self.follow_generation += 1;
-        if self.follow {
-            match self.follow_path.clone() {
+        self.session.follow = !self.session.follow;
+        self.session.follow_generation += 1;
+        if self.session.follow {
+            match self.session.follow_path.clone() {
                 Some(path) => self.start_follow(path, cx),
                 None => {
-                    self.follow = false;
-                    self.error = Some(AppError::Follow(
+                    self.session.follow = false;
+                    self.session.error = Some(AppError::Follow(
                         "Open a trace file first to follow it.".to_owned(),
                     ));
                 }
@@ -43,7 +43,7 @@ impl SyslumenApp {
     /// counted twice when it completes) but stays in the text, so the bytes
     /// are still there when it does.
     pub(super) fn trim_partial_line(&mut self) {
-        let text = self.trace.text.as_str();
+        let text = self.session.trace.text.as_str();
         if text.is_empty() || text.ends_with('\n') {
             return;
         }
@@ -58,7 +58,7 @@ impl SyslumenApp {
     }
 
     pub(super) fn start_follow(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if let Some(trace) = Arc::get_mut(&mut self.trace)
+        if let Some(trace) = Arc::get_mut(&mut self.session.trace)
             && matches!(&trace.text, TraceText::Mapped(_))
         {
             // A mapped file cannot grow in place: copy it once so appended
@@ -68,21 +68,23 @@ impl SyslumenApp {
         }
         self.trim_partial_line();
         let len = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
-        self.last_len = len;
-        self.follow_state = Some(AppendState::from_trace(&self.trace, len as usize));
-        self.follow_generation += 1;
+        self.session.last_len = len;
+        self.session.follow_state =
+            Some(AppendState::from_trace(&self.session.trace, len as usize));
+        self.session.follow_generation += 1;
         self.spawn_follow(path, cx);
     }
 
     pub(super) fn spawn_follow(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let generation = self.follow_generation;
+        let generation = self.session.follow_generation;
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
                     .timer(Duration::from_millis(500))
                     .await;
                 let state = this.update(cx, |this, _| {
-                    (this.follow && this.follow_generation == generation).then_some(this.last_len)
+                    (this.session.follow && this.session.follow_generation == generation)
+                        .then_some(this.session.last_len)
                 });
                 let Ok(Some(last_len)) = state else {
                     break;
@@ -132,7 +134,7 @@ impl SyslumenApp {
 
                 let outcome = this
                     .update(cx, |this, cx| {
-                        if !(this.follow && this.follow_generation == generation) {
+                        if !(this.session.follow && this.session.follow_generation == generation) {
                             return None;
                         }
                         if !shrunk && this.append_live_chunk(&chunk) {
@@ -140,13 +142,15 @@ impl SyslumenApp {
                                 "follow: parsed {} new bytes",
                                 consumed
                             ));
-                            this.last_len += consumed;
+                            this.session.last_len += consumed;
                             // Keep jumping to the newest event only while
                             // the user is at the bottom; scrolling up
                             // pauses the jump and reading resumes.
-                            if !this.visible.is_empty() && this.at_bottom() {
-                                this.scroll_handle
-                                    .scroll_to_item(this.visible.len() - 1, ScrollStrategy::Bottom);
+                            if !this.session.visible.is_empty() && this.at_bottom() {
+                                this.ui.scroll_handle.scroll_to_item(
+                                    this.session.visible.len() - 1,
+                                    ScrollStrategy::Bottom,
+                                );
                             }
                             cx.notify();
                             return Some(true);
@@ -172,15 +176,17 @@ impl SyslumenApp {
                 };
                 let keep_going = this
                     .update(cx, |this, cx| {
-                        if this.follow && this.follow_generation == generation {
-                            this.last_len = len;
+                        if this.session.follow && this.session.follow_generation == generation {
+                            this.session.last_len = len;
                             this.update_trace(trace);
                             this.trim_partial_line();
-                            this.follow_state =
-                                Some(AppendState::from_trace(&this.trace, len as usize));
-                            if !this.visible.is_empty() && this.at_bottom() {
-                                this.scroll_handle
-                                    .scroll_to_item(this.visible.len() - 1, ScrollStrategy::Bottom);
+                            this.session.follow_state =
+                                Some(AppendState::from_trace(&this.session.trace, len as usize));
+                            if !this.session.visible.is_empty() && this.at_bottom() {
+                                this.ui.scroll_handle.scroll_to_item(
+                                    this.session.visible.len() - 1,
+                                    ScrollStrategy::Bottom,
+                                );
                             }
                             cx.notify();
                             true
@@ -200,25 +206,28 @@ impl SyslumenApp {
     /// Appends one decoded chunk to the open trace and refreshes the views.
     /// Returns whether anything was parsed. Shared by file follow and stdin.
     pub(super) fn append_live_chunk(&mut self, chunk: &str) -> bool {
-        let events_before = self.trace.events.len();
+        let events_before = self.session.trace.events.len();
         let mut appended = false;
-        if let Some(trace) = Arc::get_mut(&mut self.trace)
+        if let Some(trace) = Arc::get_mut(&mut self.session.trace)
             && matches!(&trace.text, TraceText::Owned(_))
         {
-            if self.follow_state.is_none() {
-                self.follow_state = Some(AppendState::from_trace(trace, self.last_len as usize));
+            if self.session.follow_state.is_none() {
+                self.session.follow_state = Some(AppendState::from_trace(
+                    trace,
+                    self.session.last_len as usize,
+                ));
             }
-            if let Some(state) = self.follow_state.as_mut() {
+            if let Some(state) = self.session.follow_state.as_mut() {
                 appended = trace.append(chunk, state);
             }
         }
         if appended {
-            if let Some(max) = self.trace.events[events_before..]
+            if let Some(max) = self.session.trace.events[events_before..]
                 .iter()
                 .map(|event| event.t_ns)
                 .max()
             {
-                self.t_max = self.t_max.max(max);
+                self.session.t_max = self.session.t_max.max(max);
             }
             if self.can_extend_visible() {
                 self.extend_visible(events_before);
@@ -233,21 +242,21 @@ impl SyslumenApp {
 
     /// Attaches a stdin stream (from the GUI entry point) and follows it.
     pub fn follow_stdin(&mut self, rx: std::sync::mpsc::Receiver<String>, cx: &mut Context<Self>) {
-        self.stdin_rx = Some(rx);
+        self.session.stdin_rx = Some(rx);
         self.start_stdin_follow(cx);
     }
 
     /// Follows stdin: chunks arrive from the reader thread and are appended
     /// like a growing file until the pipe closes.
     pub(super) fn start_stdin_follow(&mut self, cx: &mut Context<Self>) {
-        let Some(rx) = self.stdin_rx.take() else {
+        let Some(rx) = self.session.stdin_rx.take() else {
             return;
         };
-        self.stdin_streaming = true;
+        self.session.stdin_streaming = true;
         self.trim_partial_line();
-        let len = self.trace.text.as_str().len();
-        self.last_len = len as u64;
-        self.follow_state = Some(AppendState::from_trace(&self.trace, len));
+        let len = self.session.trace.text.as_str().len();
+        self.session.last_len = len as u64;
+        self.session.follow_state = Some(AppendState::from_trace(&self.session.trace, len));
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
@@ -266,18 +275,20 @@ impl SyslumenApp {
                     }
                 }
                 let keep_going = this.update(cx, |this, cx| {
-                    if !this.stdin_streaming {
+                    if !this.session.stdin_streaming {
                         return false;
                     }
                     let mut appended = false;
                     for chunk in &chunks {
                         appended |= this.append_live_chunk(chunk);
-                        this.last_len += chunk.len() as u64;
+                        this.session.last_len += chunk.len() as u64;
                     }
                     if appended {
-                        if !this.visible.is_empty() && this.at_bottom() {
-                            this.scroll_handle
-                                .scroll_to_item(this.visible.len() - 1, ScrollStrategy::Bottom);
+                        if !this.session.visible.is_empty() && this.at_bottom() {
+                            this.ui.scroll_handle.scroll_to_item(
+                                this.session.visible.len() - 1,
+                                ScrollStrategy::Bottom,
+                            );
                         }
                         cx.notify();
                     }
@@ -287,7 +298,8 @@ impl SyslumenApp {
                     break;
                 }
             }
-            this.update(cx, |this, _| this.stdin_streaming = false).ok();
+            this.update(cx, |this, _| this.session.stdin_streaming = false)
+                .ok();
         })
         .detach();
     }

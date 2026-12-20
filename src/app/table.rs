@@ -93,7 +93,7 @@ impl SyslumenApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                    this.resizing = Some((index, event.position.x.as_f32()));
+                    this.ui.resizing = Some((index, event.position.x.as_f32()));
                     cx.notify();
                 }),
             )
@@ -109,20 +109,20 @@ impl SyslumenApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let row_tip = self.tip("Click a row to inspect its arguments and raw line.", cx);
-        let row_height = self.settings.table.density.row_height();
+        let row_height = self.ui.settings.table.density.row_height();
         let (widths, args_width) = fit_columns(
-            self.settings.table.column_widths,
-            self.settings.table.args_width,
+            self.ui.settings.table.column_widths,
+            self.ui.settings.table.args_width,
             window_width,
-            &self.settings.table.visible_columns(),
+            &self.ui.settings.table.visible_columns(),
         );
-        let has_rows = !self.visible.is_empty();
+        let has_rows = !self.session.visible.is_empty();
         let visible_count = visible.len();
         let total_count = trace.events.len();
-        let bookmarks = self.bookmarks.clone();
-        let notes = self.notes.clone();
-        let multi = self.multi.clone();
-        let sources = self.sources.clone();
+        let bookmarks = self.ui.bookmarks.clone();
+        let notes = self.ui.notes.clone();
+        let multi = self.ui.multi.clone();
+        let sources = self.session.sources.clone();
         let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
         let pid_tip = self.tip(
             "Thread id that made the call (strace -f prints it). Click to sort.",
@@ -138,9 +138,9 @@ impl SyslumenApp {
             cx,
         );
         let duration_tip = self.tip("How long the call took (strace -T). Click to sort.", cx);
-        let sort = self.sort;
-        let secondary = self.sort_secondary;
-        let columns = self.settings.table.visible_columns();
+        let sort = self.ui.sort;
+        let secondary = self.ui.sort_secondary;
+        let columns = self.ui.settings.table.visible_columns();
         let mut header_cells: Vec<AnyElement> = Vec::new();
         for column in &columns {
             header_cells.push(match column {
@@ -248,7 +248,7 @@ impl SyslumenApp {
                 .into_any_element()
         } else {
             let row_tip = row_tip.clone();
-            let p99 = self.p99_ns;
+            let p99 = self.session.p99_ns;
             uniform_list("events", visible.len(), move |range, _window, _cx| {
                 range
                     .map(|i| {
@@ -312,13 +312,14 @@ impl SyslumenApp {
                                 let entity = entity.clone();
                                 move |event: &MouseDownEvent, _, cx| {
                                     entity.update(cx, |this, cx| {
-                                        this.selected = Some(event_index);
-                                        this.note_buffer = this
+                                        this.ui.selected = Some(event_index);
+                                        this.ui.note_buffer = this
+                                            .ui
                                             .notes
                                             .get(&event_index)
                                             .cloned()
                                             .unwrap_or_default();
-                                        this.context_menu = Some((
+                                        this.ui.context_menu = Some((
                                             event_index,
                                             event.position.x.as_f32(),
                                             event.position.y.as_f32(),
@@ -424,7 +425,7 @@ impl SyslumenApp {
                     .collect::<Vec<_>>()
             })
             .size_full()
-            .track_scroll(&self.scroll_handle)
+            .track_scroll(&self.ui.scroll_handle)
             .into_any_element()
         };
 
@@ -454,7 +455,7 @@ impl SyslumenApp {
                             .justify_center()
                             .size_full()
                             .text_color(rgb(muted()))
-                            .child(if self.loaded {
+                            .child(if self.session.loaded {
                                 "No events match the current filter."
                             } else {
                                 "Open a trace to see events."
@@ -471,18 +472,18 @@ impl SyslumenApp {
         entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Some((index, x, y)) = self.context_menu else {
+        let Some((index, x, y)) = self.ui.context_menu else {
             return div().into_any_element();
         };
-        let Some(event) = self.trace.events.get(index) else {
+        let Some(event) = self.session.trace.events.get(index) else {
             return div().into_any_element();
         };
-        let source = self.trace.text.as_str();
+        let source = self.session.trace.text.as_str();
         let raw = event.raw.as_str(source).to_owned();
         let args = event.args.as_str(source).to_owned();
         let pid = event.pid;
         let syscall = event.name.as_str(source).to_owned();
-        let bookmarked = self.bookmarks.contains(&index);
+        let bookmarked = self.ui.bookmarks.contains(&index);
 
         let entry = |id: &'static str, label: &str| {
             div()
@@ -497,7 +498,7 @@ impl SyslumenApp {
                 .aria_label(label.to_owned())
                 .child(label.to_owned())
         };
-        let close = |this: &mut Self| this.context_menu = None;
+        let close = |this: &mut Self| this.ui.context_menu = None;
 
         let menu = div()
             .absolute()
@@ -577,7 +578,7 @@ impl SyslumenApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.context_menu = None;
+                    this.ui.context_menu = None;
                     cx.notify();
                 }),
             )

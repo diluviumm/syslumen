@@ -11,10 +11,10 @@ impl SyslumenApp {
         let close_tip = self.tip("Close the detail panel.", cx);
         let field_tip = self.tip("Click to copy this value.", cx);
         let open_tip = self.tip("Open this file with the default application.", cx);
-        let index = self.selected?;
-        let event = self.trace.events.get(index)?;
-        let bookmarked = self.bookmarks.contains(&index);
-        let text = self.trace.text.as_str();
+        let index = self.ui.selected?;
+        let event = self.session.trace.events.get(index)?;
+        let bookmarked = self.ui.bookmarks.contains(&index);
+        let text = self.session.trace.text.as_str();
 
         let name = event.name.as_str(text).to_owned();
         let mut args = event.args.as_str(text).to_owned();
@@ -176,11 +176,11 @@ impl SyslumenApp {
                                             cx.write_to_clipboard(ClipboardItem::new_string(
                                                 raw.clone(),
                                             ));
-                                            this.copied = true;
+                                            this.ui.copied = true;
                                         }
                                     },
                                 )
-                                .child(if self.copied {
+                                .child(if self.ui.copied {
                                     "copied"
                                 } else {
                                     "copy"
@@ -228,7 +228,7 @@ impl SyslumenApp {
                                         .tooltip_show_delay(Self::tooltip_delay()),
                                     entity.clone(),
                                     !self.modal_open(),
-                                    |this, _cx| this.selected = None,
+                                    |this, _cx| this.ui.selected = None,
                                 )
                                 .child("close"),
                             ),
@@ -264,14 +264,14 @@ impl SyslumenApp {
                     .bg(rgb(bg()))
                     .border_1()
                     .border_color(rgb(border()))
-                    .track_focus(&self.note_focus)
+                    .track_focus(&self.ui.note_focus)
                     .role(Role::TextInput)
                     .aria_label("Note for this event")
-                    .aria_value(self.note_buffer.clone())
+                    .aria_value(self.ui.note_buffer.clone())
                     .on_key_down(cx.listener(Self::on_note_key_down))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.note_focused = true;
-                        window.focus(&this.note_focus, cx);
+                        this.ui.note_focused = true;
+                        window.focus(&this.ui.note_focus, cx);
                         cx.notify();
                     }))
                     .child(
@@ -280,18 +280,19 @@ impl SyslumenApp {
                             .items_center()
                             .gap_1()
                             .text_xs()
-                            .text_color(rgb(if self.note_buffer.is_empty() {
+                            .text_color(rgb(if self.ui.note_buffer.is_empty() {
                                 muted()
                             } else {
                                 super::text()
                             }))
-                            .child(if self.note_buffer.is_empty() {
+                            .child(if self.ui.note_buffer.is_empty() {
                                 "add a note, Enter to save...".to_owned()
                             } else {
-                                self.note_buffer.clone()
+                                self.ui.note_buffer.clone()
                             })
                             .children(
-                                self.note_focused
+                                self.ui
+                                    .note_focused
                                     .then(|| div().text_color(rgb(accent())).child("▌")),
                             ),
                     ),

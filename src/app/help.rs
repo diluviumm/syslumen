@@ -64,7 +64,7 @@ impl SyslumenApp {
                                         .tooltip_show_delay(Self::tooltip_delay()),
                                     entity.clone(),
                                     true,
-                                    |this, _cx| this.show_help = false,
+                                    |this, _cx| this.ui.show_help = false,
                                 )
                                 .child("close"),
                             ),
@@ -124,8 +124,8 @@ impl SyslumenApp {
         entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let current = self.settings.export_format;
-        let count = self.visible.len();
+        let current = self.ui.settings.export_format;
+        let count = self.session.visible.len();
         let format_tip = self.tip("Export the visible events in this format.", cx);
         let format_button = |id: &'static str, format: ExportFormat, entity: Entity<Self>| {
             activate_button(

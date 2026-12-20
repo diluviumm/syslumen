@@ -155,10 +155,10 @@ fn renders_overlays(cx: &mut gpui::TestAppContext) {
     for overlay in 0..4 {
         window
             .update(cx, |app, _, _| {
-                app.show_help = overlay == 0;
-                app.show_settings = overlay == 1;
-                app.show_export_menu = overlay == 2;
-                app.context_menu = (overlay == 3).then_some((0, 40.0, 40.0));
+                app.ui.show_help = overlay == 0;
+                app.ui.show_settings = overlay == 1;
+                app.ui.show_export_menu = overlay == 2;
+                app.ui.context_menu = (overlay == 3).then_some((0, 40.0, 40.0));
             })
             .unwrap();
         cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
@@ -192,23 +192,23 @@ fn incremental_filter_matches_a_full_rebuild(cx: &mut gpui::TestAppContext) {
                 "rea",
                 "read",
             ] {
-                app.query = query.to_owned();
-                app.errors_only = query.starts_with("re");
+                app.session.query = query.to_owned();
+                app.session.errors_only = query.starts_with("re");
                 app.apply_filter();
-                let incremental = app.visible.clone();
-                app.last_filter = None;
+                let incremental = app.session.visible.clone();
+                app.session.last_filter = None;
                 app.apply_filter();
-                assert_eq!(incremental, app.visible, "query {query:?}");
+                assert_eq!(incremental, app.session.visible, "query {query:?}");
             }
-            app.query.clear();
-            app.errors_only = false;
+            app.session.query.clear();
+            app.session.errors_only = false;
             for index in [2, 0] {
-                app.min_duration_index = index;
+                app.session.min_duration_index = index;
                 app.apply_filter();
-                let incremental = app.visible.clone();
-                app.last_filter = None;
+                let incremental = app.session.visible.clone();
+                app.session.last_filter = None;
                 app.apply_filter();
-                assert_eq!(incremental, app.visible, "duration index {index}");
+                assert_eq!(incremental, app.session.visible, "duration index {index}");
             }
         })
         .unwrap();
@@ -222,7 +222,7 @@ fn dragging_a_column_handle_resizes_it(cx: &mut gpui::TestAppContext) {
     });
     let handle = gpui::AnyWindowHandle::from(window);
     let before = window
-        .update(cx, |app, _, _| app.settings.table.column_widths[0])
+        .update(cx, |app, _, _| app.ui.settings.table.column_widths[0])
         .unwrap();
     let mut visual = gpui::VisualTestContext::from_window(handle, cx);
     visual.update(|window, cx| window.draw(cx).clear(cx));
@@ -236,7 +236,7 @@ fn dragging_a_column_handle_resizes_it(cx: &mut gpui::TestAppContext) {
     visual.simulate_mouse_up(end, gpui::MouseButton::Left, gpui::Modifiers::default());
     drop(visual);
     let after = window
-        .update(cx, |app, _, _| app.settings.table.column_widths[0])
+        .update(cx, |app, _, _| app.ui.settings.table.column_widths[0])
         .unwrap();
     assert!(
         after > before,
@@ -250,7 +250,7 @@ fn settings_chips_apply_their_value(cx: &mut gpui::TestAppContext) {
         .add_window(|_, cx| SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx));
     let handle = gpui::AnyWindowHandle::from(window);
     window
-        .update(cx, |app, _, _| app.show_settings = true)
+        .update(cx, |app, _, _| app.ui.show_settings = true)
         .unwrap();
     let mut visual = gpui::VisualTestContext::from_window(handle, cx);
     visual.update(|window, cx| window.draw(cx).clear(cx));
@@ -261,7 +261,7 @@ fn settings_chips_apply_their_value(cx: &mut gpui::TestAppContext) {
     drop(visual);
     window
         .update(cx, |app, _, _| {
-            assert_eq!(app.settings.table.font_size, 2);
+            assert_eq!(app.ui.settings.table.font_size, 2);
         })
         .unwrap();
 }
@@ -275,9 +275,9 @@ fn table_columns_can_be_hidden_and_reordered(cx: &mut gpui::TestAppContext) {
     let handle = gpui::AnyWindowHandle::from(window);
     window
         .update(cx, |app, _, _| {
-            app.show_settings = true;
+            app.ui.show_settings = true;
             // Only the columns section renders, so its chips are in view.
-            app.settings_search = "table columns".to_owned();
+            app.ui.settings_search = "table columns".to_owned();
         })
         .unwrap();
     let mut visual = gpui::VisualTestContext::from_window(handle, cx);
@@ -292,8 +292,8 @@ fn table_columns_can_be_hidden_and_reordered(cx: &mut gpui::TestAppContext) {
     drop(visual);
     window
         .update(cx, |app, _, _| {
-            assert!(!app.settings.table.columns.contains(&ColumnId::Pid));
-            let columns = app.settings.table.visible_columns();
+            assert!(!app.ui.settings.table.columns.contains(&ColumnId::Pid));
+            let columns = app.ui.settings.table.visible_columns();
             assert_eq!(columns[0], ColumnId::Syscall);
             assert_eq!(columns[1], ColumnId::Time);
         })
@@ -308,13 +308,13 @@ fn selecting_an_event_syncs_the_note_buffer(cx: &mut gpui::TestAppContext) {
     });
     window
         .update(cx, |app, _, cx| {
-            std::sync::Arc::make_mut(&mut app.notes).insert(3, "slow call".to_owned());
+            std::sync::Arc::make_mut(&mut app.ui.notes).insert(3, "slow call".to_owned());
             app.select_event(3, cx);
-            assert_eq!(app.selected, Some(3));
-            assert_eq!(app.note_buffer, "slow call");
+            assert_eq!(app.ui.selected, Some(3));
+            assert_eq!(app.ui.note_buffer, "slow call");
             app.select_event(0, cx);
-            assert_eq!(app.selected, Some(0));
-            assert!(app.note_buffer.is_empty());
+            assert_eq!(app.ui.selected, Some(0));
+            assert!(app.ui.note_buffer.is_empty());
         })
         .unwrap();
 }
@@ -372,15 +372,16 @@ fn resetting_settings_restores_defaults(cx: &mut gpui::TestAppContext) {
         .add_window(|_, cx| SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx));
     window
         .update(cx, |app, _, _| {
-            app.settings.table.font_size = 3;
-            app.settings.colors.theme = super::Theme::Light;
-            app.settings
+            app.ui.settings.table.font_size = 3;
+            app.ui.settings.colors.theme = super::Theme::Light;
+            app.ui
+                .settings
                 .keymap
                 .insert("errors".to_owned(), "q".to_owned());
             app.reset_all_settings();
-            assert_eq!(app.settings.table.font_size, 1);
-            assert_eq!(app.settings.colors.theme, super::Theme::Dark);
-            assert!(app.settings.keymap.is_empty());
+            assert_eq!(app.ui.settings.table.font_size, 1);
+            assert_eq!(app.ui.settings.colors.theme, super::Theme::Dark);
+            assert!(app.ui.settings.keymap.is_empty());
         })
         .unwrap();
 }
@@ -393,24 +394,24 @@ fn cli_filter_narrows_the_table(cx: &mut gpui::TestAppContext) {
     });
     window
         .update(cx, |app, _, _| {
-            let all = app.visible.len();
+            let all = app.session.visible.len();
             app.set_filter("openat", false, None);
-            assert!(app.visible.len() < all);
-            assert!(app.visible.iter().all(|&index| {
-                app.trace.events[index as usize]
+            assert!(app.session.visible.len() < all);
+            assert!(app.session.visible.iter().all(|&index| {
+                app.session.trace.events[index as usize]
                     .name
-                    .as_str(app.trace.text.as_str())
+                    .as_str(app.session.trace.text.as_str())
                     == "openat"
             }));
             app.set_filter("", true, None);
-            assert!(app.errors_only);
-            assert!(app.visible.iter().all(|&index| {
-                app.trace.events[index as usize]
+            assert!(app.session.errors_only);
+            assert!(app.session.visible.iter().all(|&index| {
+                app.session.trace.events[index as usize]
                     .flags
                     .contains(super::EventFlags::ERROR)
             }));
             app.set_filter("", false, Some(1000));
-            assert_eq!(app.custom_duration, Some(1_000_000));
+            assert_eq!(app.session.custom_duration, Some(1_000_000));
         })
         .unwrap();
 }
@@ -445,7 +446,7 @@ fn follow_appends_new_events(cx: &mut gpui::TestAppContext) {
         .update(cx, |app, _, cx| {
             // start_follow assumes follow mode is already on (toggle_follow
             // normally flips it).
-            app.follow = true;
+            app.session.follow = true;
             app.start_follow(path.clone(), cx);
         })
         .unwrap();
@@ -465,11 +466,15 @@ fn follow_appends_new_events(cx: &mut gpui::TestAppContext) {
     window
         .update(cx, |app, _, cx| {
             assert_eq!(
-                app.trace.events.len(),
+                app.session.trace.events.len(),
                 3,
                 "follow must append the new events"
             );
-            assert_eq!(app.visible.len(), 3, "the table must grow with the trace");
+            assert_eq!(
+                app.session.visible.len(),
+                3,
+                "the table must grow with the trace"
+            );
             app.toggle_follow(cx); // stop the poll loop
         })
         .unwrap();
@@ -507,8 +512,9 @@ fn renders_the_flame_graph(cx: &mut gpui::TestAppContext) {
         .unwrap();
     window
         .update(cx, |app, _, _| {
-            let generation = app.trace_generation;
+            let generation = app.session.trace_generation;
             let data = app
+                .caches
                 .flame
                 .ready(&generation)
                 .expect("the flame graph was built");
@@ -536,7 +542,7 @@ fn renders_empty_states(cx: &mut gpui::TestAppContext) {
     for tab in [Tab::Timeline, Tab::Summary] {
         window
             .update(cx, |app, _, _| {
-                app.tab = tab;
+                app.ui.tab = tab;
                 app.apply_filter();
             })
             .unwrap();
@@ -563,7 +569,7 @@ fn renders_every_tab(cx: &mut gpui::TestAppContext) {
     ] {
         window
             .update(cx, |app, _, _| {
-                app.tab = tab;
+                app.ui.tab = tab;
                 app.apply_filter();
             })
             .unwrap();
@@ -575,26 +581,27 @@ fn renders_every_tab(cx: &mut gpui::TestAppContext) {
 
     window
         .update(cx, |app, window, _| {
-            app.query = "openat".to_owned();
+            app.session.query = "openat".to_owned();
             app.apply_filter();
-            assert!(!app.visible.is_empty());
-            for &index in app.visible.iter() {
-                let event = &app.trace.events[index as usize];
+            assert!(!app.session.visible.is_empty());
+            for &index in app.session.visible.iter() {
+                let event = &app.session.trace.events[index as usize];
                 assert!(
                     event
                         .name
-                        .as_str(app.trace.text.as_str())
+                        .as_str(app.session.trace.text.as_str())
                         .contains("openat")
                 );
             }
 
-            app.query.clear();
-            app.sort = Some((SortColumn::Duration, false));
+            app.session.query.clear();
+            app.ui.sort = Some((SortColumn::Duration, false));
             app.apply_filter();
             let durations: Vec<u64> = app
+                .session
                 .visible
                 .iter()
-                .map(|&index| app.trace.events[index as usize].dur_ns.unwrap_or(0))
+                .map(|&index| app.session.trace.events[index as usize].dur_ns.unwrap_or(0))
                 .collect();
             assert!(durations.windows(2).all(|pair| pair[0] >= pair[1]));
 
@@ -603,33 +610,39 @@ fn renders_every_tab(cx: &mut gpui::TestAppContext) {
                 &mut csv,
                 ExportFormat::Csv,
                 "demo.log",
-                &app.trace,
-                &app.visible,
+                &app.session.trace,
+                &app.session.visible,
             )
             .unwrap();
             let csv = String::from_utf8(csv).unwrap();
             assert!(csv.starts_with("time,pid,syscall,args,result,duration_ns,raw\n"));
-            assert_eq!(csv.lines().count(), app.visible.len() + 1);
-            let errno_total: usize = app.errno_counts.iter().map(|(_, count)| count).sum();
+            assert_eq!(csv.lines().count(), app.session.visible.len() + 1);
+            let errno_total: usize = app
+                .session
+                .errno_counts
+                .iter()
+                .map(|(_, count)| count)
+                .sum();
             assert_eq!(
                 errno_total,
-                app.trace
+                app.session
+                    .trace
                     .events
                     .iter()
                     .filter(|event| matches!(event.ret, syslumen::model::Ret::Errno(_)))
                     .count()
             );
-            assert!(app.slowest.len() <= 10);
-            assert!(app.slowest.windows(2).all(|pair| {
-                app.trace.events[pair[0] as usize].dur_ns
-                    >= app.trace.events[pair[1] as usize].dur_ns
+            assert!(app.session.slowest.len() <= 10);
+            assert!(app.session.slowest.windows(2).all(|pair| {
+                app.session.trace.events[pair[0] as usize].dur_ns
+                    >= app.session.trace.events[pair[1] as usize].dur_ns
             }));
             // The test window has a different size; do not persist it.
             assert_eq!(
-                app.settings.window.width,
+                app.ui.settings.window.width,
                 window.bounds().size.width.as_f32()
             );
-            app.settings_pending = false;
+            app.ui.settings_pending = false;
         })
         .unwrap();
 }
@@ -776,22 +789,22 @@ fn keyboard_shortcuts_update_state(cx: &mut gpui::TestAppContext) {
     cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
     window
-        .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+        .update(cx, |app, window, cx| window.focus(&app.ui.root_focus, cx))
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("e").unwrap());
     window
-        .update(cx, |app, _, _| assert!(app.errors_only))
+        .update(cx, |app, _, _| assert!(app.session.errors_only))
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("2").unwrap());
     window
-        .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Timeline))
+        .update(cx, |app, _, _| assert_eq!(app.ui.tab, Tab::Timeline))
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("1").unwrap());
     window
-        .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
+        .update(cx, |app, _, _| assert_eq!(app.ui.tab, Tab::Events))
         .unwrap();
 }
 
@@ -938,26 +951,26 @@ fn filter_history_moves_back_and_forward(cx: &mut gpui::TestAppContext) {
     });
     window
         .update(cx, |app, _, cx| {
-            app.query = "open".to_owned();
+            app.session.query = "open".to_owned();
             app.apply_filter();
-            app.query = "read".to_owned();
+            app.session.query = "read".to_owned();
             app.apply_filter();
             app.filter_history_back(cx);
-            assert_eq!(app.query, "open");
+            assert_eq!(app.session.query, "open");
             app.filter_history_back(cx);
-            assert_eq!(app.query, "");
+            assert_eq!(app.session.query, "");
             app.filter_history_forward(cx);
-            assert_eq!(app.query, "open");
+            assert_eq!(app.session.query, "open");
             // Typing a new filter drops the redo entries.
-            app.query = "write".to_owned();
+            app.session.query = "write".to_owned();
             app.apply_filter();
             app.filter_history_forward(cx);
-            assert_eq!(app.query, "write");
+            assert_eq!(app.session.query, "write");
             // The sort is part of the history too.
-            app.sort = Some((SortColumn::Duration, true));
+            app.ui.sort = Some((SortColumn::Duration, true));
             app.apply_filter();
             app.filter_history_back(cx);
-            assert_eq!(app.sort, None, "the sort before the change is back");
+            assert_eq!(app.ui.sort, None, "the sort before the change is back");
         })
         .unwrap();
 }
@@ -976,20 +989,24 @@ fn dropping_a_file_can_merge_it(cx: &mut gpui::TestAppContext) {
     .unwrap();
     window
         .update(cx, |app, _, cx| {
-            let before = app.trace.events.len();
+            let before = app.session.trace.events.len();
             app.merge_paths_now(std::slice::from_ref(&path), cx);
             assert_eq!(
-                app.trace.events.len(),
+                app.session.trace.events.len(),
                 before + 1,
                 "the dropped event is merged"
             );
-            assert!(app.label.contains("demo.log + "), "{}", app.label);
+            assert!(
+                app.session.label.contains("demo.log + "),
+                "{}",
+                app.session.label
+            );
             // The merged file is recorded as a source of the combined text.
-            assert_eq!(app.sources.len(), 1);
-            let (start, name) = app.sources[0].clone();
+            assert_eq!(app.session.sources.len(), 1);
+            let (start, name) = app.session.sources[0].clone();
             assert_eq!(name, path.file_name().unwrap().to_str().unwrap());
             assert_eq!(
-                trace_ops::source_name(&app.sources, start),
+                trace_ops::source_name(&app.session.sources, start),
                 Some(name.as_str())
             );
         })
@@ -1015,7 +1032,7 @@ fn every_tab_renders_at_two_times_scale(cx: &mut gpui::TestAppContext) {
         Tab::Diff,
         Tab::Flame,
     ] {
-        window.update(cx, |app, _, _| app.tab = tab).unwrap();
+        window.update(cx, |app, _, _| app.ui.tab = tab).unwrap();
         cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
             .unwrap();
     }
@@ -1032,12 +1049,12 @@ fn the_command_palette_switches_tabs(cx: &mut gpui::TestAppContext) {
     cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
     window
-        .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+        .update(cx, |app, window, cx| window.focus(&app.ui.root_focus, cx))
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("ctrl-k").unwrap());
     window
-        .update(cx, |app, _, _| assert!(app.show_palette))
+        .update(cx, |app, _, _| assert!(app.ui.show_palette))
         .unwrap();
     for key in ["s", "u", "m", "m", "a", "r", "y"] {
         cx.dispatch_keystroke(handle, gpui::Keystroke::parse(key).unwrap());
@@ -1045,8 +1062,8 @@ fn the_command_palette_switches_tabs(cx: &mut gpui::TestAppContext) {
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("enter").unwrap());
     window
         .update(cx, |app, _, _| {
-            assert!(!app.show_palette, "enter closes the palette");
-            assert_eq!(app.tab, Tab::Summary);
+            assert!(!app.ui.show_palette, "enter closes the palette");
+            assert_eq!(app.ui.tab, Tab::Summary);
         })
         .unwrap();
 }
@@ -1062,15 +1079,15 @@ fn navigation_keys_jump(cx: &mut gpui::TestAppContext) {
     cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
     window
-        .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+        .update(cx, |app, window, cx| window.focus(&app.ui.root_focus, cx))
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("shift-g").unwrap());
     window
         .update(cx, |app, _, _| {
             assert_eq!(
-                app.selected,
-                Some(app.visible[app.visible.len() - 1] as usize)
+                app.ui.selected,
+                Some(app.session.visible[app.session.visible.len() - 1] as usize)
             )
         })
         .unwrap();
@@ -1078,22 +1095,25 @@ fn navigation_keys_jump(cx: &mut gpui::TestAppContext) {
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("g").unwrap());
     window
         .update(cx, |app, _, _| {
-            assert_eq!(app.selected, Some(app.visible[0] as usize))
+            assert_eq!(app.ui.selected, Some(app.session.visible[0] as usize))
         })
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("pagedown").unwrap());
     window
         .update(cx, |app, _, _| {
-            let expected = 20.min(app.visible.len() - 1);
-            assert_eq!(app.selected, Some(app.visible[expected] as usize))
+            let expected = 20.min(app.session.visible.len() - 1);
+            assert_eq!(
+                app.ui.selected,
+                Some(app.session.visible[expected] as usize)
+            )
         })
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("pageup").unwrap());
     window
         .update(cx, |app, _, _| {
-            assert_eq!(app.selected, Some(app.visible[0] as usize))
+            assert_eq!(app.ui.selected, Some(app.session.visible[0] as usize))
         })
         .unwrap();
 }
@@ -1115,20 +1135,21 @@ fn incremental_summary_and_visible_match_a_full_rebuild(cx: &mut gpui::TestAppCo
     });
     window
         .update(cx, |app, _, _| {
-            let mut state = super::AppendState::from_trace(&app.trace, first.len());
-            super::Arc::get_mut(&mut app.trace)
+            let mut state = super::AppendState::from_trace(&app.session.trace, first.len());
+            super::Arc::get_mut(&mut app.session.trace)
                 .unwrap()
                 .append(second, &mut state);
             app.extend_summary(1);
-            assert_eq!(app.summary, app.trace.summary());
+            assert_eq!(app.session.summary, app.session.trace.summary());
             app.extend_visible(1);
-            assert_eq!(app.visible.len(), app.trace.events.len());
+            assert_eq!(app.session.visible.len(), app.session.trace.events.len());
             assert_eq!(
-                app.lanes
+                app.session
+                    .lanes
                     .iter()
                     .map(|lane| lane.events.len())
                     .sum::<usize>(),
-                app.trace.events.len()
+                app.session.trace.events.len()
             );
         })
         .unwrap();
@@ -1146,15 +1167,17 @@ fn y_copies_the_selected_event(cx: &mut gpui::TestAppContext) {
         .unwrap();
     window
         .update(cx, |app, window, cx| {
-            window.focus(&app.root_focus, cx);
-            app.selected = Some(3);
+            window.focus(&app.ui.root_focus, cx);
+            app.ui.selected = Some(3);
         })
         .unwrap();
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("y").unwrap());
     window
         .update(cx, |app, _, cx| {
-            assert!(app.copied);
-            let expected = app.trace.events[3].raw.as_str(app.trace.text.as_str());
+            assert!(app.ui.copied);
+            let expected = app.session.trace.events[3]
+                .raw
+                .as_str(app.session.trace.text.as_str());
             let copied = cx.read_from_clipboard().and_then(|item| item.text());
             assert_eq!(copied.as_deref(), Some(expected));
         })
@@ -1173,8 +1196,9 @@ fn shortcuts_can_be_rebound(cx: &mut gpui::TestAppContext) {
         .unwrap();
     window
         .update(cx, |app, window, cx| {
-            window.focus(&app.root_focus, cx);
-            app.settings
+            window.focus(&app.ui.root_focus, cx);
+            app.ui
+                .settings
                 .keymap
                 .insert("errors".to_owned(), "q".to_owned());
         })
@@ -1182,11 +1206,11 @@ fn shortcuts_can_be_rebound(cx: &mut gpui::TestAppContext) {
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("e").unwrap());
     window
-        .update(cx, |app, _, _| assert!(!app.errors_only))
+        .update(cx, |app, _, _| assert!(!app.session.errors_only))
         .unwrap();
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("q").unwrap());
     window
-        .update(cx, |app, _, _| assert!(app.errors_only))
+        .update(cx, |app, _, _| assert!(app.session.errors_only))
         .unwrap();
 }
 
@@ -1202,16 +1226,16 @@ fn ignores_modifier_only_keys_when_capturing(cx: &mut gpui::TestAppContext) {
         .unwrap();
     window
         .update(cx, |app, window, cx| {
-            window.focus(&app.root_focus, cx);
-            app.show_settings = true;
-            app.capturing_shortcut = Some("errors");
+            window.focus(&app.ui.root_focus, cx);
+            app.ui.show_settings = true;
+            app.ui.capturing_shortcut = Some("errors");
         })
         .unwrap();
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("shift").unwrap());
     window
         .update(cx, |app, _, _| {
-            assert!(!app.settings.keymap.contains_key("errors"));
-            assert_eq!(app.capturing_shortcut, Some("errors"));
+            assert!(!app.ui.settings.keymap.contains_key("errors"));
+            assert_eq!(app.ui.capturing_shortcut, Some("errors"));
         })
         .unwrap();
 }
@@ -1227,12 +1251,12 @@ fn imported_settings_apply(cx: &mut gpui::TestAppContext) {
             settings.keymap.insert("errors".to_owned(), "q".to_owned());
             settings.table.font_size = 3;
             app.apply_imported_settings(settings, cx);
-            assert_eq!(app.settings.colors.theme, super::Theme::Light);
+            assert_eq!(app.ui.settings.colors.theme, super::Theme::Light);
             assert_eq!(
-                app.settings.keymap.get("errors").map(String::as_str),
+                app.ui.settings.keymap.get("errors").map(String::as_str),
                 Some("q")
             );
-            assert_eq!(app.settings.table.font_size, 3);
+            assert_eq!(app.ui.settings.table.font_size, 3);
         })
         .unwrap();
 }
@@ -1244,31 +1268,31 @@ fn settings_search_filters_and_clears(cx: &mut gpui::TestAppContext) {
         .add_window(|_, cx| SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx));
     let handle = gpui::AnyWindowHandle::from(window);
     window
-        .update(cx, |app, _, _| app.show_settings = true)
+        .update(cx, |app, _, _| app.ui.show_settings = true)
         .unwrap();
     cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
     window
         .update(cx, |app, window, cx| {
-            window.focus(&app.settings_search_focus, cx)
+            window.focus(&app.ui.settings_search_focus, cx)
         })
         .unwrap();
     for key in ["t", "h", "e", "m", "e"] {
         cx.dispatch_keystroke(handle, gpui::Keystroke::parse(key).unwrap());
     }
     window
-        .update(cx, |app, _, _| assert_eq!(app.settings_search, "theme"))
+        .update(cx, |app, _, _| assert_eq!(app.ui.settings_search, "theme"))
         .unwrap();
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("backspace").unwrap());
     window
-        .update(cx, |app, _, _| assert_eq!(app.settings_search, "them"))
+        .update(cx, |app, _, _| assert_eq!(app.ui.settings_search, "them"))
         .unwrap();
     // Escape closes the modal and forgets the search.
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("escape").unwrap());
     window
         .update(cx, |app, _, _| {
-            assert!(!app.show_settings);
-            assert!(app.settings_search.is_empty());
+            assert!(!app.ui.show_settings);
+            assert!(app.ui.settings_search.is_empty());
         })
         .unwrap();
 }
@@ -1291,10 +1315,10 @@ fn opening_a_file_clears_the_progress(cx: &mut gpui::TestAppContext) {
     cx.run_until_parked();
     window
         .update(cx, |app, _, _| {
-            assert!(app.loaded);
-            assert!(app.parse_control.is_none());
-            assert!(!app.loading);
-            assert!(!app.trace.events.is_empty());
+            assert!(app.session.loaded);
+            assert!(app.session.parse_control.is_none());
+            assert!(!app.session.loading);
+            assert!(!app.session.trace.events.is_empty());
         })
         .unwrap();
     std::fs::remove_file(&path).unwrap();
@@ -1321,14 +1345,14 @@ fn cancelling_an_open_discards_it(cx: &mut gpui::TestAppContext) {
         .update(cx, |app, _, cx| {
             app.open_paths_now(std::slice::from_ref(&path), cx);
             // Cancelled before the background parse gets to run.
-            app.parse_control.as_ref().unwrap().cancel();
+            app.session.parse_control.as_ref().unwrap().cancel();
         })
         .unwrap();
     cx.run_until_parked();
     window
         .update(cx, |app, _, _| {
-            assert!(!app.loaded);
-            assert!(app.parse_control.is_none());
+            assert!(!app.session.loaded);
+            assert!(app.session.parse_control.is_none());
         })
         .unwrap();
     std::fs::remove_file(&path).unwrap();
@@ -1342,12 +1366,12 @@ fn export_is_disabled_without_visible_events(cx: &mut gpui::TestAppContext) {
     });
     window
         .update(cx, |app, _, cx| {
-            app.query = "definitely-no-such-syscall".into();
+            app.session.query = "definitely-no-such-syscall".into();
             app.apply_filter();
-            assert!(app.visible.is_empty());
+            assert!(app.session.visible.is_empty());
             app.open_export_menu(cx);
-            assert!(!app.show_export_menu);
-            assert!(app.status.is_some());
+            assert!(!app.ui.show_export_menu);
+            assert!(app.ui.status.is_some());
         })
         .unwrap();
 }
@@ -1363,7 +1387,7 @@ fn keyboard_shortcuts_drive_the_app(cx: &mut gpui::TestAppContext) {
     cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
     window
-        .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+        .update(cx, |app, window, cx| window.focus(&app.ui.root_focus, cx))
         .unwrap();
     let press = |cx: &mut gpui::TestAppContext, key: &'static str| {
         cx.dispatch_keystroke(handle, gpui::Keystroke::parse(key).unwrap());
@@ -1371,26 +1395,26 @@ fn keyboard_shortcuts_drive_the_app(cx: &mut gpui::TestAppContext) {
 
     press(cx, "j");
     window
-        .update(cx, |app, _, _| assert_eq!(app.selected, Some(0)))
+        .update(cx, |app, _, _| assert_eq!(app.ui.selected, Some(0)))
         .unwrap();
     press(cx, "j");
     window
-        .update(cx, |app, _, _| assert_eq!(app.selected, Some(1)))
+        .update(cx, |app, _, _| assert_eq!(app.ui.selected, Some(1)))
         .unwrap();
     press(cx, "k");
     window
-        .update(cx, |app, _, _| assert_eq!(app.selected, Some(0)))
+        .update(cx, |app, _, _| assert_eq!(app.ui.selected, Some(0)))
         .unwrap();
     press(cx, "end");
     window
         .update(cx, |app, _, _| {
-            assert_eq!(app.selected, Some(app.visible.len() - 1))
+            assert_eq!(app.ui.selected, Some(app.session.visible.len() - 1))
         })
         .unwrap();
     press(cx, "home");
     press(cx, "escape");
     window
-        .update(cx, |app, _, _| assert_eq!(app.selected, None))
+        .update(cx, |app, _, _| assert_eq!(app.ui.selected, None))
         .unwrap();
 
     for key in ["e", "x", "i"] {
@@ -1398,7 +1422,7 @@ fn keyboard_shortcuts_drive_the_app(cx: &mut gpui::TestAppContext) {
     }
     window
         .update(cx, |app, _, _| {
-            assert!(app.errors_only && app.bookmarked_only && app.notes_only)
+            assert!(app.session.errors_only && app.ui.bookmarked_only && app.ui.notes_only)
         })
         .unwrap();
 
@@ -1411,31 +1435,33 @@ fn keyboard_shortcuts_drive_the_app(cx: &mut gpui::TestAppContext) {
     ] {
         press(cx, key);
         window
-            .update(cx, |app, _, _| assert_eq!(app.tab, tab))
+            .update(cx, |app, _, _| assert_eq!(app.ui.tab, tab))
             .unwrap();
     }
     cx.run_until_parked();
 
     press(cx, "s");
     window
-        .update(cx, |app, _, _| assert!(app.show_settings))
+        .update(cx, |app, _, _| assert!(app.ui.show_settings))
         .unwrap();
     press(cx, "escape");
     window
-        .update(cx, |app, _, _| assert!(!app.show_settings))
+        .update(cx, |app, _, _| assert!(!app.ui.show_settings))
         .unwrap();
     press(cx, "/");
     window
-        .update(cx, |app, window, _| assert!(app.focus.is_focused(window)))
+        .update(cx, |app, window, _| {
+            assert!(app.ui.focus.is_focused(window))
+        })
         .unwrap();
     press(cx, "escape");
     press(cx, "?");
     window
-        .update(cx, |app, _, _| assert!(app.show_help))
+        .update(cx, |app, _, _| assert!(app.ui.show_help))
         .unwrap();
     press(cx, "escape");
     window
-        .update(cx, |app, _, _| assert!(!app.show_help))
+        .update(cx, |app, _, _| assert!(!app.ui.show_help))
         .unwrap();
 }
 
@@ -1451,19 +1477,19 @@ fn captures_a_new_shortcut(cx: &mut gpui::TestAppContext) {
         .unwrap();
     window
         .update(cx, |app, window, cx| {
-            window.focus(&app.root_focus, cx);
-            app.show_settings = true;
-            app.capturing_shortcut = Some("errors");
+            window.focus(&app.ui.root_focus, cx);
+            app.ui.show_settings = true;
+            app.ui.capturing_shortcut = Some("errors");
         })
         .unwrap();
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("q").unwrap());
     window
         .update(cx, |app, _, _| {
             assert_eq!(
-                app.settings.keymap.get("errors").map(String::as_str),
+                app.ui.settings.keymap.get("errors").map(String::as_str),
                 Some("q")
             );
-            assert!(app.capturing_shortcut.is_none());
+            assert!(app.ui.capturing_shortcut.is_none());
         })
         .unwrap();
 }
@@ -1474,10 +1500,10 @@ fn export_menu_sets_the_format(cx: &mut gpui::TestAppContext) {
         .add_window(|_, cx| SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx));
     window
         .update(cx, |app, _, _| {
-            app.show_export_menu = true;
+            app.ui.show_export_menu = true;
             app.set_export_format(ExportFormat::Html);
-            assert_eq!(app.settings.export_format, ExportFormat::Html);
-            assert!(!app.show_export_menu);
+            assert_eq!(app.ui.settings.export_format, ExportFormat::Html);
+            assert!(!app.ui.show_export_menu);
         })
         .unwrap();
 }
@@ -1490,13 +1516,13 @@ fn go_home_clears_the_trace(cx: &mut gpui::TestAppContext) {
     });
     window
         .update(cx, |app, _, cx| {
-            assert!(app.loaded);
+            assert!(app.session.loaded);
             app.go_home(cx);
-            assert!(!app.loaded);
-            assert!(app.trace.events.is_empty());
-            assert!(app.visible.is_empty());
-            assert!(app.summary.by_name.is_empty());
-            assert_eq!(app.label, "no trace open");
+            assert!(!app.session.loaded);
+            assert!(app.session.trace.events.is_empty());
+            assert!(app.session.visible.is_empty());
+            assert!(app.session.summary.by_name.is_empty());
+            assert_eq!(app.session.label, "no trace open");
         })
         .unwrap();
 }
@@ -1513,15 +1539,15 @@ fn note_input_does_not_trigger_shortcuts(cx: &mut gpui::TestAppContext) {
         .unwrap();
     window
         .update(cx, |app, window, cx| {
-            app.selected = Some(0);
-            window.focus(&app.note_focus, cx);
+            app.ui.selected = Some(0);
+            window.focus(&app.ui.note_focus, cx);
         })
         .unwrap();
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("e").unwrap());
     window
         .update(cx, |app, _, _| {
             assert!(
-                !app.errors_only,
+                !app.session.errors_only,
                 "typing in the note must not toggle filters"
             )
         })
@@ -1539,24 +1565,27 @@ fn modals_swallow_shortcuts(cx: &mut gpui::TestAppContext) {
     cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
         .unwrap();
     window
-        .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+        .update(cx, |app, window, cx| window.focus(&app.ui.root_focus, cx))
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("s").unwrap());
     window
-        .update(cx, |app, _, _| assert!(app.show_settings))
+        .update(cx, |app, _, _| assert!(app.ui.show_settings))
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("e").unwrap());
     window
         .update(cx, |app, _, _| {
-            assert!(!app.errors_only, "an open modal must swallow shortcuts")
+            assert!(
+                !app.session.errors_only,
+                "an open modal must swallow shortcuts"
+            )
         })
         .unwrap();
 
     cx.dispatch_keystroke(handle, gpui::Keystroke::parse("escape").unwrap());
     window
-        .update(cx, |app, _, _| assert!(!app.show_settings))
+        .update(cx, |app, _, _| assert!(!app.ui.show_settings))
         .unwrap();
 }
 
@@ -1566,16 +1595,16 @@ fn resets_columns_and_the_table(cx: &mut gpui::TestAppContext) {
         .add_window(|_, cx| SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx));
     window
         .update(cx, |app, _, _| {
-            app.settings.table.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
-            app.settings.table.detail_width = 700.0;
+            app.ui.settings.table.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
+            app.ui.settings.table.detail_width = 700.0;
             app.reset_layout();
-            assert_eq!(app.settings.table.detail_width, 320.0);
-            app.settings.table.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
-            app.query = "openat".to_owned();
-            app.sort = Some((SortColumn::Duration, false));
+            assert_eq!(app.ui.settings.table.detail_width, 320.0);
+            app.ui.settings.table.column_widths = [300.0, 300.0, 300.0, 300.0, 300.0];
+            app.session.query = "openat".to_owned();
+            app.ui.sort = Some((SortColumn::Duration, false));
             app.reset_columns();
             assert_eq!(
-                app.settings.table.column_widths,
+                app.ui.settings.table.column_widths,
                 crate::settings::DEFAULT_COLUMN_WIDTHS
             );
         })
@@ -1588,33 +1617,36 @@ fn resizes_columns_within_limits(cx: &mut gpui::TestAppContext) {
         .add_window(|_, cx| SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx));
     window
         .update(cx, |app, _, _| {
-            app.settings.table.column_widths[0] = 100.0;
+            app.ui.settings.table.column_widths[0] = 100.0;
             app.resize_by(0, 20.0, None);
-            assert_eq!(app.settings.table.column_widths[0], 120.0);
+            assert_eq!(app.ui.settings.table.column_widths[0], 120.0);
             app.resize_by(0, -10_000.0, None);
-            assert_eq!(app.settings.table.column_widths[0], 40.0);
+            assert_eq!(app.ui.settings.table.column_widths[0], 40.0);
             app.resize_by(0, 10_000.0, None);
-            assert_eq!(app.settings.table.column_widths[0], super::MAX_COLUMN_WIDTH);
+            assert_eq!(
+                app.ui.settings.table.column_widths[0],
+                super::MAX_COLUMN_WIDTH
+            );
             // A limit keeps the args column from being squeezed away.
-            app.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
+            app.ui.settings.table.column_widths = crate::settings::DEFAULT_COLUMN_WIDTHS;
             let limit = super::column_limit(
                 942.0,
-                &app.settings.table.column_widths,
-                app.settings.table.args_width,
+                &app.ui.settings.table.column_widths,
+                app.ui.settings.table.args_width,
                 0,
-                &app.settings.table.visible_columns(),
+                &app.ui.settings.table.visible_columns(),
             );
             app.resize_by(0, 10_000.0, Some(limit));
-            assert_eq!(app.settings.table.column_widths[0], limit);
-            let total: f32 = app.settings.table.column_widths.iter().sum::<f32>()
-                + app.settings.table.args_width;
+            assert_eq!(app.ui.settings.table.column_widths[0], limit);
+            let total: f32 = app.ui.settings.table.column_widths.iter().sum::<f32>()
+                + app.ui.settings.table.args_width;
             assert!(total <= super::available_width(942.0, 6) + 0.01);
             // Args itself can be dragged too, but never below its minimum.
-            app.settings.table.args_width = 464.0;
+            app.ui.settings.table.args_width = 464.0;
             app.resize_by(5, 30.0, None);
-            assert_eq!(app.settings.table.args_width, 494.0);
+            assert_eq!(app.ui.settings.table.args_width, 494.0);
             app.resize_by(5, -10_000.0, None);
-            assert_eq!(app.settings.table.args_width, super::ARGS_MIN_WIDTH);
+            assert_eq!(app.ui.settings.table.args_width, super::ARGS_MIN_WIDTH);
             assert!(
                 super::column_limit(
                     200.0,
@@ -1638,13 +1670,13 @@ fn custom_duration_filters_events(cx: &mut gpui::TestAppContext) {
     });
     window
         .update(cx, |app, _, _| {
-            assert_eq!(app.visible.len(), 2);
-            app.custom_duration = Some(50_000);
+            assert_eq!(app.session.visible.len(), 2);
+            app.session.custom_duration = Some(50_000);
             app.apply_filter();
-            assert_eq!(app.visible.len(), 1);
-            app.custom_duration = None;
+            assert_eq!(app.session.visible.len(), 1);
+            app.session.custom_duration = None;
             app.apply_filter();
-            assert_eq!(app.visible.len(), 2);
+            assert_eq!(app.session.visible.len(), 2);
         })
         .unwrap();
 }
@@ -1659,8 +1691,9 @@ fn maps_timeline_position_to_time(cx: &mut gpui::TestAppContext) {
     });
     window
         .update(cx, |app, _, _| {
-            let t0 = app.trace.events[0].t_ns as f64;
-            app.timeline_geometry
+            let t0 = app.session.trace.events[0].t_ns as f64;
+            app.ui
+                .timeline_geometry
                 .set((0.0, 100.0, t0, t0 + 1_000_000.0));
             assert_eq!(
                 app.hovered_at(gpui::point(gpui::px(0.), gpui::px(10.))),
@@ -1693,7 +1726,7 @@ fn finds_the_nearest_timeline_event(cx: &mut gpui::TestAppContext) {
             assert_eq!(app.nearest_event(second - 1.0), Some(1));
             assert_eq!(app.nearest_event(0.0), Some(0));
             // A sorted view keeps the linear fallback correct.
-            app.sort = Some((SortColumn::Time, true));
+            app.ui.sort = Some((SortColumn::Time, true));
             app.apply_filter();
             assert_eq!(app.nearest_event(second), Some(1));
             assert_eq!(app.nearest_event(0.0), Some(0));
@@ -1713,9 +1746,12 @@ fn rejects_traces_over_the_span_limit(cx: &mut gpui::TestAppContext) {
     window
         .update(cx, |app, _, cx| {
             app.open_paths(std::slice::from_ref(&path), cx);
-            assert!(app.pending_open.is_none());
-            assert!(matches!(app.error, Some(super::AppError::File { .. })));
-            app.error = None;
+            assert!(app.session.pending_open.is_none());
+            assert!(matches!(
+                app.session.error,
+                Some(super::AppError::File { .. })
+            ));
+            app.session.error = None;
         })
         .unwrap();
     std::fs::remove_file(&path).unwrap();
@@ -1732,9 +1768,9 @@ fn warns_before_opening_huge_traces(cx: &mut gpui::TestAppContext) {
     window
         .update(cx, |app, _, cx| {
             app.open_paths(std::slice::from_ref(&path), cx);
-            assert!(app.pending_open.is_some());
-            assert!(!app.loaded);
-            app.pending_open = None;
+            assert!(app.session.pending_open.is_some());
+            assert!(!app.session.loaded);
+            app.session.pending_open = None;
         })
         .unwrap();
     std::fs::remove_file(&path).unwrap();
@@ -1753,7 +1789,7 @@ fn finds_the_first_sequence_difference(cx: &mut gpui::TestAppContext) {
     });
     window
         .update(cx, |app, _, _| {
-            app.compare = Some(std::sync::Arc::new(other));
+            app.session.compare = Some(std::sync::Arc::new(other));
             let (index, a, b) = app.sequence_divergence().unwrap();
             assert_eq!(index, 1);
             assert!(a.starts_with("read"));
