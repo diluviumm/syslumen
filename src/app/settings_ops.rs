@@ -374,6 +374,21 @@ impl SyslumenApp {
                 self.save_settings_soon(cx);
             }
         }
+        // Remember the tab and filter so restore_last can bring them back.
+        if self.loaded {
+            let session = LastSession {
+                tab: Some(self.tab.name().to_owned()),
+                filter: self.query.clone(),
+                errors_only: self.errors_only,
+                min_duration_index: self.min_duration_index,
+                custom_duration: self.custom_duration,
+            };
+            if session != self.last_session {
+                self.last_session = session.clone();
+                self.settings.window.last_session = session;
+                self.save_settings_soon(cx);
+            }
+        }
     }
 }
 

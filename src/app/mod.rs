@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::settings::{Density, ExportFormat, SavedFilter, Settings, Theme};
+use crate::settings::{Density, ExportFormat, LastSession, SavedFilter, Settings, Theme};
 use accesskit::Role;
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
@@ -132,6 +132,16 @@ pub enum Tab {
 }
 
 impl Tab {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Events => "events",
+            Self::Timeline => "timeline",
+            Self::Summary => "summary",
+            Self::Diff => "diff",
+            Self::Flame => "flame",
+        }
+    }
+
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "events" => Some(Self::Events),
@@ -240,6 +250,8 @@ pub struct SyslumenApp {
     filter_history: Vec<trace_ops::FilterSnapshot>,
     filter_history_pos: usize,
     restoring_history: bool,
+    /// The tab and filter of the last view, restored with `restore_last`.
+    last_session: LastSession,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -324,6 +336,7 @@ impl SyslumenApp {
         let settings = Settings::load();
         theme::set_theme(settings.colors.theme);
         theme::set_overrides(parse_palette_overrides(&settings.colors.palette_overrides));
+        let last_session = settings.window.last_session.clone();
         let last_window = (
             settings.window.x.unwrap_or_default(),
             settings.window.y.unwrap_or_default(),
@@ -357,6 +370,7 @@ impl SyslumenApp {
             filter_history: Vec::new(),
             filter_history_pos: 0,
             restoring_history: false,
+            last_session,
             zoom: 1.0,
             pan: 0.5,
             tab,
@@ -420,6 +434,16 @@ impl SyslumenApp {
             && let Some(path) = this.settings.window.last_file.clone()
         {
             this.open_paths(&[PathBuf::from(&path)], cx);
+            // The filter fields are read when the trace finishes loading, so
+            // they can be set right after the open request.
+            let session = this.settings.window.last_session.clone();
+            if let Some(tab) = session.tab.as_deref().and_then(Tab::from_name) {
+                this.tab = tab;
+            }
+            this.query = session.filter;
+            this.errors_only = session.errors_only;
+            this.min_duration_index = session.min_duration_index;
+            this.custom_duration = session.custom_duration;
         }
         if this.follow
             && let Some(path) = this.follow_path.clone()
@@ -1507,6 +1531,19 @@ mod tests {
         window
             .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
             .unwrap();
+    }
+
+    #[test]
+    fn tab_names_round_trip() {
+        for tab in [
+            Tab::Events,
+            Tab::Timeline,
+            Tab::Summary,
+            Tab::Diff,
+            Tab::Flame,
+        ] {
+            assert_eq!(Tab::from_name(tab.name()), Some(tab));
+        }
     }
 
     #[gpui::test]

@@ -15,7 +15,8 @@ so a configuration can be backed up or shared between machines.
 | --- | --- | --- |
 | `density` | `"compact"` \| `"comfortable"` | Row height |
 | `tooltip_delay_ms` | number | Delay before tooltips appear |
-| `restore_last` | bool | Restore the last view on start |
+| `restore_last` | bool | Restore the last view on start (file, tab and filter) |
+| `last_session` | object | Tab, filter, errors-only and duration of the last view |
 | `last_file` | string \| null | Last opened trace |
 | `recent_files` | string[] | Recent traces |
 | `pinned_files` | string[] | Recent traces that are never trimmed or cleared |

@@ -99,6 +99,20 @@ pub struct WindowSettings {
     /// Top visible row per file path, restored when the file is opened again.
     #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
     pub scroll_positions: std::collections::HashMap<String, usize>,
+    /// The tab and filter of the last view, restored with `restore_last`.
+    #[serde(default)]
+    pub last_session: LastSession,
+}
+
+/// What the window looked like last time, for `restore_last`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LastSession {
+    pub tab: Option<String>,
+    pub filter: String,
+    pub errors_only: bool,
+    pub min_duration_index: usize,
+    pub custom_duration: Option<u64>,
 }
 
 impl Default for WindowSettings {
@@ -113,6 +127,7 @@ impl Default for WindowSettings {
             recent_files: Vec::new(),
             pinned_files: Vec::new(),
             scroll_positions: std::collections::HashMap::new(),
+            last_session: LastSession::default(),
         }
     }
 }
@@ -393,8 +408,8 @@ mod tests {
     use std::collections::HashMap;
 
     use super::{
-        ColorSettings, Density, ExportFormat, SavedFilter, Settings, TableSettings, Theme,
-        WindowSettings,
+        ColorSettings, Density, ExportFormat, LastSession, SavedFilter, Settings, TableSettings,
+        Theme, WindowSettings,
     };
 
     #[test]
@@ -427,6 +442,13 @@ mod tests {
                     "/tmp/trace.log".to_owned(),
                     3,
                 )]),
+                last_session: LastSession {
+                    tab: Some("timeline".to_owned()),
+                    filter: "openat".to_owned(),
+                    errors_only: true,
+                    min_duration_index: 2,
+                    custom_duration: Some(500),
+                },
             },
             table: TableSettings {
                 density: Density::Comfortable,

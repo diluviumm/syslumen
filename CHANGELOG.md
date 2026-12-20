@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- `restore_last` now brings back the tab and the filter too, not only the
+  file (the last view is stored in `last_session`).
 - Filter history: alt+left / alt+right (or the arrows beside the search box)
   go back and forward through the applied filters.
 - The Summary tab has a "Time per executable" table (total time and calls,
