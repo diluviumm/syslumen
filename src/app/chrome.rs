@@ -122,7 +122,11 @@ impl SyslumenApp {
                             .child(stat(
                                 stats.unparsed.to_string(),
                                 "unparsed",
-                                palette().warning,
+                                if stats.unparsed > 0 {
+                                    palette().warning
+                                } else {
+                                    muted()
+                                },
                             ))
                     }))
                     .child(Self::activate(
@@ -497,7 +501,7 @@ impl SyslumenApp {
                             });
                         }
                     })
-                    .text_color(rgb(error_text()))
+                    .text_color(rgb(if errors_only { error_text() } else { muted() }))
                     .child("errors only")
                     .tab_stop(!modal)
                     .role(Role::Button)

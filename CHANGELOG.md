@@ -16,9 +16,15 @@ All notable changes to Syslumen are documented here. The format follows
   benchmarked (`benches/query.rs`: 100k events in ~7 ms) and fuzzed with the
   rest of the pipeline.
 
+### Changed
+
+- The `unparsed` header chip is muted at zero (it was warning-coloured with
+  nothing to warn about), and the `errors only` pill only turns red while it
+  is active.
+
 ### Added
 
-- A `syslumen-git` PKGBUILD draft under `packaging/aur/` (not pushed: the
+- A `syslumen-git` PKGBUILD draft under `packaging/archive/aur/` (archived:
   AUR upload needs the maintainer's account) and a release-workflow step
   that publishes to crates.io only when the token secret is set.
 - A workspace: `w` (or the palette) opens another window, so several traces

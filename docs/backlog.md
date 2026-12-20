@@ -165,8 +165,9 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Packaging and docs
 
-- [ ] AUR package. **[?]** A draft PKGBUILD (`syslumen-git`) is in
-      `packaging/aur/`; pushing it to the AUR needs Mael's AUR account.
+- [ ] AUR package. **[?]** Archived for now (`packaging/archive/aur/`
+      PKGBUILD draft): the focus is a release from the official repo first;
+      the AUR upload needs Mael's AUR account.
 - ~~deb / rpm / Flatpak / Snap / Nix flake~~: decided not needed (Mael,
   21 Dec). The AUR draft plus the release tarball and AppImage cover it.
 - [ ] Publish 0.5.23 to crates.io. ****[blocked]**** needs Mael's token.
