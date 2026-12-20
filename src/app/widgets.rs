@@ -2,30 +2,15 @@ use super::*;
 
 impl SyslumenApp {
     pub(super) fn format_time(t_ns: u64) -> String {
-        let total_ms = t_ns / 1_000_000;
-        let ms = total_ms % 1000;
-        let secs = total_ms / 1000;
-        let s = secs % 60;
-        let m = (secs / 60) % 60;
-        let h = (secs / 3600) % 24;
-        format!("{h:02}:{m:02}:{s:02}.{ms:03}")
+        syslumen::model::export::format_time(t_ns)
     }
 
     pub(super) fn format_dur(dur: Option<u64>) -> String {
-        match dur {
-            Some(ns) if ns >= 1_000_000 => format!("{:.2} ms", ns as f64 / 1e6),
-            Some(ns) if ns >= 1_000 => format!("{:.1} us", ns as f64 / 1e3),
-            Some(ns) => format!("{ns} ns"),
-            None => "-".to_owned(),
-        }
+        syslumen::model::export::format_dur(dur)
     }
 
     pub(super) fn ret_text(event: &Event, text: &str) -> String {
-        match &event.ret {
-            Ret::Int(value) => value.to_string(),
-            Ret::Errno(span) => format!("-1 {}", span.as_str(text)),
-            Ret::Unknown => "?".to_owned(),
-        }
+        syslumen::model::export::ret_text(event, text)
     }
 
     pub(super) fn category_color(name: &str) -> u32 {

@@ -103,10 +103,11 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Robustness and security
 
-- [ ] Fuzz the exporters and the flame/process/fd aggregators. **[S]**
+- [x] Fuzz the exporters and the flame/process/fd aggregators. **[S]**
       The model pipeline (parse, summary, merge, append) is fuzzed by
-      `fuzz/fuzz_targets/robust.rs`; the exporters and aggregators live in
-      the app binary, so this waits for them to move into the library.
+      `fuzz/fuzz_targets/robust.rs` together with the exporters
+      (`model::export`, every format checked for valid UTF-8) and the
+      flame/process/fd aggregators.
 - [x] Clean up the strace temp dir if the process is killed mid-run. **[S]**
 
 ## Developer
@@ -127,7 +128,7 @@ Nothing here is a promise; it is the pool to pick from.
 ## Testing
 
       **[S]**
-- [ ] Fuzz targets for the exporters and the flame graph. **[S]**
+- [x] Fuzz targets for the exporters and the flame graph. **[S]**
 - [ ] End-to-end follow test: append to a file and assert the table grows.
       **[M]**
 - [x] Coverage gate in CI: `cargo llvm-cov --fail-under-lines 72`

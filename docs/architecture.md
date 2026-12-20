@@ -37,6 +37,7 @@ src/
 └── model/
     ├── mod.rs         module root
     ├── event.rs       Span, Event, Ret, EventFlags, ParseStats, Trace, TraceText
+    ├── export.rs      CSV, JSON, Markdown, HTML and Chrome Trace exporters
     ├── parser.rs      strace line grammar, unfinished/resumed pairing, parallel chunks
     ├── perf.rs        perf script / ftrace enter-exit pairing
     ├── stack.rs       -k stack frame parsing

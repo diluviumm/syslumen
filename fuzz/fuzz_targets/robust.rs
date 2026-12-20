@@ -60,6 +60,15 @@ fuzz_target!(|data: &[u8]| {
         }
     }
 
+    // The exporters must never panic and must always emit valid UTF-8.
+    let indices: Vec<u32> = (0..trace.events.len().min(u32::MAX as usize) as u32).collect();
+    for format in syslumen::model::export::ALL_FORMATS {
+        let mut out = Vec::new();
+        syslumen::model::export::write_export(&mut out, format, "fuzz.log", &trace, &indices)
+            .unwrap();
+        assert!(std::str::from_utf8(&out).is_ok(), "export is not UTF-8");
+    }
+
     // Parsing the first half and appending the rest must account every line.
     // The contract is that append starts on a line boundary and a trailing
     // partial line is intentionally kept pending, so both halves must end
