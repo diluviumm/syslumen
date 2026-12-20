@@ -226,6 +226,7 @@ fn main() {
     } else {
         None
     };
+    let mut stdin_rx: Option<std::sync::mpsc::Receiver<String>> = None;
     let opened = if let Some(command) = run {
         match syslumen::run::trace_command(&command) {
             Ok((trace, status)) => {
@@ -241,6 +242,12 @@ fn main() {
         }
     } else if paths.is_empty() {
         None
+    } else if stdin_source {
+        // Keep reading the pipe after the window opens: a producer that is
+        // still writing keeps feeding the trace.
+        let (initial, rx) = read_stdin_streaming();
+        stdin_rx = Some(rx);
+        Some((syslumen::model::parse(&initial), "stdin".to_owned()))
     } else {
         let (trace, label) = load_trace(&paths);
         Some((trace, label))
@@ -291,6 +298,9 @@ fn main() {
                 let view = cx.new(|cx| {
                     app::SyslumenApp::new(trace, label, tab, sort, follow, source_path, cx)
                 });
+                if let Some(rx) = stdin_rx {
+                    view.update(cx, |app, cx| app.follow_stdin(rx, cx));
+                }
                 if !filter.is_empty() || errors_only || min_duration.is_some() {
                     let filter = filter.clone();
                     view.update(cx, |app, cx| {
@@ -456,6 +466,48 @@ fn read_stdin() -> String {
         std::process::exit(1);
     });
     String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// Reads stdin in a background thread and returns the first chunk plus a
+/// receiver for the rest, so the GUI can follow a pipe that is still being
+/// written. Chunks are complete UTF-8: an incomplete tail waits for the next
+/// read.
+fn read_stdin_streaming() -> (String, std::sync::mpsc::Receiver<String>) {
+    use std::io::Read as _;
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut stdin = std::io::stdin().lock();
+        let mut buffer = [0u8; 8192];
+        let mut carry: Vec<u8> = Vec::new();
+        loop {
+            match stdin.read(&mut buffer) {
+                Ok(0) | Err(_) => {
+                    if !carry.is_empty() {
+                        let _ = tx.send(String::from_utf8_lossy(&carry).into_owned());
+                    }
+                    break;
+                }
+                Ok(n) => {
+                    carry.extend_from_slice(&buffer[..n]);
+                    let valid = match std::str::from_utf8(&carry) {
+                        Ok(_) => carry.len(),
+                        Err(err) => err.valid_up_to(),
+                    };
+                    if valid > 0 {
+                        let chunk = String::from_utf8_lossy(&carry[..valid]).into_owned();
+                        carry.drain(..valid);
+                        if tx.send(chunk).is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    });
+    // Block for the first chunk so the window opens with something to show.
+    let first = rx.recv().unwrap_or_default();
+    (first, rx)
 }
 
 fn print_summary(text: &str) -> std::io::Result<()> {

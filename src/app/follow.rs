@@ -42,7 +42,7 @@ impl SyslumenApp {
     /// tail after the last newline is taken out of the parse (so it is not
     /// counted twice when it completes) but stays in the text, so the bytes
     /// are still there when it does.
-    fn trim_partial_line(&mut self) {
+    pub(super) fn trim_partial_line(&mut self) {
         let text = self.trace.text.as_str();
         if text.is_empty() || text.ends_with('\n') {
             return;
@@ -135,54 +135,21 @@ impl SyslumenApp {
                         if !(this.follow && this.follow_generation == generation) {
                             return None;
                         }
-                        if !shrunk {
-                            let events_before = this.trace.events.len();
-                            let mut appended = false;
-                            if let Some(trace) = Arc::get_mut(&mut this.trace)
-                                && matches!(&trace.text, TraceText::Owned(_))
-                            {
-                                if this.follow_state.is_none() {
-                                    this.follow_state = Some(AppendState::from_trace(
-                                        trace,
-                                        this.last_len as usize,
-                                    ));
-                                }
-                                if let Some(state) = this.follow_state.as_mut() {
-                                    appended = trace.append(&chunk, state);
-                                }
+                        if !shrunk && this.append_live_chunk(&chunk) {
+                            crate::log::debug(format_args!(
+                                "follow: parsed {} new bytes",
+                                consumed
+                            ));
+                            this.last_len += consumed;
+                            // Keep jumping to the newest event only while
+                            // the user is at the bottom; scrolling up
+                            // pauses the jump and reading resumes.
+                            if !this.visible.is_empty() && this.at_bottom() {
+                                this.scroll_handle
+                                    .scroll_to_item(this.visible.len() - 1, ScrollStrategy::Bottom);
                             }
-                            if appended {
-                                crate::log::debug(format_args!(
-                                    "follow: parsed {} new bytes",
-                                    consumed
-                                ));
-                                this.last_len += consumed;
-                                if let Some(max) = this.trace.events[events_before..]
-                                    .iter()
-                                    .map(|event| event.t_ns)
-                                    .max()
-                                {
-                                    this.t_max = this.t_max.max(max);
-                                }
-                                if this.can_extend_visible() {
-                                    this.extend_visible(events_before);
-                                } else {
-                                    this.apply_filter();
-                                }
-                                this.extend_summary(events_before);
-                                this.extend_insights(events_before);
-                                // Keep jumping to the newest event only while
-                                // the user is at the bottom; scrolling up
-                                // pauses the jump and reading resumes.
-                                if !this.visible.is_empty() && this.at_bottom() {
-                                    this.scroll_handle.scroll_to_item(
-                                        this.visible.len() - 1,
-                                        ScrollStrategy::Bottom,
-                                    );
-                                }
-                                cx.notify();
-                                return Some(true);
-                            }
+                            cx.notify();
+                            return Some(true);
                         }
                         Some(false)
                     })
@@ -226,6 +193,101 @@ impl SyslumenApp {
                     break;
                 }
             }
+        })
+        .detach();
+    }
+
+    /// Appends one decoded chunk to the open trace and refreshes the views.
+    /// Returns whether anything was parsed. Shared by file follow and stdin.
+    pub(super) fn append_live_chunk(&mut self, chunk: &str) -> bool {
+        let events_before = self.trace.events.len();
+        let mut appended = false;
+        if let Some(trace) = Arc::get_mut(&mut self.trace)
+            && matches!(&trace.text, TraceText::Owned(_))
+        {
+            if self.follow_state.is_none() {
+                self.follow_state = Some(AppendState::from_trace(trace, self.last_len as usize));
+            }
+            if let Some(state) = self.follow_state.as_mut() {
+                appended = trace.append(chunk, state);
+            }
+        }
+        if appended {
+            if let Some(max) = self.trace.events[events_before..]
+                .iter()
+                .map(|event| event.t_ns)
+                .max()
+            {
+                self.t_max = self.t_max.max(max);
+            }
+            if self.can_extend_visible() {
+                self.extend_visible(events_before);
+            } else {
+                self.apply_filter();
+            }
+            self.extend_summary(events_before);
+            self.extend_insights(events_before);
+        }
+        appended
+    }
+
+    /// Attaches a stdin stream (from the GUI entry point) and follows it.
+    pub fn follow_stdin(&mut self, rx: std::sync::mpsc::Receiver<String>, cx: &mut Context<Self>) {
+        self.stdin_rx = Some(rx);
+        self.start_stdin_follow(cx);
+    }
+
+    /// Follows stdin: chunks arrive from the reader thread and are appended
+    /// like a growing file until the pipe closes.
+    pub(super) fn start_stdin_follow(&mut self, cx: &mut Context<Self>) {
+        let Some(rx) = self.stdin_rx.take() else {
+            return;
+        };
+        self.stdin_streaming = true;
+        self.trim_partial_line();
+        let len = self.trace.text.as_str().len();
+        self.last_len = len as u64;
+        self.follow_state = Some(AppendState::from_trace(&self.trace, len));
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(200))
+                    .await;
+                let mut chunks = Vec::new();
+                let mut ended = false;
+                loop {
+                    match rx.try_recv() {
+                        Ok(chunk) => chunks.push(chunk),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            ended = true;
+                            break;
+                        }
+                    }
+                }
+                let keep_going = this.update(cx, |this, cx| {
+                    if !this.stdin_streaming {
+                        return false;
+                    }
+                    let mut appended = false;
+                    for chunk in &chunks {
+                        appended |= this.append_live_chunk(chunk);
+                        this.last_len += chunk.len() as u64;
+                    }
+                    if appended {
+                        if !this.visible.is_empty() && this.at_bottom() {
+                            this.scroll_handle
+                                .scroll_to_item(this.visible.len() - 1, ScrollStrategy::Bottom);
+                        }
+                        cx.notify();
+                    }
+                    !ended
+                });
+                if !matches!(keep_going, Ok(true)) {
+                    break;
+                }
+            }
+            this.update(cx, |this, _| this.stdin_streaming = false).ok();
         })
         .detach();
     }

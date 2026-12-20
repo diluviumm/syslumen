@@ -5,6 +5,9 @@ impl SyslumenApp {
         if paths.is_empty() {
             return;
         }
+        // Opening a file ends any stdin stream: its bytes belong to the old
+        // trace.
+        self.stdin_streaming = false;
         let total_size: u64 = paths
             .iter()
             .filter_map(|path| std::fs::metadata(path).ok())

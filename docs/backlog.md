@@ -10,7 +10,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] `perf trace` input format. **[M]**
 - [ ] bpftrace input format. **[M]**
 - [ ] Attach to a running process (`strace -p`). ****[blocked]**** needs ptrace.
-- [ ] Streaming stdin: follow a pipe while it is still being written. **[M]**
+- [x] Streaming stdin: follow a pipe while it is still being written. **[M]**
 - `--compare` exists; [x] `--export <FORMAT> <PATH>` for headless exports. **[S]**
 - [x] Follow mode pauses when the user scrolls up, resumes at the bottom. **[S]**
 - [x] Reload prompt when the open file changes on disk (outside follow). **[M]**
