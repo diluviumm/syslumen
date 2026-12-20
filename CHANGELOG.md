@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Summary tab has a "Time per executable" table (total time and calls,
+  grouped by the process name from execve, cached per trace generation).
 - The scroll position is remembered per file and restored when the file is
   opened again.
 - Calls at or above the trace's p99 are highlighted in the duration column

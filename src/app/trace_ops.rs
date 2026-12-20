@@ -845,3 +845,24 @@ pub(super) fn p99_duration(trace: &Trace) -> u64 {
     let index = ((durations.len() as f64 * 0.99) as usize).min(durations.len() - 1);
     durations[index]
 }
+
+/// Total time and call count per executable (from the last execve per pid),
+/// heaviest first.
+pub(super) fn time_per_executable(trace: &Trace) -> Vec<(String, u64, usize)> {
+    let names = process_names(trace);
+    let mut totals: HashMap<String, (u64, usize)> = HashMap::new();
+    for event in &trace.events {
+        let Some(name) = names.get(&event.pid) else {
+            continue;
+        };
+        let entry = totals.entry(name.clone()).or_default();
+        entry.0 = entry.0.saturating_add(event.dur_ns.unwrap_or(0));
+        entry.1 += 1;
+    }
+    let mut rows: Vec<(String, u64, usize)> = totals
+        .into_iter()
+        .map(|(name, (total, calls))| (name, total, calls))
+        .collect();
+    rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    rows
+}

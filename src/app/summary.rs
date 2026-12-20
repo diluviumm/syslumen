@@ -239,6 +239,42 @@ impl SyslumenApp {
             rows = rows.child(row);
         }
 
+        let exec_times = self
+            .exec_times
+            .get(generation, || trace_ops::time_per_executable(&self.trace));
+        rows = rows.child(div().pt_3().text_sm().child("Time per executable"));
+        if exec_times.is_empty() {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("No execve events in this trace."),
+            );
+        }
+        for (name, total, calls) in exec_times.iter().take(15) {
+            rows = rows.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_1()
+                    .text_xs()
+                    .child(div().w(px(160.)).truncate().child(name.clone()))
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .text_right()
+                            .text_color(rgb(accent()))
+                            .child(Self::format_dur(Some(*total))),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgb(muted()))
+                            .child(format!("{calls} calls")),
+                    ),
+            );
+        }
+
         rows = rows.child(
             div()
                 .pt_3()

@@ -32,7 +32,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Retry-loop detection (same syscall failing repeatedly). **[M]**
 - [ ] Per-thread and per-process aggregates in the Summary. **[M]**
 - [ ] Query language for filters: OR, parentheses, `duration>1000`. **[M]**
-- [ ] Process-level aggregate of time per executable (from execve). **[S]**
+- [x] Process-level aggregate of time per executable (from execve). **[S]**
 - [ ] Signal and exit events surfaced per process. **[S]**
 - [ ] Event-pair view: unfinished calls still open at the end. **[S]**
 - [ ] Export the summary as JSON/HTML.

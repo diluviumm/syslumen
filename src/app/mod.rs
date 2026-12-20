@@ -289,6 +289,7 @@ pub struct SyslumenApp {
     trace_generation: u64,
     fd_report: cache::TraceCache<fds::FdReport>,
     process_tree: cache::TraceCache<Vec<proctree::ProcessNode>>,
+    exec_times: cache::TraceCache<Vec<(String, u64, usize)>>,
     flame: cache::Derived<u64, flame::FlameData>,
     diff: cache::Derived<(u64, usize), DiffData>,
     symbol_cache: HashMap<symbols::FrameKey, Option<symbols::Location>>,
@@ -400,6 +401,7 @@ impl SyslumenApp {
             trace_generation: 0,
             fd_report: cache::TraceCache::default(),
             process_tree: cache::TraceCache::default(),
+            exec_times: cache::TraceCache::default(),
             flame: cache::Derived::default(),
             diff: cache::Derived::default(),
             symbol_cache: HashMap::new(),
@@ -804,6 +806,21 @@ mod tests {
         trace_ops::{self, first_arg, process_names},
         write_export,
     };
+
+    #[test]
+    fn time_per_executable_groups_by_process_name() {
+        let text = "1 10:00:00.000000 execve(\"/usr/bin/sh\", [\"sh\"], 0x0) = 0 <0.000001>\n\
+                    1 10:00:00.000010 read(3, \"x\", 1) = 1 <0.000010>\n\
+                    2 10:00:00.000020 execve(\"/usr/bin/ls\", [\"ls\"], 0x0) = 0 <0.000002>\n\
+                    2 10:00:00.000030 write(1, \"y\", 1) = 1 <0.000030>\n";
+        let trace = syslumen::model::parse(text);
+        let rows = trace_ops::time_per_executable(&trace);
+        assert_eq!(rows.first().map(|row| row.0.as_str()), Some("ls"));
+        assert_eq!(rows[0].1, 32_000, "ls: execve 2us + write 30us");
+        assert_eq!(rows[0].2, 2);
+        assert_eq!(rows[1].0, "sh");
+        assert_eq!(rows[1].1, 11_000);
+    }
 
     #[test]
     fn p99_duration_is_the_ninety_ninth_percentile() {
