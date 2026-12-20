@@ -146,6 +146,8 @@ impl SyslumenApp {
                         this.load_trace(trace, label.into());
                         this.restore_bookmarks(&paths[0].display().to_string());
                         this.restore_notes(&paths[0].display().to_string());
+                        this.source_stamp = trace_ops::file_stamp(&paths[0]);
+                        this.reload_pending = false;
                         if let Some(top) = this
                             .settings
                             .window
@@ -1062,6 +1064,18 @@ pub(super) fn wall_time(trace: &Trace) -> (u64, u64) {
         }
     }
     (blocked, working)
+}
+
+/// Size and mtime (seconds) of a file, for change detection.
+pub(super) fn file_stamp(path: &std::path::Path) -> Option<(u64, i64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0);
+    Some((meta.len(), modified))
 }
 
 /// Splits a call's argument list on top-level commas (quotes, parens and

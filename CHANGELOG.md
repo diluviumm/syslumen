@@ -83,6 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- When the open file changes on disk (and follow is off) a bar offers
+  Reload or Ignore; the size+mtime stamp is checked each frame.
 - Numeric open/openat flags in the detail pane are decoded into their
   `O_*` names (e.g. `0x241` -> O_WRONLY|O_CREAT|O_TRUNC).
 - The Summary tab attributes wall time: how much was spent waiting in

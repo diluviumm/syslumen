@@ -13,7 +13,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Streaming stdin: follow a pipe while it is still being written. **[M]**
 - `--compare` exists; [x] `--export <FORMAT> <PATH>` for headless exports. **[S]**
 - [x] Follow mode pauses when the user scrolls up, resumes at the bottom. **[S]**
-- [ ] Reload prompt when the open file changes on disk (outside follow). **[M]**
+- [x] Reload prompt when the open file changes on disk (outside follow). **[M]**
 - [ ] Per-file source column and toggles when several traces are merged. **[M]**
 - [x] Session restore: reopen the same files, tab and filter on launch. **[M]**
 - [x] Recent files: remove one, clear all, pin. **[S]**

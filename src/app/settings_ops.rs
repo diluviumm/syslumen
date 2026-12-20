@@ -347,6 +347,22 @@ impl SyslumenApp {
                 self.save_settings_soon(cx);
             }
         }
+        // Offer a reload when the open file changed on disk (outside follow).
+        if self.loaded
+            && !self.follow
+            && !self.reload_pending
+            && let Some(path) = &self.follow_path
+            && let Some(stamp) = trace_ops::file_stamp(path)
+        {
+            match self.source_stamp {
+                None => self.source_stamp = Some(stamp),
+                Some(old) if old != stamp => {
+                    self.reload_pending = true;
+                    cx.notify();
+                }
+                _ => {}
+            }
+        }
     }
 }
 

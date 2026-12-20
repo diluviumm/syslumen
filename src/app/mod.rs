@@ -299,6 +299,10 @@ pub struct SyslumenApp {
     pending_open: Option<(Vec<PathBuf>, u64)>,
     /// Files dropped on a window that already shows a trace: replace or merge?
     pending_drop: Option<Vec<PathBuf>>,
+    /// Size and mtime of the open file when it was read, to detect changes.
+    source_stamp: Option<(u64, i64)>,
+    /// The open file changed on disk; the user can reload or ignore it.
+    reload_pending: bool,
     /// Progress and cancellation of the running open, if any.
     parse_control: Option<Arc<syslumen::model::ParseControl>>,
     /// Text typed into the Settings search box.
@@ -437,6 +441,8 @@ impl SyslumenApp {
             compare_label: None,
             pending_open: None,
             pending_drop: None,
+            source_stamp: None,
+            reload_pending: false,
             parse_control: None,
             settings_search: String::new(),
             slowest: Vec::new(),
@@ -874,6 +880,63 @@ impl Render for SyslumenApp {
                     .child("Cancel"),
                 )
         });
+        let reload_bar = self.reload_pending.then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_1()
+                .bg(rgb(palette().warning_bg))
+                .border_b_1()
+                .border_color(rgb(palette().warning_border))
+                .text_xs()
+                .child("The open file changed on disk.")
+                .child(
+                    activate_button(
+                        div()
+                            .id("reload-file")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(accent()))
+                            .bg(rgb(palette().accent_bg))
+                            .hover(|style| style.bg(rgb(palette().accent_hover))),
+                        entity.clone(),
+                        !self.modal_open(),
+                        |this, cx| {
+                            this.reload_pending = false;
+                            if let Some(path) = this.follow_path.clone() {
+                                this.open_paths_now(&[path], cx);
+                            }
+                        },
+                    )
+                    .child("Reload"),
+                )
+                .child(
+                    activate_button(
+                        div()
+                            .id("ignore-reload")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        !self.modal_open(),
+                        |this, _cx| {
+                            this.reload_pending = false;
+                            this.source_stamp = this
+                                .follow_path
+                                .as_ref()
+                                .and_then(|path| trace_ops::file_stamp(path));
+                        },
+                    )
+                    .child("Ignore"),
+                )
+        });
         div()
             .id("root")
             .track_focus(&root_focus)
@@ -894,6 +957,7 @@ impl Render for SyslumenApp {
             .child(header)
             .children(confirm_bar)
             .children(drop_bar)
+            .children(reload_bar)
             .children(loading_bar)
             .children(error_banner)
             .child(body)
@@ -1663,6 +1727,18 @@ mod tests {
         window
             .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
             .unwrap();
+    }
+
+    #[test]
+    fn file_stamps_notice_a_change() {
+        let path = std::env::temp_dir().join(format!("syslumen-stamp-{}.log", std::process::id()));
+        std::fs::write(&path, "one\n").unwrap();
+        let first = trace_ops::file_stamp(&path).expect("stamp of an existing file");
+        std::fs::write(&path, "one\ntwo\n").unwrap();
+        let second = trace_ops::file_stamp(&path).expect("stamp again");
+        std::fs::remove_file(&path).unwrap();
+        assert_ne!(first, second, "size and mtime feed the stamp");
+        assert!(trace_ops::file_stamp(std::path::Path::new("/nonexistent/x")).is_none());
     }
 
     #[test]
