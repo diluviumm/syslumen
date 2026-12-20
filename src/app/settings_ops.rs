@@ -610,6 +610,7 @@ impl SyslumenApp {
                                         theme_choice == Theme::Dark,
                                         entity.clone(),
                                         |this| {
+                                            this.settings.colors.follow_system = false;
                                             this.settings.colors.theme = Theme::Dark;
                                             theme::set_theme(Theme::Dark);
                                         },
@@ -620,6 +621,7 @@ impl SyslumenApp {
                                         theme_choice == Theme::Light,
                                         entity.clone(),
                                         |this| {
+                                            this.settings.colors.follow_system = false;
                                             this.settings.colors.theme = Theme::Light;
                                             theme::set_theme(Theme::Light);
                                         },
@@ -630,6 +632,7 @@ impl SyslumenApp {
                                         theme_choice == Theme::HighContrast,
                                         entity.clone(),
                                         |this| {
+                                            this.settings.colors.follow_system = false;
                                             this.settings.colors.theme = Theme::HighContrast;
                                             theme::set_theme(Theme::HighContrast);
                                         },
@@ -640,8 +643,29 @@ impl SyslumenApp {
                                         theme_choice == Theme::ColorBlind,
                                         entity.clone(),
                                         |this| {
+                                            this.settings.colors.follow_system = false;
                                             this.settings.colors.theme = Theme::ColorBlind;
                                             theme::set_theme(Theme::ColorBlind);
+                                        },
+                                    ))
+                                    .child(chip(
+                                        "theme-follow-system",
+                                        "Follow system",
+                                        self.settings.colors.follow_system,
+                                        entity.clone(),
+                                        |this| {
+                                            this.settings.colors.follow_system =
+                                                !this.settings.colors.follow_system;
+                                            let applied = if this.settings.colors.follow_system {
+                                                theme::system_preference()
+                                                    .unwrap_or(this.settings.colors.theme)
+                                            } else {
+                                                this.settings.colors.theme
+                                            };
+                                            if this.settings.colors.follow_system {
+                                                this.settings.colors.theme = applied;
+                                            }
+                                            theme::set_theme(applied);
                                         },
                                     )),
                             ))

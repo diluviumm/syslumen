@@ -274,6 +274,29 @@ pub(super) fn set_theme(theme: Theme) {
     );
 }
 
+/// Reads the desktop's color scheme (GNOME style) and maps it to a theme.
+pub(super) fn system_preference() -> Option<Theme> {
+    let output = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_system_scheme(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// `'prefer-dark'` -> Dark, `'prefer-light'` -> Light, anything else -> None.
+fn parse_system_scheme(output: &str) -> Option<Theme> {
+    if output.contains("prefer-dark") {
+        Some(Theme::Dark)
+    } else if output.contains("prefer-light") {
+        Some(Theme::Light)
+    } else {
+        None
+    }
+}
+
 /// A translucent version of a color, for tinted chip backgrounds.
 pub(super) fn tint(color: u32) -> u32 {
     (color << 8) | 0x24
@@ -296,6 +319,14 @@ pub(super) fn parse_palette_overrides(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_system_scheme_maps_to_a_theme() {
+        assert_eq!(parse_system_scheme("'prefer-dark'\n"), Some(Theme::Dark));
+        assert_eq!(parse_system_scheme("'prefer-light'\n"), Some(Theme::Light));
+        assert_eq!(parse_system_scheme("'default'\n"), None);
+        assert_eq!(parse_system_scheme(""), None);
+    }
 
     fn luminance(color: u32) -> f32 {
         let channel = |c: u32| {

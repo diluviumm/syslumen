@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- A "Follow system" theme option reads the desktop color scheme
+  (`gsettings color-scheme`) at launch and when it is switched on.
 - The Summary tab detects retry loops: the same failing call (pid, syscall
   and errno) repeated three or more times in a row, longest first, each row
   jumping to the first event of the run.

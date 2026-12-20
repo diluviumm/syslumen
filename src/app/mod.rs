@@ -350,7 +350,12 @@ impl SyslumenApp {
         let t_max = trace.events.iter().map(|e| e.t_ns).max().unwrap_or(1);
         let p99_ns = trace_ops::p99_duration(&trace);
         let settings = Settings::load();
-        theme::set_theme(settings.colors.theme);
+        let startup_theme = if settings.colors.follow_system {
+            theme::system_preference().unwrap_or(settings.colors.theme)
+        } else {
+            settings.colors.theme
+        };
+        theme::set_theme(startup_theme);
         theme::set_overrides(parse_palette_overrides(&settings.colors.palette_overrides));
         let last_session = settings.window.last_session.clone();
         let last_window = (

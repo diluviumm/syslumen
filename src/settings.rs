@@ -222,6 +222,9 @@ impl Default for TableSettings {
 #[serde(default)]
 pub struct ColorSettings {
     pub theme: Theme,
+    /// Pick the light or dark theme from the desktop's color scheme.
+    #[serde(default)]
+    pub follow_system: bool,
     /// Color overrides per palette role, as "#rrggbb".
     pub palette_overrides: HashMap<String, String>,
 }
@@ -230,6 +233,7 @@ impl Default for ColorSettings {
     fn default() -> Self {
         Self {
             theme: Theme::Dark,
+            follow_system: false,
             palette_overrides: HashMap::new(),
         }
     }
@@ -459,6 +463,7 @@ mod tests {
             },
             colors: ColorSettings {
                 theme: Theme::Light,
+                follow_system: true,
                 palette_overrides: HashMap::from([("accent".to_owned(), "#ff0000".to_owned())]),
             },
         };

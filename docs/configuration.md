@@ -29,6 +29,7 @@ so a configuration can be backed up or shared between machines.
 | `window_width`, `window_height` | number | Last window size |
 | `window_x`, `window_y` | number | Last window position (absent until the window was moved) |
 | `theme` | `"dark"` \| `"light"` \| `"highcontrast"` \| `"colorblind"` | Base palette (`colorblind` uses the Okabe-Ito hues) |
+| `follow_system` | bool | Pick light/dark from the desktop color scheme at launch |
 | `column_widths` | number[5] | time, pid, syscall, result, duration |
 | `args_width` | number | Width of the args column |
 | `detail_width` | number | Width of the event detail pane |
