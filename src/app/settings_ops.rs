@@ -832,6 +832,7 @@ impl SyslumenApp {
                                         |this| {
                                             this.reset_columns();
                                             this.sort = None;
+                                            this.sort_secondary = None;
                                             this.query.clear();
                                             this.errors_only = false;
                                             this.min_duration_index = 0;

@@ -600,6 +600,7 @@ impl SyslumenApp {
         self.min_duration_index = 0;
         self.time_range = None;
         self.sort = None;
+        self.sort_secondary = None;
         self.zoom = 1.0;
         self.pan = 0.5;
         self.apply_filter();
@@ -677,24 +678,26 @@ impl SyslumenApp {
             .collect();
         lanes.sort_by(|a, b| b.events.len().cmp(&a.events.len()).then(a.pid.cmp(&b.pid)));
 
-        if let Some((column, ascending)) = self.sort {
+        if self.sort.is_some() || self.sort_secondary.is_some() {
             let events = &self.trace.events;
             let text = self.trace.text.as_str();
+            let keys: Vec<(SortColumn, bool)> =
+                self.sort.into_iter().chain(self.sort_secondary).collect();
             visible.sort_by(|&a, &b| {
                 let ea = &events[a as usize];
                 let eb = &events[b as usize];
-                let ordering = match column {
-                    SortColumn::Time => ea.t_ns.cmp(&eb.t_ns),
-                    SortColumn::Pid => ea.pid.cmp(&eb.pid),
-                    SortColumn::Syscall => ea.name.as_str(text).cmp(eb.name.as_str(text)),
-                    SortColumn::Result => ret_key(&ea.ret).cmp(&ret_key(&eb.ret)),
-                    SortColumn::Duration => ea.dur_ns.unwrap_or(0).cmp(&eb.dur_ns.unwrap_or(0)),
-                };
-                if ascending {
-                    ordering
-                } else {
-                    ordering.reverse()
+                for (column, ascending) in &keys {
+                    let ordering = compare_events(*column, ea, eb, text);
+                    let ordering = if *ascending {
+                        ordering
+                    } else {
+                        ordering.reverse()
+                    };
+                    if ordering != std::cmp::Ordering::Equal {
+                        return ordering;
+                    }
                 }
+                std::cmp::Ordering::Equal
             });
         }
 
@@ -817,6 +820,23 @@ pub(super) struct FilterSnapshot {
     min_duration_index: usize,
     custom_duration: Option<u64>,
     sort: Option<(SortColumn, bool)>,
+    sort_secondary: Option<(SortColumn, bool)>,
+}
+
+/// Orders two events by one sort column; ties are left to the next key.
+pub(super) fn compare_events(
+    column: SortColumn,
+    a: &Event,
+    b: &Event,
+    text: &str,
+) -> std::cmp::Ordering {
+    match column {
+        SortColumn::Time => a.t_ns.cmp(&b.t_ns),
+        SortColumn::Pid => a.pid.cmp(&b.pid),
+        SortColumn::Syscall => a.name.as_str(text).cmp(b.name.as_str(text)),
+        SortColumn::Result => ret_key(&a.ret).cmp(&ret_key(&b.ret)),
+        SortColumn::Duration => a.dur_ns.unwrap_or(0).cmp(&b.dur_ns.unwrap_or(0)),
+    }
 }
 
 impl SyslumenApp {
@@ -830,6 +850,7 @@ impl SyslumenApp {
             min_duration_index: self.min_duration_index,
             custom_duration: self.custom_duration,
             sort: self.sort,
+            sort_secondary: self.sort_secondary,
         };
         // A new filter after going back drops the redo entries.
         self.filter_history.truncate(self.filter_history_pos);
@@ -872,6 +893,7 @@ impl SyslumenApp {
         self.min_duration_index = snapshot.min_duration_index;
         self.custom_duration = snapshot.custom_duration;
         self.sort = snapshot.sort;
+        self.sort_secondary = snapshot.sort_secondary;
         self.restoring_history = true;
         self.apply_filter();
         self.restoring_history = false;

@@ -9,46 +9,53 @@ impl SyslumenApp {
         id: &'static str,
         label: &'static str,
         column: SortColumn,
-        sort: Option<(SortColumn, bool)>,
+        sorts: [Option<(SortColumn, bool)>; 2],
         width: f32,
         right: bool,
     ) -> impl IntoElement {
-        let marker = match sort {
-            Some((active, ascending)) if active == column => {
+        let marker = match sorts {
+            [Some((active, ascending)), _] if active == column => {
                 if ascending {
                     " ^"
                 } else {
                     " v"
                 }
             }
+            [_, Some((active, ascending))] if active == column => {
+                if ascending {
+                    " ^2"
+                } else {
+                    " v2"
+                }
+            }
             _ => "",
         };
-        let mut cell = activate_button(
-            div()
-                .id(id)
-                .w(px(width))
-                .flex_shrink_0()
-                .truncate()
-                .rounded_sm()
-                .hover(|style| style.bg(rgb(palette().surface)))
-                .tooltip(Self::tooltip_builder(tip))
-                .tooltip_show_delay(Self::tooltip_delay()),
-            entity.clone(),
-            true,
-            move |this, _cx| {
-                this.sort = match this.sort {
-                    Some((active, ascending)) if active == column => {
-                        if ascending {
-                            Some((column, false))
-                        } else {
-                            None
-                        }
-                    }
-                    _ => Some((column, true)),
-                };
-                this.apply_filter();
-            },
-        );
+        let mut cell = div()
+            .id(id)
+            .w(px(width))
+            .flex_shrink_0()
+            .truncate()
+            .rounded_sm()
+            .tab_stop(true)
+            .focus(|style| style.border_color(rgb(accent())))
+            .hover(|style| style.bg(rgb(palette().surface)))
+            .tooltip(Self::tooltip_builder(tip))
+            .tooltip_show_delay(Self::tooltip_delay())
+            .role(Role::Button)
+            .aria_label(format!(
+                "{label} column: click to sort, shift-click as the second key"
+            ))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    this.cycle_sort(column, event.modifiers.shift, cx);
+                }),
+            )
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    this.cycle_sort(column, false, cx);
+                }
+            }));
         if right {
             cell = cell.text_right();
         }
@@ -130,6 +137,7 @@ impl SyslumenApp {
         );
         let duration_tip = self.tip("How long the call took (strace -T). Click to sort.", cx);
         let sort = self.sort;
+        let secondary = self.sort_secondary;
         let column_header = div()
             .w_full()
             .flex()
@@ -148,7 +156,7 @@ impl SyslumenApp {
                 "col-time",
                 "time",
                 SortColumn::Time,
-                sort,
+                [sort, secondary],
                 widths[0],
                 false,
             ))
@@ -159,7 +167,7 @@ impl SyslumenApp {
                 "col-pid",
                 "pid",
                 SortColumn::Pid,
-                sort,
+                [sort, secondary],
                 widths[1],
                 true,
             ))
@@ -170,7 +178,7 @@ impl SyslumenApp {
                 "col-syscall",
                 "syscall",
                 SortColumn::Syscall,
-                sort,
+                [sort, secondary],
                 widths[2],
                 false,
             ))
@@ -193,7 +201,7 @@ impl SyslumenApp {
                 "col-result",
                 "result",
                 SortColumn::Result,
-                sort,
+                [sort, secondary],
                 widths[3],
                 true,
             ))
@@ -204,7 +212,7 @@ impl SyslumenApp {
                 "col-duration",
                 "duration",
                 SortColumn::Duration,
-                sort,
+                [sort, secondary],
                 widths[4],
                 true,
             ));

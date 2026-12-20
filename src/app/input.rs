@@ -196,6 +196,40 @@ impl SyslumenApp {
         cx.notify();
     }
 
+    /// Cycles a column through ascending, descending and off. With shift the
+    /// column becomes the secondary key instead of the primary one.
+    pub(super) fn cycle_sort(&mut self, column: SortColumn, shift: bool, cx: &mut Context<Self>) {
+        let secondary = shift && self.sort.is_some();
+        let current = if secondary {
+            self.sort_secondary
+        } else {
+            self.sort
+        };
+        let next = match current {
+            Some((active, ascending)) if active == column => {
+                if ascending {
+                    Some((column, false))
+                } else {
+                    None
+                }
+            }
+            _ => Some((column, true)),
+        };
+        if secondary {
+            self.sort_secondary = next;
+        } else {
+            self.sort = next;
+        }
+        // The secondary key only makes sense behind a primary one, and never
+        // repeats it.
+        let primary = self.sort.map(|(column, _)| column);
+        if primary.is_none() || self.sort_secondary.map(|(column, _)| column) == primary {
+            self.sort_secondary = None;
+        }
+        self.apply_filter();
+        cx.notify();
+    }
+
     /// Left click on a table row: a plain click selects, ctrl toggles the row
     /// in the multi selection and shift extends from the anchor over the
     /// visible order.

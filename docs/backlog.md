@@ -51,7 +51,7 @@ Nothing here is a promise; it is the pool to pick from.
   the real feature if wanted.
 - [x] Filter history (back/forward). **[S]**
 - [ ] Column chooser: show, hide and reorder columns. **[M]**
-- [ ] Multi-column sort (secondary key). **[M]**
+- [x] Multi-column sort (secondary key). **[M]**
 - [ ] Frozen columns on horizontal scroll. **[M]**
 - [x] Right-click context menu on a row (bookmark, copy, filter by pid). **[M]**
 - [x] Multi-row selection and bulk copy/bookmark. **[M]**

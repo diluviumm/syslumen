@@ -315,6 +315,7 @@ pub struct SyslumenApp {
     timeline_brush: std::rc::Rc<std::cell::Cell<Option<(f32, f32)>>>,
     context_menu: Option<(usize, f32, f32)>,
     multi: HashSet<usize>,
+    sort_secondary: Option<(SortColumn, bool)>,
     hovered: Option<usize>,
     resizing: Option<(usize, f32)>,
     show_export_menu: bool,
@@ -455,6 +456,7 @@ impl SyslumenApp {
             timeline_brush: std::rc::Rc::new(std::cell::Cell::new(None)),
             context_menu: None,
             multi: HashSet::new(),
+            sort_secondary: None,
             hovered: None,
             resizing: None,
             show_export_menu: false,
@@ -543,7 +545,7 @@ impl SyslumenApp {
 
     fn nearest_event(&self, time_ns: f64) -> Option<usize> {
         let events = &self.trace.events;
-        if self.sort.is_none() {
+        if self.sort.is_none() && self.sort_secondary.is_none() {
             // The visible list follows trace order, which is chronological,
             // so the nearest event sits on one side of the insertion point.
             let at = self
@@ -2929,6 +2931,28 @@ mod tests {
         assert_eq!(
             super::input::selection_range(&visible, 5, 9),
             Vec::<usize>::new()
+        );
+    }
+
+    #[test]
+    fn secondary_sort_orders_ties() {
+        let trace = syslumen::model::parse(
+            "1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000010>\n2 10:00:00.000010 write(1, \"y\", 1) = 1 <0.000002>\n1 10:00:00.000020 write(1, \"z\", 1) = 1 <0.000005>\n",
+        );
+        let text = trace.text.as_str();
+        let [a, b, c] = [&trace.events[0], &trace.events[1], &trace.events[2]];
+        // Same pid: the pid key ties and the duration key decides.
+        assert_eq!(
+            trace_ops::compare_events(SortColumn::Pid, a, c, text),
+            std::cmp::Ordering::Equal
+        );
+        assert_eq!(
+            trace_ops::compare_events(SortColumn::Duration, a, c, text),
+            std::cmp::Ordering::Greater
+        );
+        assert_eq!(
+            trace_ops::compare_events(SortColumn::Pid, a, b, text),
+            std::cmp::Ordering::Less
         );
     }
 

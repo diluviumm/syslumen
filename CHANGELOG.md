@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Sorting takes a second key: shift-click a column header (it shows `^2`/`v2`)
+  and the filter history restores both keys.
 - The detail pane decodes numeric signal arguments and access(2) modes as
   well as open flags.
 - Rows support a multi selection (ctrl-click toggles, shift-click extends);
