@@ -1534,6 +1534,20 @@ mod tests {
     }
 
     #[test]
+    fn first_path_arg_skips_relative_arguments() {
+        assert_eq!(
+            trace_ops::first_path_arg("AT_FDCWD, \"/etc/ld.so.cache\", O_RDONLY"),
+            Some("/etc/ld.so.cache")
+        );
+        assert_eq!(trace_ops::first_path_arg("3, \"x\", 1"), None);
+        assert_eq!(
+            trace_ops::first_path_arg("\"rel.txt\", \"/abs/file\""),
+            Some("/abs/file")
+        );
+        assert_eq!(trace_ops::first_path_arg("no strings here"), None);
+    }
+
+    #[test]
     fn tab_names_round_trip() {
         for tab in [
             Tab::Events,

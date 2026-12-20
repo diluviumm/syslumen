@@ -12,6 +12,7 @@ impl SyslumenApp {
         let bookmark_tip = self.tip("Bookmark this event, or press b while it is selected.", cx);
         let close_tip = self.tip("Close the detail panel.", cx);
         let field_tip = self.tip("Click to copy this value.", cx);
+        let open_tip = self.tip("Open this file with the default application.", cx);
         let index = self.selected?;
         let event = self.trace.events.get(index)?;
         let bookmarked = self.bookmarks.contains(&index);
@@ -55,6 +56,7 @@ impl SyslumenApp {
             },
             _ => Self::ret_text(event, text),
         };
+        let open_target = trace_ops::first_path_arg(event.args.as_str(text)).map(str::to_owned);
         let field = {
             let entity = entity.clone();
             let tip = field_tip.clone();
@@ -185,6 +187,31 @@ impl SyslumenApp {
                                     "copy"
                                 }),
                             )
+                            .children(open_target.map(|path| {
+                                activate_button(
+                                    div()
+                                        .id("open-path")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(rgb(palette().button))
+                                        .bg(rgba(tint(palette().cat_net)))
+                                        .text_color(rgb(palette().button))
+                                        .text_xs()
+                                        .hover(|style| style.bg(rgb(palette().hover)))
+                                        .tooltip(Self::tooltip_builder(open_tip))
+                                        .tooltip_show_delay(Self::tooltip_delay()),
+                                    entity.clone(),
+                                    !self.modal_open(),
+                                    move |_this, _cx| {
+                                        let _ = std::process::Command::new("xdg-open")
+                                            .arg(&path)
+                                            .spawn();
+                                    },
+                                )
+                                .child("open")
+                            }))
                             .child(
                                 activate_button(
                                     div()

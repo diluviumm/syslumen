@@ -901,6 +901,21 @@ pub(super) fn process_names(trace: &Trace) -> HashMap<u32, String> {
     names
 }
 
+/// The first absolute path argument of a call, if any.
+pub(super) fn first_path_arg(args: &str) -> Option<&str> {
+    let mut rest = args;
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        let end = after.find('"')?;
+        let candidate = &after[..end];
+        if candidate.starts_with('/') {
+            return Some(candidate);
+        }
+        rest = &after[end + 1..];
+    }
+    None
+}
+
 /// The 99th percentile of the event durations, sampled for huge traces so
 /// the cost stays flat.
 pub(super) fn p99_duration(trace: &Trace) -> u64 {

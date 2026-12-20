@@ -52,7 +52,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Command palette (fuzzy action search). **[M]**
 - [ ] Undo/redo for filter and sort state. **[M]**
 - [x] Copy the detail fields individually. **[S]**
-- [ ] Open the file a syscall touched with xdg-open. **[S]**
+- [x] Open the file a syscall touched with xdg-open. **[S]**
 
 ## Timeline, Summary, Diff and Flame
 
