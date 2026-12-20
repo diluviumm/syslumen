@@ -27,7 +27,11 @@ Nothing here is a promise; it is the pool to pick from.
 
 - [x] Decode numeric `open`/`openat` flags (`0x241` -> `O_WRONLY|O_CREAT|O_TRUNC`)
       in the detail pane.
-- [ ] Decode structs and signal names in the arguments. **[M]**
+- [x] Decode structs and signal names in the arguments. **[M]**
+      Done: numeric signals (kill, tkill, tgkill, rt_sigqueueinfo,
+      pidfd_send_signal) and access(2)/faccessat modes in the detail pane.
+      Struct fields are printed by strace itself when it can; pointer
+      arguments cannot be dereferenced from a trace alone.
 - [x] Slow-call outliers: calls above p99 highlighted in the table. **[S]**
 - [x] Wall-time attribution: blocked (futex, poll, nanosleep) vs working time. **[M]**
 - [x] Latency histogram per syscall, not only p95. **[M]**

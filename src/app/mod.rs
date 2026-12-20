@@ -1830,6 +1830,43 @@ mod tests {
     }
 
     #[test]
+    fn signals_and_access_modes_are_decoded() {
+        assert_eq!(
+            trace_ops::decoded_signal("kill", "1234, 15").as_deref(),
+            Some("SIGTERM")
+        );
+        assert_eq!(
+            trace_ops::decoded_signal("tgkill", "1234, 1234, 9").as_deref(),
+            Some("SIGKILL")
+        );
+        assert_eq!(
+            trace_ops::decoded_signal("kill", "1234, 0"),
+            None,
+            "signal 0 only probes the process"
+        );
+        assert_eq!(trace_ops::decoded_signal("read", "3, \"x\", 1"), None);
+        assert_eq!(
+            trace_ops::decoded_access_mode("access", "\"/etc\", 6").as_deref(),
+            Some("R_OK|W_OK")
+        );
+        assert_eq!(
+            trace_ops::decoded_access_mode("access", "\"/etc\", 0").as_deref(),
+            Some("F_OK")
+        );
+        // Already symbolic: nothing to decode.
+        assert_eq!(
+            trace_ops::decoded_access_mode("access", "\"/etc\", R_OK"),
+            None
+        );
+        // A faccessat2 mode is read at index 2, not the flags at index 3.
+        assert_eq!(
+            trace_ops::decoded_access_mode("faccessat2", "AT_FDCWD, \"/a\", 4, AT_EACCESS")
+                .as_deref(),
+            Some("R_OK")
+        );
+    }
+
+    #[test]
     fn wall_time_separates_waiting_from_working() {
         let trace = syslumen::model::parse(
             "1 10:00:00.000000 futex(0x1, FUTEX_WAIT, 0, NULL) = 0 <0.000010>\n\

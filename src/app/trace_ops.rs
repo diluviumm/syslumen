@@ -1178,6 +1178,111 @@ pub(super) fn decoded_flags(name: &str, args: &str) -> Option<String> {
     Some(decode_open_flags(value))
 }
 
+/// Decodes a signal number into its name.
+pub(super) fn decode_signal(value: i64) -> Option<String> {
+    const SIGNALS: &[(i64, &str)] = &[
+        (1, "SIGHUP"),
+        (2, "SIGINT"),
+        (3, "SIGQUIT"),
+        (4, "SIGILL"),
+        (5, "SIGTRAP"),
+        (6, "SIGABRT"),
+        (7, "SIGBUS"),
+        (8, "SIGFPE"),
+        (9, "SIGKILL"),
+        (10, "SIGUSR1"),
+        (11, "SIGSEGV"),
+        (12, "SIGUSR2"),
+        (13, "SIGPIPE"),
+        (14, "SIGALRM"),
+        (15, "SIGTERM"),
+        (16, "SIGSTKFLT"),
+        (17, "SIGCHLD"),
+        (18, "SIGCONT"),
+        (19, "SIGSTOP"),
+        (20, "SIGTSTP"),
+        (21, "SIGTTIN"),
+        (22, "SIGTTOU"),
+        (23, "SIGURG"),
+        (24, "SIGXCPU"),
+        (25, "SIGXFSZ"),
+        (26, "SIGVTALRM"),
+        (27, "SIGPROF"),
+        (28, "SIGWINCH"),
+        (29, "SIGIO"),
+        (30, "SIGPWR"),
+        (31, "SIGSYS"),
+    ];
+    if value == 0 {
+        return None; // kill(pid, 0) only checks that the process exists
+    }
+    if let Some((_, name)) = SIGNALS.iter().find(|(number, _)| *number == value) {
+        return Some((*name).to_owned());
+    }
+    (32..=64)
+        .contains(&value)
+        .then(|| format!("SIGRT+{}", value - 32))
+}
+
+/// The decoded signal argument of a signal-sending call, when numeric.
+pub(super) fn decoded_signal(name: &str, args: &str) -> Option<String> {
+    let tokens = top_level_tokens(args);
+    let index = match name {
+        "kill" | "tkill" | "rt_sigqueueinfo" | "pidfd_send_signal" => 1,
+        "tgkill" => 2,
+        _ => return None,
+    };
+    let token = tokens.get(index)?;
+    let value: i64 = match token.strip_prefix("0x") {
+        Some(hex) => i64::from_str_radix(hex, 16).ok()?,
+        None => token.parse().ok()?,
+    };
+    decode_signal(value)
+}
+
+/// The decoded access(2) mode, when it was printed as a number.
+pub(super) fn decoded_access_mode(name: &str, args: &str) -> Option<String> {
+    let tokens = top_level_tokens(args);
+    let index = match name {
+        "access" => 1,
+        "faccessat" | "faccessat2" => 2,
+        _ => return None,
+    };
+    let mode: u64 = tokens.get(index)?.parse().ok()?;
+    if mode > 7 {
+        return None;
+    }
+    let mut parts = Vec::new();
+    if mode & 4 != 0 {
+        parts.push("R_OK");
+    }
+    if mode & 2 != 0 {
+        parts.push("W_OK");
+    }
+    if mode & 1 != 0 {
+        parts.push("X_OK");
+    }
+    if parts.is_empty() {
+        parts.push("F_OK");
+    }
+    Some(parts.join("|"))
+}
+
+/// The extra decoded fields the detail pane shows for a call.
+pub(super) fn decoded_extras(name: &str, args: &str) -> Vec<(&'static str, String)> {
+    let mut extras = Vec::new();
+    if let Some(flags) = decoded_flags(name, args) {
+        extras.push(("Flags decoded", flags));
+    }
+    if let Some(signal) = decoded_signal(name, args) {
+        extras.push(("Signal decoded", signal));
+    }
+    if let Some(mode) = decoded_access_mode(name, args) {
+        extras.push(("Mode decoded", mode));
+    }
+    extras
+}
+
 /// The first absolute path argument of a call, if any.
 pub(super) fn first_path_arg(args: &str) -> Option<&str> {
     let mut rest = args;
