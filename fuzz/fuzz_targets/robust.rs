@@ -47,6 +47,19 @@ fuzz_target!(|data: &[u8]| {
         }
     }
 
+    // The flame graph: the root values must add up to the reported total.
+    let (frames, total_ns, stacks) = syslumen::model::flame::build(&trace);
+    assert!(stacks <= trace.events.len());
+    let root_sum: u64 = frames.iter().map(|node| node.value_ns).sum();
+    assert!(root_sum <= total_ns, "the flame roots exceed the total time");
+    let mut pending: Vec<&syslumen::model::FlameNode> = frames.iter().collect();
+    while let Some(node) = pending.pop() {
+        pending.extend(node.children.iter());
+        for child in &node.children {
+            assert!(child.value_ns <= node.value_ns, "a child is wider than its parent");
+        }
+    }
+
     // Parsing the first half and appending the rest must account every line.
     // The contract is that append starts on a line boundary and a trailing
     // partial line is intentionally kept pending, so both halves must end

@@ -1,5 +1,6 @@
 pub mod event;
 pub mod fds;
+pub mod flame;
 pub mod parser;
 mod perf;
 pub mod proctree;
@@ -11,6 +12,7 @@ pub use event::{
     errno_description,
 };
 pub use fds::{FdReport, FdTable};
+pub use flame::{FlameData, FlameNode};
 pub use parser::{
     AppendState, ParseControl, parse, parse_file, parse_file_with_control, parse_many,
     parse_with_control,

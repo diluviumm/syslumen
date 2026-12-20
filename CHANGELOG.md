@@ -83,8 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
-- The process-tree and fd aggregations live in the library
-  (`syslumen::model::proctree` and `::fds`), so the robust fuzz target
+- The process-tree, fd and flame aggregations live in the library
+  (`syslumen::model::{proctree, fds, flame}`), so the robust fuzz target
   covers them.
 - The README has a walkthrough with a real strace command and its real
   `--summary` output.
