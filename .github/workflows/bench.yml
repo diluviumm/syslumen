@@ -1,0 +1,29 @@
+name: Bench
+
+on:
+  schedule:
+    # Weekly, Monday 03:00 UTC.
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    # Shared runners are noisy, so a regression is reported, not blocking.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libvulkan-dev libfontconfig1-dev libfreetype-dev \
+            libssl-dev pkg-config
+      - name: Benchmarks
+        run: cargo bench --bench parser -- --output-format bencher > bench.log
+      - name: Regression check
+        run: python3 benches/check_regression.py bench.log

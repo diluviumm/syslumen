@@ -8,6 +8,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- A benchmark regression check: `benches/check_regression.py` compares the
+  parser benches with `benches/baseline.txt`, run weekly (advisory) by the
+  `Bench` workflow.
 - An optional `file` column (off by default, enabled in Settings) shows which
   merged trace each event came from.
 - The table columns can be shown, hidden and reordered from Settings; a

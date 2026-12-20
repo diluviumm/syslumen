@@ -149,7 +149,9 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Mutation testing in CI: a weekly `mutants.yml` runs cargo-mutants on the
       library (29 mutants on `stack.rs`: 25 caught, 3 semantically minor
       survivors).
-- [ ] Benchmark regression check in CI. **[L]**
+- [x] Benchmark regression check in CI. **[L]** `benches/check_regression.py`
+      compares a bench run with `benches/baseline.txt` (25% tolerance); the
+      weekly `Bench` workflow runs it advisably (shared runners are noisy).
 
 ## Packaging and docs
 

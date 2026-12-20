@@ -109,6 +109,10 @@ Micro-benchmarks (`cargo bench --bench parser`, release build):
 | summary over 100k events | 2.4 ms |
 | lane grouping over 100k events | 1.4 ms |
 
+`benches/check_regression.py <bench.log>` compares a run with
+`benches/baseline.txt` (25% tolerance by default); the weekly `Bench`
+workflow runs it as an advisory check because shared runners are noisy.
+
 ## Known limits
 
 - Timestamps are required (`-tt`, `-ttt` or `-r`); lines without one cannot be

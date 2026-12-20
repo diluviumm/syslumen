@@ -1,0 +1,8 @@
+# Parser benchmark baseline: name=nanoseconds per iteration.
+# Measured with `cargo bench --bench parser -- --output-format bencher`.
+# This is machine-specific: rerun the benchmarks and update it on the machine
+# whose numbers matter. The CI job that uses it is advisory because shared
+# runners are noisy.
+parse 100k lines=17056541
+summary 100k lines=2626510
+lane grouping 100k events=1091004
