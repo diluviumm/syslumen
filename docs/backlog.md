@@ -50,7 +50,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Multi-row selection and bulk copy/bookmark. **[M]**
 - [x] `g`/`G` and page up/down navigation. **[S]**
 - [x] Command palette (fuzzy action search). **[M]**
-- [ ] Undo/redo for filter and sort state. **[M]**
+- [x] Undo/redo for filter and sort state. **[M]**
 - [x] Copy the detail fields individually. **[S]**
 - [x] Open the file a syscall touched with xdg-open. **[S]**
 

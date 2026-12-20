@@ -776,6 +776,7 @@ pub(super) struct FilterSnapshot {
     time_range: Option<(u64, u64)>,
     min_duration_index: usize,
     custom_duration: Option<u64>,
+    sort: Option<(SortColumn, bool)>,
 }
 
 impl SyslumenApp {
@@ -788,6 +789,7 @@ impl SyslumenApp {
             time_range: self.time_range,
             min_duration_index: self.min_duration_index,
             custom_duration: self.custom_duration,
+            sort: self.sort,
         };
         // A new filter after going back drops the redo entries.
         self.filter_history.truncate(self.filter_history_pos);
@@ -829,6 +831,7 @@ impl SyslumenApp {
         self.time_range = snapshot.time_range;
         self.min_duration_index = snapshot.min_duration_index;
         self.custom_duration = snapshot.custom_duration;
+        self.sort = snapshot.sort;
         self.restoring_history = true;
         self.apply_filter();
         self.restoring_history = false;

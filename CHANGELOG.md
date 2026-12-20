@@ -8,6 +8,7 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The filter history (alt+left / alt+right) also restores the table sort.
 - A command palette (ctrl+k) with fuzzy search over the actions: switch
   tabs, toggle the filters and follow, reset the filter, open a trace,
   export, settings, help and the welcome screen.

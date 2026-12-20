@@ -1663,6 +1663,11 @@ mod tests {
                 app.apply_filter();
                 app.filter_history_forward(cx);
                 assert_eq!(app.query, "write");
+                // The sort is part of the history too.
+                app.sort = Some((SortColumn::Duration, true));
+                app.apply_filter();
+                app.filter_history_back(cx);
+                assert_eq!(app.sort, None, "the sort before the change is back");
             })
             .unwrap();
     }
