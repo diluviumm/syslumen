@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Right-clicking a row opens a menu: bookmark, copy the raw line or the
+  arguments, filter by pid or syscall (Escape or a click elsewhere closes it).
 - Dragging a range on the timeline filters to it; a short drag still selects
   the nearest event.
 - The timeline zooms with the wheel around the cursor: the time under the

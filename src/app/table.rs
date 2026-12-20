@@ -274,6 +274,25 @@ impl SyslumenApp {
                                     });
                                 }
                             })
+                            .on_mouse_down(MouseButton::Right, {
+                                let entity = entity.clone();
+                                move |event: &MouseDownEvent, _, cx| {
+                                    entity.update(cx, |this, cx| {
+                                        this.selected = Some(event_index);
+                                        this.note_buffer = this
+                                            .notes
+                                            .get(&event_index)
+                                            .cloned()
+                                            .unwrap_or_default();
+                                        this.context_menu = Some((
+                                            event_index,
+                                            event.position.x.as_f32(),
+                                            event.position.y.as_f32(),
+                                        ));
+                                        cx.notify();
+                                    });
+                                }
+                            })
                             // Tabbing into the table focuses the first row (or the
                             // selected one); make that focus select the event.
                             .on_key_down({
@@ -392,6 +411,126 @@ impl SyslumenApp {
                             .into_any_element()
                     }),
             )
+            .into_any_element()
+    }
+
+    /// The right-click menu of an event row: bookmark, copy, filter.
+    pub(super) fn render_context_menu(
+        &mut self,
+        entity: Entity<Self>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some((index, x, y)) = self.context_menu else {
+            return div().into_any_element();
+        };
+        let Some(event) = self.trace.events.get(index) else {
+            return div().into_any_element();
+        };
+        let source = self.trace.text.as_str();
+        let raw = event.raw.as_str(source).to_owned();
+        let args = event.args.as_str(source).to_owned();
+        let pid = event.pid;
+        let syscall = event.name.as_str(source).to_owned();
+        let bookmarked = self.bookmarks.contains(&index);
+
+        let entry = |id: &'static str, label: &str| {
+            div()
+                .id(id)
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .text_xs()
+                .text_color(rgb(text()))
+                .hover(|style| style.bg(rgb(palette().hover)))
+                .role(Role::Button)
+                .aria_label(label.to_owned())
+                .child(label.to_owned())
+        };
+        let close = |this: &mut Self| this.context_menu = None;
+
+        let menu = div()
+            .absolute()
+            .left(px(x.max(8.0)))
+            .top(px(y.max(8.0)))
+            .w(px(230.))
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_1()
+            .rounded_md()
+            .bg(rgb(panel()))
+            .border_1()
+            .border_color(rgb(border()))
+            .child(activate_button(
+                entry(
+                    "ctx-bookmark",
+                    if bookmarked {
+                        "Remove bookmark"
+                    } else {
+                        "Bookmark"
+                    },
+                ),
+                entity.clone(),
+                true,
+                move |this, cx| {
+                    this.toggle_bookmark(index, cx);
+                    close(this);
+                    cx.notify();
+                },
+            ))
+            .child(activate_button(
+                entry("ctx-copy-raw", "Copy raw line"),
+                entity.clone(),
+                true,
+                move |this, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(raw.clone()));
+                    close(this);
+                    cx.notify();
+                },
+            ))
+            .child(activate_button(
+                entry("ctx-copy-args", "Copy arguments"),
+                entity.clone(),
+                true,
+                move |this, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(args.clone()));
+                    close(this);
+                    cx.notify();
+                },
+            ))
+            .child(activate_button(
+                entry("ctx-filter-pid", "Filter by pid"),
+                entity.clone(),
+                true,
+                move |this, cx| {
+                    this.set_filter(&format!("pid:{pid}"), false, None);
+                    close(this);
+                    cx.notify();
+                },
+            ))
+            .child(activate_button(
+                entry("ctx-filter-syscall", "Filter by syscall"),
+                entity,
+                true,
+                move |this, cx| {
+                    this.set_filter(&syscall, false, None);
+                    close(this);
+                    cx.notify();
+                },
+            ));
+
+        // A full-window backdrop: any click outside the menu dismisses it.
+        div()
+            .absolute()
+            .inset_0()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.context_menu = None;
+                    cx.notify();
+                }),
+            )
+            .child(menu)
             .into_any_element()
     }
 }

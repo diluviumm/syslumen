@@ -313,6 +313,7 @@ pub struct SyslumenApp {
     errno_counts: Vec<(String, usize)>,
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
     timeline_brush: std::rc::Rc<std::cell::Cell<Option<(f32, f32)>>>,
+    context_menu: Option<(usize, f32, f32)>,
     hovered: Option<usize>,
     resizing: Option<(usize, f32)>,
     show_export_menu: bool,
@@ -451,6 +452,7 @@ impl SyslumenApp {
             errno_counts: Vec::new(),
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
             timeline_brush: std::rc::Rc::new(std::cell::Cell::new(None)),
+            context_menu: None,
             hovered: None,
             resizing: None,
             show_export_menu: false,
@@ -984,6 +986,11 @@ impl Render for SyslumenApp {
             } else {
                 None
             })
+            .children(if self.context_menu.is_some() {
+                Some(self.render_context_menu(entity.clone(), cx))
+            } else {
+                None
+            })
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 if paths.paths().is_empty() {
                     return;
@@ -1183,12 +1190,13 @@ mod tests {
             SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
         });
         let handle = gpui::AnyWindowHandle::from(window);
-        for overlay in 0..3 {
+        for overlay in 0..4 {
             window
                 .update(cx, |app, _, _| {
                     app.show_help = overlay == 0;
                     app.show_settings = overlay == 1;
                     app.show_export_menu = overlay == 2;
+                    app.context_menu = (overlay == 3).then_some((0, 40.0, 40.0));
                 })
                 .unwrap();
             cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))

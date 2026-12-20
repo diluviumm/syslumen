@@ -49,7 +49,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Column chooser: show, hide and reorder columns. **[M]**
 - [ ] Multi-column sort (secondary key). **[M]**
 - [ ] Frozen columns on horizontal scroll. **[M]**
-- [ ] Right-click context menu on a row (bookmark, copy, filter by pid). **[M]**
+- [x] Right-click context menu on a row (bookmark, copy, filter by pid). **[M]**
 - [ ] Multi-row selection and bulk copy/bookmark. **[M]**
 - [x] `g`/`G` and page up/down navigation. **[S]**
 - [x] Command palette (fuzzy action search). **[M]**

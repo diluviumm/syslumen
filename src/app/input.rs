@@ -245,6 +245,12 @@ impl SyslumenApp {
             self.capture_key(action, event, cx);
             return;
         }
+        // An open context menu closes on Escape before anything else.
+        if self.context_menu.is_some() && event.keystroke.key.as_str() == "escape" {
+            self.context_menu = None;
+            cx.notify();
+            return;
+        }
         // The command palette owns the keyboard while it is open.
         if self.show_palette {
             self.on_palette_key(event, cx);
