@@ -1,6 +1,7 @@
 pub mod event;
 pub mod parser;
 mod perf;
+pub mod proctree;
 pub mod stack;
 pub mod summary;
 
@@ -12,5 +13,6 @@ pub use parser::{
     AppendState, ParseControl, parse, parse_file, parse_file_with_control, parse_many,
     parse_with_control,
 };
+pub use proctree::ProcessNode;
 pub use stack::{StackFrame, parse_stack};
 pub use summary::{NameAgg, Summary};

@@ -83,6 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- The process-tree aggregation lives in the library
+  (`syslumen::model::proctree`), so the robust fuzz target covers it.
 - The README has a walkthrough with a real strace command and its real
   `--summary` output.
 - Keyboard focus is consistent: every focusable control keeps the accent

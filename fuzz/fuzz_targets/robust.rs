@@ -28,6 +28,16 @@ fuzz_target!(|data: &[u8]| {
         }
     }
 
+    // The process tree must never panic and must not invent events.
+    let tree = syslumen::model::proctree::build(&trace);
+    let mut pending: Vec<&syslumen::model::ProcessNode> = tree.iter().collect();
+    let mut counted = 0usize;
+    while let Some(node) = pending.pop() {
+        counted += node.events;
+        pending.extend(node.children.iter());
+    }
+    assert!(counted <= trace.events.len(), "the process tree invented events");
+
     // Parsing the first half and appending the rest must account every line.
     // The contract is that append starts on a line boundary and a trailing
     // partial line is intentionally kept pending, so both halves must end

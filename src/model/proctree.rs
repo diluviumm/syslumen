@@ -2,15 +2,18 @@
 //!
 //! strace -f prints a `clone(...) = <child>` (or fork/vfork) line in the
 //! parent thread right before the child's first line, so the return value
-//! tells us who spawned whom. Threads appear as separate pids, like
-//! everywhere else in the app.
+//! tells us who spawned whom. Threads appear as separate pids.
 
-use super::*;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use super::event::{EventKind, Ret, Trace};
 
 /// One process (or thread) and its children.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct ProcessNode {
+pub struct ProcessNode {
+    /// The process (thread) id.
     pub pid: u32,
+    /// How many trace lines belong to it.
     pub events: usize,
     /// Signal events delivered to this pid.
     pub signals: usize,
@@ -18,17 +21,18 @@ pub(super) struct ProcessNode {
     pub exited: bool,
     /// The program of its first execve, if any.
     pub executable: Option<String>,
+    /// Processes it spawned (or threads it created).
     pub children: Vec<ProcessNode>,
 }
 
 /// Builds the forest of processes, one root per pid nobody spawned.
-pub(super) fn build(trace: &Trace) -> Vec<ProcessNode> {
+pub fn build(trace: &Trace) -> Vec<ProcessNode> {
     let text = trace.text.as_str();
-    let mut events: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
+    let mut events: BTreeMap<u32, usize> = BTreeMap::new();
     let mut executables: HashMap<u32, String> = HashMap::new();
     let mut parents: HashMap<u32, u32> = HashMap::new();
     let mut signals: HashMap<u32, usize> = HashMap::new();
-    let mut exits: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    let mut exits: HashSet<u32> = HashSet::new();
     for event in &trace.events {
         *events.entry(event.pid).or_default() += 1;
         match event.kind {
@@ -54,7 +58,7 @@ pub(super) fn build(trace: &Trace) -> Vec<ProcessNode> {
     }
 
     let pids: Vec<u32> = events.keys().copied().collect();
-    let known: std::collections::BTreeSet<u32> = pids.iter().copied().collect();
+    let known: BTreeSet<u32> = pids.iter().copied().collect();
     let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
     let mut roots: Vec<u32> = Vec::new();
     for &pid in &pids {
@@ -66,10 +70,10 @@ pub(super) fn build(trace: &Trace) -> Vec<ProcessNode> {
 
     fn node(
         pid: u32,
-        events: &std::collections::BTreeMap<u32, usize>,
+        events: &BTreeMap<u32, usize>,
         executables: &HashMap<u32, String>,
         signals: &HashMap<u32, usize>,
-        exits: &std::collections::HashSet<u32>,
+        exits: &HashSet<u32>,
         children: &mut HashMap<u32, Vec<u32>>,
         depth: usize,
     ) -> ProcessNode {
@@ -143,7 +147,7 @@ mod tests {
 101 10:00:00.000030 read(3, \"x\", 1) = 1 <0.000001>
 200 10:00:00.000040 execve(\"/bin/other\", [\"other\"], 0x1) = 0 <0.000001>
 ";
-        let trace = syslumen::model::parse(text);
+        let trace = crate::model::parse(text);
         let forest = build(&trace);
         assert_eq!(forest.len(), 2);
         assert_eq!(forest[0].pid, 100);
@@ -160,7 +164,7 @@ mod tests {
 1 10:00:00.000000 clone(child_stack=NULL, flags=CLONE) = -1 EINVAL (Invalid argument) <0.000001>
 1 10:00:00.000010 clone(child_stack=NULL, flags=CLONE) = 1 <0.000001>
 ";
-        let trace = syslumen::model::parse(text);
+        let trace = crate::model::parse(text);
         let forest = build(&trace);
         assert_eq!(forest.len(), 1);
         assert_eq!(forest[0].pid, 1);
@@ -174,7 +178,7 @@ mod tests {
 1 10:00:00.000010 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED} ---
 1 10:00:00.000020 +++ exited with 0 +++
 ";
-        let trace = syslumen::model::parse(text);
+        let trace = crate::model::parse(text);
         let forest = build(&trace);
         assert_eq!(forest.len(), 1);
         assert_eq!(forest[0].signals, 1, "one signal line");

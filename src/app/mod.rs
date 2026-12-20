@@ -15,7 +15,7 @@ use gpui::{
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
-    errno_description, parse_stack,
+    errno_description, parse_stack, proctree,
 };
 
 mod cache;
@@ -31,7 +31,6 @@ mod input;
 mod keymap;
 mod palette;
 mod panels;
-mod proctree;
 mod query;
 mod settings_ops;
 mod summary;

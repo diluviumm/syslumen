@@ -112,7 +112,9 @@ Nothing here is a promise; it is the pool to pick from.
       **[M]**
 - [ ] Group the ~70 `SyslumenApp` fields into sub-structs (ui, trace, caches).
       **[M]**
-- [ ] Move fds / proctree / flame aggregation into the library so they are
+- [x] Move the proctree aggregation into the library (`model::proctree`),
+      where the robust fuzz target exercises it.
+- [ ] Move fds / flame aggregation into the library so they are
       testable without the GUI. **[M]**
 - [x] Structured logging with levels and an optional log file. **[S]**
 - [x] Document the public library API (`#![warn(missing_docs)]`). **[M]**
