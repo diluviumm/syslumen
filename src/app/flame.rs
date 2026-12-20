@@ -19,6 +19,8 @@ pub(super) struct FlameData {
 /// One merged frame and the frames it called.
 pub(super) struct FlameNode {
     pub name: String,
+    /// The module (library/binary) the frame came from, when known.
+    pub module: Option<String>,
     pub value_ns: u64,
     pub children: Vec<FlameNode>,
 }
@@ -51,15 +53,16 @@ pub(super) fn build(trace: &Trace) -> (Vec<FlameNode>, u64, usize) {
         total = total.saturating_add(duration);
         // The stack is printed innermost first; the graph is rooted at the
         // outermost frame.
-        let names: Vec<&str> = frames
+        let names: Vec<(&str, &str)> = frames
             .iter()
             .rev()
             .map(|frame| {
                 let symbol = frame.symbol.as_str(text);
+                let module = frame.module.as_str(text);
                 if symbol.is_empty() {
-                    frame.module.as_str(text)
+                    (module, module)
                 } else {
-                    symbol
+                    (symbol, module)
                 }
             })
             .collect();
@@ -69,8 +72,8 @@ pub(super) fn build(trace: &Trace) -> (Vec<FlameNode>, u64, usize) {
     (roots, total, stacks)
 }
 
-fn insert(nodes: &mut Vec<FlameNode>, names: &[&str], duration: u64) {
-    let Some((head, rest)) = names.split_first() else {
+fn insert(nodes: &mut Vec<FlameNode>, names: &[(&str, &str)], duration: u64) {
+    let Some(((head, module), rest)) = names.split_first() else {
         return;
     };
     let position = match nodes.iter().position(|node| node.name == *head) {
@@ -78,6 +81,7 @@ fn insert(nodes: &mut Vec<FlameNode>, names: &[&str], duration: u64) {
         None => {
             nodes.push(FlameNode {
                 name: (*head).to_owned(),
+                module: (!module.is_empty()).then(|| (*module).to_owned()),
                 value_ns: 0,
                 children: Vec::new(),
             });
@@ -86,6 +90,9 @@ fn insert(nodes: &mut Vec<FlameNode>, names: &[&str], duration: u64) {
     };
     let node = &mut nodes[position];
     node.value_ns = node.value_ns.saturating_add(duration);
+    if node.module.is_none() && !module.is_empty() {
+        node.module = Some((*module).to_owned());
+    }
     insert(&mut node.children, rest, duration);
 }
 
@@ -117,7 +124,7 @@ fn collect<'a>(nodes: &'a [FlameNode], depth: usize, rows: &mut Vec<Vec<&'a Flam
 impl SyslumenApp {
     pub(super) fn render_flame(
         &mut self,
-        _entity: Entity<Self>,
+        entity: Entity<Self>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let generation = self.trace_generation;
@@ -188,6 +195,19 @@ impl SyslumenApp {
         let mut rows: Vec<Vec<&FlameNode>> = Vec::new();
         collect(&data.tree, 0, &mut rows);
         let depth = rows.len();
+        let hovered = self.hovered_flame.and_then(|(level, position)| {
+            rows.get(level)
+                .and_then(|row| row.get(position))
+                .map(|node| (level, position, *node))
+        });
+        let header = match hovered {
+            Some((_, _, node)) => frame_readout(node, data.total_ns),
+            None => format!(
+                "{} stacks, {} total",
+                data.stacks,
+                Self::format_dur(Some(data.total_ns))
+            ),
+        };
 
         div()
             .id("flame")
@@ -206,11 +226,7 @@ impl SyslumenApp {
                     .text_color(rgb(muted()))
                     .border_b_1()
                     .border_color(rgb(border()))
-                    .child(format!(
-                        "{} stacks, {} total",
-                        data.stacks,
-                        Self::format_dur(Some(data.total_ns))
-                    ))
+                    .child(header)
                     .child(format!("{depth} levels - width is time")),
             )
             .child(
@@ -226,6 +242,7 @@ impl SyslumenApp {
                                 .take(MAX_PER_ROW)
                                 .enumerate()
                                 .map(|(position, node)| {
+                                    let entity = entity.clone();
                                     div()
                                         .id(format!("flame-{level}-{position}"))
                                         .flex_grow(node.value_ns as f32)
@@ -238,6 +255,19 @@ impl SyslumenApp {
                                         .px_1()
                                         .text_xs()
                                         .text_color(rgb(0x0e1116))
+                                        .on_hover(move |hovered, _, cx| {
+                                            entity.update(cx, |this, cx| {
+                                                if *hovered {
+                                                    this.hovered_flame = Some((level, position));
+                                                    cx.notify();
+                                                } else if this.hovered_flame
+                                                    == Some((level, position))
+                                                {
+                                                    this.hovered_flame = None;
+                                                    cx.notify();
+                                                }
+                                            });
+                                        })
                                         .child(node.name.clone())
                                 }),
                         )
@@ -251,6 +281,21 @@ impl SyslumenApp {
 const FLAME_COLORS: &[u32] = &[
     0x36c692, 0x4aa8ff, 0xb18cff, 0xffb454, 0x5ad1d1, 0xff9bd1, 0xa3e635, 0xf97316,
 ];
+
+/// The hover readout for one frame: name, module, time and share.
+fn frame_readout(node: &FlameNode, total_ns: u64) -> String {
+    let share = if total_ns == 0 {
+        0.0
+    } else {
+        100.0 * node.value_ns as f64 / total_ns as f64
+    };
+    format!(
+        "{} · {} · {} · {share:.1}%",
+        node.name,
+        node.module.as_deref().unwrap_or("?"),
+        SyslumenApp::format_dur(Some(node.value_ns)),
+    )
+}
 
 #[cfg(test)]
 mod tests {
@@ -286,5 +331,16 @@ mod tests {
         assert!(roots.is_empty());
         assert_eq!(total, 0);
         assert_eq!(stacks, 0);
+    }
+
+    #[test]
+    fn the_readout_names_the_frame_module_time_and_share() {
+        let text = "1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000004>\n > /lib/libc.so.6(read+0x10) [0x7f2]\n > /bin/cat(main+0x1a) [0x5501]\n";
+        let trace = syslumen::model::parse(text);
+        let (roots, total, _) = build(&trace);
+        let readout = frame_readout(&roots[0], total);
+        assert!(readout.contains("main"), "{readout}");
+        assert!(readout.contains("/bin/cat"), "{readout}");
+        assert!(readout.contains("100.0%"), "{readout}");
     }
 }

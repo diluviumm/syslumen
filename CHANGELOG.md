@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Hovering a flame frame shows its name, module, time and share of the
+  total in the header readout.
 - Timeline legend entries toggle their category: clicking "sync" (or any
   other group) hides those events and dims the entry.
 - The detail pane has an "open" button when the call touched an absolute

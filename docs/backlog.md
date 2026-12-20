@@ -67,7 +67,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Diff across more than two traces. **[L]**
 - [ ] Flame: click a frame to zoom into its subtree. **[M]**
 - [ ] Flame: search frames, invert (icicle), colour by module. **[M]**
-- [ ] Flame: tooltip with frame time, share and module. **[S]**
+- [x] Flame: tooltip with frame time, share and module. **[S]**
 
 ## Accessibility and UX polish
 

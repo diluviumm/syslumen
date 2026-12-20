@@ -254,6 +254,8 @@ pub struct SyslumenApp {
     last_session: LastSession,
     /// Legend categories the user switched off in the timeline.
     hidden_categories: HashSet<&'static str>,
+    /// The flame frame under the mouse (level, position in the row).
+    hovered_flame: Option<(usize, usize)>,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -374,6 +376,7 @@ impl SyslumenApp {
             restoring_history: false,
             last_session,
             hidden_categories: HashSet::new(),
+            hovered_flame: None,
             zoom: 1.0,
             pan: 0.5,
             tab,
