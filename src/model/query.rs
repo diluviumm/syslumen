@@ -1,4 +1,7 @@
-use super::*;
+//! The filter query language: boolean expressions over trace events.
+
+use super::event::Event;
+use super::export::ret_text;
 
 /// One parsed filter query, compiled once per filter change.
 ///
@@ -15,7 +18,7 @@ use super::*;
 /// `>=`, `<=`, `=` on a numeric field: `duration` in microseconds, `pid`,
 /// `tid`, `line`), a plain substring, or any of those negated with a leading
 /// `-`.
-pub(super) struct QueryMatcher {
+pub struct QueryMatcher {
     root: QueryNode,
 }
 
@@ -26,12 +29,12 @@ enum QueryNode {
     Or(Vec<QueryNode>),
 }
 
-pub(super) struct QueryTerm {
+struct QueryTerm {
     negate: bool,
     kind: QueryKind,
 }
 
-pub(super) enum QueryKind {
+enum QueryKind {
     Text(String),
     Field(String, String),
     Compare(String, CmpOp, String),
@@ -39,7 +42,7 @@ pub(super) enum QueryKind {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum CmpOp {
+enum CmpOp {
     Lt,
     Le,
     Gt,
@@ -232,7 +235,13 @@ fn split_compare(term: &str) -> Option<(&str, CmpOp, &str)> {
 }
 
 impl QueryMatcher {
-    pub(super) fn new(query: &str) -> Self {
+    /// Compiles a query once; an empty query matches everything.
+    ///
+    /// `or`/`|` joins groups, juxtaposition (or `and`/`&`) means AND,
+    /// `not`/`-` negates and parentheses group. A term is `re:<pattern>`,
+    /// `field:value`, `field<op>value` on a numeric field, or a plain
+    /// substring.
+    pub fn new(query: &str) -> Self {
         let mut parser = Parser {
             tokens: tokenize(query),
             pos: 0,
@@ -241,7 +250,8 @@ impl QueryMatcher {
         Self { root }
     }
 
-    pub(super) fn matches(&self, event: &Event, text: &str) -> bool {
+    /// True when the event matches the whole query.
+    pub fn matches(&self, event: &Event, text: &str) -> bool {
         self.root.matches(event, text)
     }
 }
@@ -258,7 +268,7 @@ impl QueryNode {
 }
 
 impl QueryTerm {
-    pub(super) fn matches(&self, event: &Event, text: &str) -> bool {
+    fn matches(&self, event: &Event, text: &str) -> bool {
         let matched = match &self.kind {
             QueryKind::Text(value) => {
                 contains_ci(event.name.as_str(text), value)
@@ -269,7 +279,7 @@ impl QueryTerm {
                 "pid" | "tid" | "thread" => event.pid.to_string().contains(value.as_str()),
                 "syscall" | "name" => contains_ci(event.name.as_str(text), value),
                 "path" | "arg" | "args" => contains_ci(event.args.as_str(text), value),
-                "errno" | "error" => contains_ci(&SyslumenApp::ret_text(event, text), value),
+                "errno" | "error" => contains_ci(&ret_text(event, text), value),
                 _ => {
                     contains_ci(event.name.as_str(text), key)
                         || contains_ci(event.args.as_str(text), key)
@@ -311,7 +321,9 @@ fn compare(event: &Event, key: &str, op: CmpOp, value: &str) -> bool {
     }
 }
 
-pub(super) fn contains_ci(haystack: &str, needle_lower: &str) -> bool {
+/// ASCII case-insensitive substring search; `needle_lower` must already be
+/// lowercase, and an empty needle matches everything.
+pub fn contains_ci(haystack: &str, needle_lower: &str) -> bool {
     if needle_lower.is_empty() {
         return true;
     }

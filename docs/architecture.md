@@ -16,6 +16,7 @@ src/
 │   ├── cache.rs         derived values, rebuilt per trace generation
 │   ├── chrome.rs        header, tabs and the filter bar
 │   ├── columns.rs       column-width fitting and drag limits
+│   ├── detail.rs        event detail pane
 │   ├── diff.rs          comparison rows and the aligned sequence diff
 │   ├── export.rs        CSV, JSON, Markdown, HTML and Chrome trace export
 │   ├── flame.rs         flame tab: zoom, search, icicle, tooltip
@@ -24,8 +25,6 @@ src/
 │   ├── input.rs         keyboard, mouse and selection handling
 │   ├── keymap.rs        default shortcuts and reserved keys
 │   ├── palette.rs       command palette (fuzzy action search)
-│   ├── panels.rs        detail pane and welcome screen
-│   ├── query.rs         filter query matcher
 │   ├── settings_ops.rs  settings view and state, bookmarks, notes, filters
 │   ├── summary.rs       summary tab (aggregates, processes, fds, unparsed)
 │   ├── symbols.rs       addr2line resolution of -k stack frames
@@ -33,6 +32,7 @@ src/
 │   ├── theme.rs         dark, light, high-contrast and colour-blind palettes
 │   ├── timeline.rs      per-thread timeline canvas
 │   ├── trace_ops.rs     opening, filtering and updating a trace
+│   ├── welcome.rs       welcome screen, command input, recent files
 │   └── widgets.rs       shared small view helpers
 └── model/
     ├── mod.rs         module root
@@ -44,7 +44,8 @@ src/
     ├── summary.rs     per-syscall aggregation
     ├── fds.rs         open file descriptors replayed from -y annotations
     ├── flame.rs       flame graph aggregation of the -k call stacks
-    └── proctree.rs    process tree from the clone/fork returns
+    ├── proctree.rs    process tree from the clone/fork returns
+    └── query.rs       filter query language (boolean, fields, comparisons)
 ```
 
 ## Parsing model

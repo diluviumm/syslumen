@@ -69,6 +69,13 @@ fuzz_target!(|data: &[u8]| {
         assert!(std::str::from_utf8(&out).is_ok(), "export is not UTF-8");
     }
 
+    // The query language must never panic, whatever is typed: the whole
+    // text is fed in as one query and matched against the parsed events.
+    let query = syslumen::model::query::QueryMatcher::new(text);
+    for event in trace.events.iter().take(200) {
+        let _ = query.matches(event, text);
+    }
+
     // Parsing the first half and appending the rest must account every line.
     // The contract is that append starts on a line boundary and a trailing
     // partial line is intentionally kept pending, so both halves must end

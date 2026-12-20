@@ -6,6 +6,12 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The filter query language moved into the library (`model::query`), is
+  benchmarked (`benches/query.rs`: 100k events in ~7 ms) and fuzzed with the
+  rest of the pipeline.
+
 ### Added
 
 - A benchmark regression check: `benches/check_regression.py` compares the

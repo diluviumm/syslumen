@@ -31,7 +31,6 @@ mod help;
 mod input;
 mod keymap;
 mod palette;
-mod query;
 mod settings_ops;
 mod summary;
 mod symbols;
@@ -46,7 +45,7 @@ use columns::*;
 use diff::*;
 use export::*;
 use keymap::*;
-use query::*;
+use syslumen::model::query::*;
 use theme::{palette, parse_palette_overrides, tint};
 use widgets::*;
 

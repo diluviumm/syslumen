@@ -5,6 +5,7 @@ pub mod flame;
 pub mod parser;
 mod perf;
 pub mod proctree;
+pub mod query;
 pub mod stack;
 pub mod summary;
 

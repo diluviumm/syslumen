@@ -109,8 +109,11 @@ Nothing here is a promise; it is the pool to pick from.
   already optimal.
 - ~~Multi-file merge by mmap~~: the model addresses one text buffer with
   32-bit spans, so merging keeps one contiguous text by design. Rejected.
-- [ ] Bench the app-side algorithms (filter, lanes, diff) by moving them to the
-      library or a bench harness. **[M]**
+- [x] Bench the app-side algorithms: the filter language moved to
+      `model::query` (fuzzed too) and is benched in `benches/query.rs`;
+      lane grouping was already benched. **[M]**
+- [ ] Bench the diff algorithm: it lives in the app binary, so it first
+      needs moving to the library.
 
 ## Robustness and security
 
