@@ -114,8 +114,10 @@ Nothing here is a promise; it is the pool to pick from.
       **[M]**
 - [x] Move the proctree aggregation into the library (`model::proctree`),
       where the robust fuzz target exercises it.
-- [ ] Move fds / flame aggregation into the library so they are
-      testable without the GUI. **[M]**
+- [x] Move the fds aggregation into the library (`model::fds`), where the
+      robust fuzz target checks every listed path against the source text.
+- [ ] Move the flame aggregation into the library so it is testable
+      without the GUI. **[M]**
 - [x] Structured logging with levels and an optional log file. **[S]**
 - [x] Document the public library API (`#![warn(missing_docs)]`). **[M]**
 

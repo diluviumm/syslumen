@@ -15,7 +15,7 @@ use gpui::{
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
-    errno_description, parse_stack, proctree,
+    errno_description, fds, parse_stack, proctree,
 };
 
 mod cache;
@@ -23,7 +23,6 @@ mod chrome;
 mod columns;
 mod diff;
 mod export;
-mod fds;
 mod flame;
 mod follow;
 mod help;

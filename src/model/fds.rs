@@ -6,10 +6,12 @@
 //! known fd table per thread without touching the kernel. Descriptors are kept
 //! after the process exits: this is an explorer, not an accounting tool.
 
-use super::*;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use super::event::{EventKind, Ret, Trace};
 
 /// Open descriptors per thread: (pid, sorted (fd, path) pairs).
-pub(super) type FdTable = Vec<(u32, Vec<(i32, String)>)>;
+pub type FdTable = Vec<(u32, Vec<(i32, String)>)>;
 
 /// Syscalls whose return annotation names a resource that was opened.
 const OPENING: &[&str] = &[
@@ -33,9 +35,9 @@ const OPENING: &[&str] = &[
     "shm_open",
 ];
 
-/// Everything the Summary's file section shows.
+/// The replayed descriptor tables and the interesting findings.
 #[derive(Default)]
-pub(super) struct FdReport {
+pub struct FdReport {
     /// Last known path per descriptor, per thread.
     pub table: FdTable,
     /// Threads that exited while descriptors were still listed.
@@ -45,10 +47,10 @@ pub(super) struct FdReport {
 }
 
 /// Builds the fd report by replaying every event of the trace.
-pub(super) fn build(trace: &Trace) -> FdReport {
+pub fn build(trace: &Trace) -> FdReport {
     let text = trace.text.as_str();
-    let mut table: HashMap<u32, std::collections::BTreeMap<i32, String>> = HashMap::new();
-    let mut exited = std::collections::BTreeSet::new();
+    let mut table: HashMap<u32, BTreeMap<i32, String>> = HashMap::new();
+    let mut exited = BTreeSet::new();
     let mut opens: HashMap<String, usize> = HashMap::new();
     for event in &trace.events {
         let fds = table.entry(event.pid).or_default();
@@ -148,7 +150,7 @@ mod tests {
 2 10:00:00.000030 socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) = 4<TCP:[127.0.0.1:5000]> <0.000001>
 2 10:00:00.000040 +++ exited with 0 +++
 ";
-        let trace = syslumen::model::parse(text);
+        let trace = crate::model::parse(text);
         let report = build(&trace);
         assert_eq!(
             report.table,
@@ -166,7 +168,7 @@ mod tests {
 1 10:00:00.000020 openat(AT_FDCWD</tmp>, \"/b\", O_RDONLY) = 6</b> <0.000001>
 1 10:00:00.000030 close(3</a>) = 0 <0.000001>
 ";
-        let trace = syslumen::model::parse(text);
+        let trace = crate::model::parse(text);
         let report = build(&trace);
         assert_eq!(
             report.table,

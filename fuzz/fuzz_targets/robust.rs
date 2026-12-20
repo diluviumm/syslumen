@@ -38,6 +38,15 @@ fuzz_target!(|data: &[u8]| {
     }
     assert!(counted <= trace.events.len(), "the process tree invented events");
 
+    // The fd report replays -y annotations: every path it lists must exist in
+    // the source text.
+    let report = syslumen::model::fds::build(&trace);
+    for (_, descriptors) in &report.table {
+        for (_, path) in descriptors {
+            assert!(text.contains(path.as_str()), "fd path not in the text: {path:?}");
+        }
+    }
+
     // Parsing the first half and appending the rest must account every line.
     // The contract is that append starts on a line boundary and a trailing
     // partial line is intentionally kept pending, so both halves must end

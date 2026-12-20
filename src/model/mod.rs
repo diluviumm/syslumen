@@ -1,4 +1,5 @@
 pub mod event;
+pub mod fds;
 pub mod parser;
 mod perf;
 pub mod proctree;
@@ -9,6 +10,7 @@ pub use event::{
     Event, EventFlags, EventKind, ParseStats, Ret, Span, Trace, TraceText, UnparsedLine,
     errno_description,
 };
+pub use fds::{FdReport, FdTable};
 pub use parser::{
     AppendState, ParseControl, parse, parse_file, parse_file_with_control, parse_many,
     parse_with_control,
