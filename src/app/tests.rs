@@ -362,6 +362,20 @@ fn the_diff_switches_between_comparisons(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn a_new_window_opens_with_its_own_trace(cx: &mut gpui::TestAppContext) {
+    let trace = syslumen::model::parse("1 10:00:00.000000 read(3, \"x\", 1) = 1\n");
+    let window = cx.add_window(|_, cx| {
+        SyslumenApp::new(Some(trace), "a.log", Tab::Events, None, false, None, cx)
+    });
+    assert_eq!(cx.windows().len(), 1);
+    window
+        .update(cx, |app, _, cx| app.open_new_window(cx))
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 2, "a second window is open");
+}
+
+#[gpui::test]
 fn renders_the_sequence_diff(cx: &mut gpui::TestAppContext) {
     use gpui::AppContext as _;
     let text = include_str!("../../samples/demo.log");

@@ -6,7 +6,9 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Product and input
 
-- [ ] Workspace with several traces open at once (tabs or windows). **[L]**
+- [x] Workspace with several traces open at once (tabs or windows). **[L]**
+      Windows route: `w` or the palette opens another window, each with its
+      own trace, filter and selection. Tabs inside one window can come later.
 - [x] `perf trace` input format. **[M]**
 - [ ] bpftrace input format. **[M]** **[?]** bpftrace has no fixed output
       format (it prints whatever the probe's `printf` emits), so it needs a

@@ -11,8 +11,8 @@ use gpui::{
     AnyElement, AnyView, App, Bounds, ClipboardItem, Context, Div, Entity, ExternalPaths,
     FocusHandle, Hsla, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, Render, ScrollDelta, ScrollEvent, ScrollStrategy, SharedString,
-    UniformListScrollHandle, Window, canvas, div, fill, point, prelude::*, px, rgb, rgba, size,
-    uniform_list,
+    TitlebarOptions, UniformListScrollHandle, Window, WindowBounds, WindowOptions, canvas, div,
+    fill, point, prelude::*, px, rgb, rgba, size, uniform_list,
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
@@ -659,6 +659,34 @@ impl SyslumenApp {
     /// Switches the visible tab.
     pub fn select_tab(&mut self, tab: Tab) {
         self.ui.tab = tab;
+    }
+
+    /// Opens another window with its own trace: the workspace is a set of
+    /// windows, each with its own `SyslumenApp`.
+    pub(super) fn open_new_window(&mut self, cx: &mut Context<Self>) {
+        let window_size = size(px(1200.), px(800.));
+        let options = WindowOptions {
+            focus: true,
+            app_id: Some("syslumen".to_owned()),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Syslumen".into()),
+                ..Default::default()
+            }),
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                window_size,
+                cx,
+            ))),
+            ..Default::default()
+        };
+        cx.open_window(options, |window, cx| {
+            let view = cx.new(|cx| {
+                SyslumenApp::new(None, "no trace open", Tab::Events, None, false, None, cx)
+            });
+            window.focus(&view.read(cx).root_focus(), cx);
+            view
+        })
+        .detach_and_log_err(cx);
     }
 
     /// Adds a comparison trace, makes it the active one and switches to the

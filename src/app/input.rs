@@ -514,6 +514,7 @@ impl SyslumenApp {
             }
             "follow" => self.toggle_follow(cx),
             "open" => self.pick_file(cx),
+            "new_window" => self.open_new_window(cx),
             "settings" => {
                 self.ui.show_settings = !self.ui.show_settings;
                 self.ui.show_help = false;

@@ -10,6 +10,7 @@ pub(super) enum PaletteAction {
     ToggleFollow,
     ResetFilter,
     OpenFile,
+    NewWindow,
     ExportMenu,
     Settings,
     Help,
@@ -30,6 +31,7 @@ impl PaletteAction {
             Self::ToggleFollow => "Follow the trace",
             Self::ResetFilter => "Reset the filter",
             Self::OpenFile => "Open a trace...",
+            Self::NewWindow => "Open a new window",
             Self::ExportMenu => "Export...",
             Self::Settings => "Open settings",
             Self::Help => "Open help",
@@ -69,6 +71,7 @@ impl SyslumenApp {
             PaletteAction::ToggleFollow,
             PaletteAction::ResetFilter,
             PaletteAction::OpenFile,
+            PaletteAction::NewWindow,
             PaletteAction::ExportMenu,
             PaletteAction::Settings,
             PaletteAction::Help,
@@ -145,6 +148,7 @@ impl SyslumenApp {
                 self.apply_filter();
             }
             PaletteAction::OpenFile => self.pick_file(cx),
+            PaletteAction::NewWindow => self.open_new_window(cx),
             PaletteAction::ExportMenu => self.open_export_menu(cx),
             PaletteAction::Settings => self.ui.show_settings = true,
             PaletteAction::Help => self.ui.show_help = true,

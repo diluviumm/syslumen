@@ -18,6 +18,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- A workspace: `w` (or the palette) opens another window, so several traces
+  are open at once, each with its own filter, selection and tabs.
 - The Diff tab keeps several comparison traces open at once and switches
   between them with chips; `--compare` is repeatable.
 - A benchmark regression check: `benches/check_regression.py` compares the

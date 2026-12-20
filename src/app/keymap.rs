@@ -11,6 +11,7 @@ pub(super) const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("notes_only", "i", "Toggle notes only"),
     ("follow", "f", "Follow the trace"),
     ("open", "o", "Open a trace"),
+    ("new_window", "w", "Open a new window"),
     ("settings", "s", "Open settings"),
 ];
 
