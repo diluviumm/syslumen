@@ -1,0 +1,35 @@
+# Maintainer: Mael <mael@ishmly.space>
+# Draft kept in the project tree: publishing to the AUR needs Mael's AUR
+# account, so this is not pushed from here.
+pkgname=syslumen-git
+pkgver=0.5.23
+pkgrel=1
+pkgdesc="Native syscall trace explorer for strace output"
+arch=('x86_64')
+url="https://github.com/diluviumm/syslumen-staging"
+license=('MIT')
+depends=('gcc-libs' 'glibc' 'fontconfig' 'freetype2' 'wayland' 'libxkbcommon' 'vulkan-icd-loader' 'openssl')
+makedepends=('cargo' 'rust' 'git' 'pkgconf')
+provides=('syslumen')
+conflicts=('syslumen')
+source=("$pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd "$pkgname"
+    sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1
+}
+
+build() {
+    cd "$pkgname"
+    cargo build --release --locked
+}
+
+package() {
+    cd "$pkgname"
+    install -Dm755 target/release/syslumen "$pkgdir/usr/bin/syslumen"
+    install -Dm644 assets/syslumen.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/syslumen.png"
+    install -Dm644 assets/syslumen.desktop "$pkgdir/usr/share/applications/syslumen.desktop"
+    install -Dm644 docs/syslumen.1 "$pkgdir/usr/share/man/man1/syslumen.1"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

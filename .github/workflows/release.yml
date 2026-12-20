@@ -10,6 +10,10 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      # Empty when the secret is not set, so the publish step below is
+      # skipped on forks and before the token exists.
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
@@ -42,3 +46,6 @@ jobs:
             dist/syslumen-sbom.cdx.json \
             --title "Syslumen ${GITHUB_REF_NAME#v}" \
             --generate-notes
+      - name: Publish to crates.io
+        if: env.CARGO_REGISTRY_TOKEN != ''
+        run: cargo publish --token "$CARGO_REGISTRY_TOKEN"

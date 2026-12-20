@@ -18,6 +18,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- A `syslumen-git` PKGBUILD draft under `packaging/aur/` (not pushed: the
+  AUR upload needs the maintainer's account) and a release-workflow step
+  that publishes to crates.io only when the token secret is set.
 - A workspace: `w` (or the palette) opens another window, so several traces
   are open at once, each with its own filter, selection and tabs.
 - The Diff tab keeps several comparison traces open at once and switches

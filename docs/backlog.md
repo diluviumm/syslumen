@@ -164,10 +164,12 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Packaging and docs
 
-- [ ] AUR package. **[?]**
+- [ ] AUR package. **[?]** A draft PKGBUILD (`syslumen-git`) is in
+      `packaging/aur/`; pushing it to the AUR needs Mael's AUR account.
 - [ ] deb / rpm / Flatpak / Snap / Nix flake. **[L]** **[?]**
 - [ ] Publish 0.5.23 to crates.io. ****[blocked]**** needs Mael's token.
-- [ ] `cargo publish` step in the release workflow (with a token secret). **[?]**
+- [x] `cargo publish` step in the release workflow: runs only when the
+      `CARGO_REGISTRY_TOKEN` secret is set, skipped otherwise. **[?]**
 - [x] `packaging/bump_version.py <version> [--write]` bumps Cargo.toml, the
       man page and the CHANGELOG (dry run by default).
 - [x] README walkthrough with a real trace and its output.
