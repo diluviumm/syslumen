@@ -219,6 +219,7 @@ impl SyslumenApp {
                 .into_any_element()
         } else {
             let row_tip = row_tip.clone();
+            let p99 = self.p99_ns;
             uniform_list("events", visible.len(), move |range, _window, _cx| {
                 range
                     .map(|i| {
@@ -226,6 +227,9 @@ impl SyslumenApp {
                         let event = &trace.events[event_index];
                         let text = trace.text.as_str();
                         let is_error = event.flags.contains(EventFlags::ERROR);
+                        // Slow-call outlier: at or above the trace's p99.
+                        let is_slow =
+                            p99 > 0 && event.dur_ns.is_some_and(|duration| duration >= p99);
                         let is_bookmarked = bookmarks.contains(&event_index);
                         let is_noted = notes.contains_key(&event_index);
                         let is_selected = selected_index == Some(event_index);
@@ -325,6 +329,11 @@ impl SyslumenApp {
                                     .w(px(widths[4]))
                                     .flex_shrink_0()
                                     .text_right()
+                                    .text_color(rgb(if is_slow {
+                                        palette().warning
+                                    } else {
+                                        palette().text
+                                    }))
                                     .child(Self::format_dur(event.dur_ns)),
                             );
 

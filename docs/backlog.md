@@ -25,7 +25,7 @@ Nothing here is a promise; it is the pool to pick from.
 ## Analysis
 
 - [ ] Argument decoding: flags (`O_RDONLY|O_CLOEXEC`), structs, signal names. **[M]**
-- [ ] Slow-call outliers: calls above p99 highlighted in the table. **[S]**
+- [x] Slow-call outliers: calls above p99 highlighted in the table. **[S]**
 - [ ] Wall-time attribution: blocked (futex, poll, nanosleep) vs working time. **[M]**
 - [ ] Latency histogram per syscall, not only p95. **[M]**
 - [ ] fd lifetime view: when each descriptor was opened and closed. **[M]**

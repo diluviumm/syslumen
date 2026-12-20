@@ -378,6 +378,7 @@ impl SyslumenApp {
                 }),
             }
         }
+        self.p99_ns = p99_duration(&self.trace);
     }
 
     /// Adds the new events to the summary instead of recomputing it from all.
@@ -453,6 +454,7 @@ impl SyslumenApp {
     pub(super) fn update_trace(&mut self, trace: Trace) {
         self.trace_generation += 1;
         self.summary = trace.summary();
+        self.p99_ns = p99_duration(&trace);
         self.t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
         self.t_max = trace
             .events
@@ -814,4 +816,22 @@ pub(super) fn process_names(trace: &Trace) -> HashMap<u32, String> {
         }
     }
     names
+}
+
+/// The 99th percentile of the event durations, sampled for huge traces so
+/// the cost stays flat.
+pub(super) fn p99_duration(trace: &Trace) -> u64 {
+    let stride = (trace.events.len() / 100_000).max(1);
+    let mut durations: Vec<u64> = trace
+        .events
+        .iter()
+        .step_by(stride)
+        .filter_map(|event| event.dur_ns)
+        .collect();
+    if durations.is_empty() {
+        return 0;
+    }
+    durations.sort_unstable();
+    let index = ((durations.len() as f64 * 0.99) as usize).min(durations.len() - 1);
+    durations[index]
 }

@@ -232,6 +232,8 @@ pub struct SyslumenApp {
     lanes: Arc<Vec<Lane>>,
     t_min: u64,
     t_max: u64,
+    /// 99th percentile of the event durations, for the slow-call highlight.
+    p99_ns: u64,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -311,6 +313,7 @@ impl SyslumenApp {
         let summary = trace.summary();
         let t_min = trace.events.iter().map(|e| e.t_ns).min().unwrap_or(0);
         let t_max = trace.events.iter().map(|e| e.t_ns).max().unwrap_or(1);
+        let p99_ns = trace_ops::p99_duration(&trace);
         let settings = Settings::load();
         theme::set_theme(settings.colors.theme);
         theme::set_overrides(parse_palette_overrides(&settings.colors.palette_overrides));
@@ -342,6 +345,7 @@ impl SyslumenApp {
             lanes: Arc::new(Vec::new()),
             t_min,
             t_max: t_max.max(t_min + 1),
+            p99_ns,
             zoom: 1.0,
             pan: 0.5,
             tab,
@@ -794,9 +798,28 @@ mod tests {
         csv_escape,
         follow::near_bottom,
         json_escape, markdown_escape, timeline_window,
-        trace_ops::{first_arg, process_names},
+        trace_ops::{self, first_arg, process_names},
         write_export,
     };
+
+    #[test]
+    fn p99_duration_is_the_ninety_ninth_percentile() {
+        let mut text = String::new();
+        for index in 1..=100u64 {
+            text.push_str(&format!(
+                "1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000{:03}>\n",
+                index
+            ));
+        }
+        let trace = syslumen::model::parse(&text);
+        let p99 = trace_ops::p99_duration(&trace);
+        assert!(
+            p99 >= 99_000,
+            "p99 should sit in the slowest percentile: {p99}"
+        );
+        let empty = syslumen::model::parse("");
+        assert_eq!(trace_ops::p99_duration(&empty), 0);
+    }
 
     #[test]
     fn exec_names_come_from_the_last_execve() {

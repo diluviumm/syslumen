@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Calls at or above the trace's p99 are highlighted in the duration column
+  (the percentile is sampled on huge traces so it stays cheap).
 - Recent files can be pinned (kept through the 8-entry cap and "clear"),
   removed one by one, or cleared from the welcome screen.
 - Each detail-pane field copies its value on click, Enter or Space.
