@@ -22,6 +22,7 @@ use syslumen::model::{
 mod cache;
 mod chrome;
 mod columns;
+mod detail;
 mod diff;
 mod export;
 mod flame;
@@ -30,7 +31,6 @@ mod help;
 mod input;
 mod keymap;
 mod palette;
-mod panels;
 mod query;
 mod settings_ops;
 mod summary;
@@ -39,6 +39,7 @@ mod table;
 mod theme;
 mod timeline;
 mod trace_ops;
+mod welcome;
 mod widgets;
 
 use columns::*;

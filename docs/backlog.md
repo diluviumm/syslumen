@@ -117,8 +117,10 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Developer
 
-- [ ] Split `panels.rs` (1532 lines) into settings / summary / diff / help.
-      **[M]**
+- [x] Split `panels.rs` (1532 lines) into settings / summary / diff / help.
+      **[M]** Settings, summary, diff and help already have their own files;
+      the rest (detail pane, welcome screen) now lives in `detail.rs` and
+      `welcome.rs`.
 - [ ] Group the ~70 `SyslumenApp` fields into sub-structs (ui, trace, caches).
       **[M]**
 - [x] Move the proctree aggregation into the library (`model::proctree`),
