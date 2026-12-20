@@ -79,6 +79,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- Keyboard focus is consistent: every focusable control keeps the accent
+  ring, including the Summary rows that used to replace it with a plain
+  background.
 - The library API is fully documented and `#![warn(missing_docs)]` now
   guards it.
 - Logging has error/warn/info/debug levels (`SYSLUMEN_LOG`) and can be

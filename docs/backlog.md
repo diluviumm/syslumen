@@ -78,7 +78,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Export is disabled (dimmed, with a status message) when no event is
       visible instead of writing an empty file.
 - [ ] High-DPI scaling check.
-- [ ] Focus ring consistency pass. **[S]**
+- [x] Focus ring consistency pass. **[S]**
 - [x] Import/export the settings file. **[S]**
 - [ ] Localisation (the UI is English only). **[L]** **[?]** which languages,
       and CONTRIBUTING currently says English for UI text.

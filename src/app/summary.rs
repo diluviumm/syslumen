@@ -213,7 +213,7 @@ impl SyslumenApp {
                         this.tab = Tab::Events;
                     },
                 )
-                .focus(|style| style.bg(rgb(palette().hover)))
+                .focus(|style| style.border_color(rgb(accent())).bg(rgb(palette().hover)))
                 .aria_label(format!("Open event {index} in the table"))
                 .child(div().w(px(80.)).text_color(rgb(muted())).child(when))
                 .child(div().w(px(140.)).truncate().child(name))
@@ -256,7 +256,7 @@ impl SyslumenApp {
                         this.tab = Tab::Events;
                     },
                 )
-                .focus(|style| style.bg(rgb(palette().hover)))
+                .focus(|style| style.border_color(rgb(accent())).bg(rgb(palette().hover)))
                 .aria_label(format!("Filter by errno {name}"))
                 .child(div().w(px(140.)).child(name.clone()))
                 .child(div().text_color(rgb(error_text())).child(count.to_string())),
@@ -382,7 +382,7 @@ impl SyslumenApp {
                         this.tab = Tab::Events;
                     },
                 )
-                .focus(|style| style.bg(rgb(palette().hover)))
+                .focus(|style| style.border_color(rgb(accent())).bg(rgb(palette().hover)))
                 .aria_label(format!("Filter by syscall {}", agg.name))
                 .child(div().w(px(140.)).truncate().child(agg.name.clone()))
                 .child(
