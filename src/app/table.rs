@@ -113,6 +113,7 @@ impl SyslumenApp {
         let total_count = trace.events.len();
         let bookmarks = self.bookmarks.clone();
         let notes = self.notes.clone();
+        let multi = self.multi.clone();
         let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
         let pid_tip = self.tip(
             "Thread id that made the call (strace -f prints it). Click to sort.",
@@ -233,8 +234,11 @@ impl SyslumenApp {
                         let is_bookmarked = bookmarks.contains(&event_index);
                         let is_noted = notes.contains_key(&event_index);
                         let is_selected = selected_index == Some(event_index);
+                        let is_multi = multi.contains(&event_index);
                         let background = if is_selected {
                             selected()
+                        } else if is_multi {
+                            palette().hover
                         } else if is_error {
                             palette().error_bg
                         } else if event_index.is_multiple_of(2) {
@@ -266,11 +270,13 @@ impl SyslumenApp {
                             .hover(|style| style.bg(rgb(palette().surface)))
                             .tooltip(Self::tooltip_builder(row_tip.clone()))
                             .tooltip_show_delay(Self::tooltip_delay())
-                            .on_click({
+                            .on_mouse_down(MouseButton::Left, {
                                 let entity = entity.clone();
-                                move |_, _, cx| {
+                                move |event: &MouseDownEvent, _, cx| {
+                                    let ctrl = event.modifiers.control || event.modifiers.platform;
+                                    let shift = event.modifiers.shift;
                                     entity.update(cx, |this, cx| {
-                                        this.select_event(event_index, cx);
+                                        this.on_row_click(event_index, i, ctrl, shift, cx);
                                     });
                                 }
                             })

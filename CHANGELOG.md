@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Rows support a multi selection (ctrl-click toggles, shift-click extends);
+  `y` copies every selected line and `b` bookmarks them all.
 - Right-clicking a row opens a menu: bookmark, copy the raw line or the
   arguments, filter by pid or syscall (Escape or a click elsewhere closes it).
 - Dragging a range on the timeline filters to it; a short drag still selects

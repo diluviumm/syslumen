@@ -196,6 +196,32 @@ impl SyslumenApp {
         cx.notify();
     }
 
+    /// Left click on a table row: a plain click selects, ctrl toggles the row
+    /// in the multi selection and shift extends from the anchor over the
+    /// visible order.
+    pub(super) fn on_row_click(
+        &mut self,
+        index: usize,
+        position: usize,
+        ctrl: bool,
+        shift: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if shift {
+            if let Some(anchor) = self.selected {
+                let range = selection_range(&self.visible, anchor, position);
+                self.multi.extend(range);
+            }
+        } else if ctrl {
+            if !self.multi.remove(&index) {
+                self.multi.insert(index);
+            }
+        } else {
+            self.multi.clear();
+        }
+        self.select_event(index, cx);
+    }
+
     pub(super) fn select_visible(&mut self, index: usize, cx: &mut Context<Self>) {
         if self.visible.is_empty() {
             return;
@@ -245,9 +271,13 @@ impl SyslumenApp {
             self.capture_key(action, event, cx);
             return;
         }
-        // An open context menu closes on Escape before anything else.
-        if self.context_menu.is_some() && event.keystroke.key.as_str() == "escape" {
+        // An open context menu or a multi-row selection clears on Escape
+        // before anything else.
+        if event.keystroke.key.as_str() == "escape"
+            && (self.context_menu.is_some() || !self.multi.is_empty())
+        {
             self.context_menu = None;
+            self.multi.clear();
             cx.notify();
             return;
         }
@@ -369,8 +399,18 @@ impl SyslumenApp {
                 cx.notify();
             }
             "bookmark" => {
-                if let Some(index) = self.selected {
-                    self.toggle_bookmark(index, cx);
+                let targets: Vec<usize> = if self.multi.is_empty() {
+                    self.selected.into_iter().collect()
+                } else {
+                    let mut list: Vec<usize> = self.multi.iter().copied().collect();
+                    list.sort_unstable();
+                    list
+                };
+                if !targets.is_empty() {
+                    // All-or-nothing: if every target is bookmarked, remove them.
+                    let add = !targets.iter().all(|index| self.bookmarks.contains(index));
+                    self.set_bookmarks(&targets, add);
+                    cx.notify();
                 }
             }
             "note" => {
@@ -379,7 +419,20 @@ impl SyslumenApp {
                 }
             }
             "copy" => {
-                if let Some(index) = self.selected {
+                if !self.multi.is_empty() {
+                    let mut indices: Vec<usize> = self.multi.iter().copied().collect();
+                    indices.sort_unstable();
+                    let text = self.trace.text.as_str();
+                    let joined = indices
+                        .iter()
+                        .filter_map(|&index| self.trace.events.get(index))
+                        .map(|event| event.raw.as_str(text))
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    cx.write_to_clipboard(ClipboardItem::new_string(joined));
+                    self.copied = true;
+                    cx.notify();
+                } else if let Some(index) = self.selected {
                     let raw = self.trace.events[index]
                         .raw
                         .as_str(self.trace.text.as_str())
@@ -598,4 +651,20 @@ impl SyslumenApp {
         })
         .detach();
     }
+}
+
+/// Event indices between an anchor event and a target visible position
+/// (inclusive). Falls back to the target alone when the anchor is not visible.
+pub(super) fn selection_range(visible: &[u32], anchor: usize, target: usize) -> Vec<usize> {
+    let Some(&target_event) = visible.get(target) else {
+        return Vec::new();
+    };
+    let Some(anchor_pos) = visible.iter().position(|&event| event as usize == anchor) else {
+        return vec![target_event as usize];
+    };
+    let (lo, hi) = (anchor_pos.min(target), anchor_pos.max(target));
+    visible[lo..=hi]
+        .iter()
+        .map(|&event| event as usize)
+        .collect()
 }

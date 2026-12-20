@@ -314,6 +314,7 @@ pub struct SyslumenApp {
     timeline_geometry: std::rc::Rc<std::cell::Cell<(f32, f32, f64, f64)>>,
     timeline_brush: std::rc::Rc<std::cell::Cell<Option<(f32, f32)>>>,
     context_menu: Option<(usize, f32, f32)>,
+    multi: HashSet<usize>,
     hovered: Option<usize>,
     resizing: Option<(usize, f32)>,
     show_export_menu: bool,
@@ -453,6 +454,7 @@ impl SyslumenApp {
             timeline_geometry: std::rc::Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
             timeline_brush: std::rc::Rc::new(std::cell::Cell::new(None)),
             context_menu: None,
+            multi: HashSet::new(),
             hovered: None,
             resizing: None,
             show_export_menu: false,
@@ -2874,6 +2876,23 @@ mod tests {
         );
         // A tiny drag is a click, not a brush.
         assert_eq!(at(100.0, 101.0), None);
+    }
+
+    #[test]
+    fn shift_selection_covers_the_visible_range() {
+        let visible = [5, 9, 12, 20];
+        assert_eq!(super::input::selection_range(&visible, 9, 2), vec![9, 12]);
+        assert_eq!(
+            super::input::selection_range(&visible, 20, 0),
+            vec![5, 9, 12, 20]
+        );
+        // An anchor that is not visible selects only the target.
+        assert_eq!(super::input::selection_range(&visible, 7, 1), vec![9]);
+        // A target out of range selects nothing.
+        assert_eq!(
+            super::input::selection_range(&visible, 5, 9),
+            Vec::<usize>::new()
+        );
     }
 
     #[test]

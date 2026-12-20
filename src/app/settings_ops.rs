@@ -20,6 +20,23 @@ impl SyslumenApp {
         cx.notify();
     }
 
+    /// Sets or clears the bookmark of every index at once (bulk selection).
+    pub(super) fn set_bookmarks(&mut self, indices: &[usize], bookmarked: bool) {
+        let mut bookmarks = (*self.bookmarks).clone();
+        for &index in indices {
+            if bookmarked {
+                bookmarks.insert(index);
+            } else {
+                bookmarks.remove(&index);
+            }
+        }
+        self.bookmarks = Arc::new(bookmarks);
+        self.persist_bookmarks();
+        if self.bookmarked_only {
+            self.apply_filter();
+        }
+    }
+
     pub(super) fn file_key(&self) -> Option<String> {
         self.follow_path
             .as_ref()
