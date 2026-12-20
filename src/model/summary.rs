@@ -7,11 +7,16 @@ use super::event::{EventKind, Ret, Trace};
 /// Buckets of a log2 duration histogram; 48 covers every practical trace.
 const HISTOGRAM_BUCKETS: usize = 48;
 
+/// Aggregated calls of one syscall.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NameAgg {
+    /// The syscall name.
     pub name: String,
+    /// How many calls were seen.
     pub count: usize,
+    /// Sum of their durations.
     pub total_ns: u64,
+    /// How many of them failed.
     pub errors: usize,
     /// Log2 histogram of durations, for approximate percentiles.
     histogram: [u32; HISTOGRAM_BUCKETS],
@@ -30,6 +35,7 @@ impl Default for NameAgg {
 }
 
 impl NameAgg {
+    /// An empty aggregate for `name`.
     pub fn new(name: String) -> Self {
         Self {
             name,
@@ -70,14 +76,19 @@ impl NameAgg {
     }
 }
 
+/// The whole-trace summary.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Summary {
+    /// Distinct syscalls seen.
     pub syscalls: usize,
+    /// Calls that returned an error.
     pub errors: usize,
+    /// One aggregate per syscall, busiest first.
     pub by_name: Vec<NameAgg>,
 }
 
 impl Trace {
+    /// Counts, total time and an error tally per syscall.
     pub fn summary(&self) -> Summary {
         let mut map: HashMap<&str, NameAgg> = HashMap::new();
         for event in &self.events {

@@ -115,7 +115,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Move fds / proctree / flame aggregation into the library so they are
       testable without the GUI. **[M]**
 - [x] Structured logging with levels and an optional log file. **[S]**
-- [ ] Document the public library API (`#![warn(missing_docs)]`). **[M]**
+- [x] Document the public library API (`#![warn(missing_docs)]`). **[M]**
 
 ## Testing
 

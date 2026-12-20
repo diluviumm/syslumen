@@ -21,6 +21,7 @@ pub struct ParseControl {
 }
 
 impl ParseControl {
+    /// A fresh control, nothing cancelled.
     pub fn new() -> Self {
         Self::default()
     }
@@ -31,6 +32,7 @@ impl ParseControl {
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// True once `cancel` was called.
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -187,12 +189,14 @@ fn timestamp_token(line: &str) -> Option<&str> {
 
 /// State carried between incremental parses of appended text.
 #[derive(Default)]
+/// The state carried between `Trace::append` calls.
 pub struct AppendState {
     parsed_len: usize,
     pending: HashMap<u32, usize>,
 }
 
 impl AppendState {
+    /// Starts from `parsed_len` bytes already parsed, with no open calls.
     pub fn new(parsed_len: usize) -> Self {
         Self {
             parsed_len,
@@ -226,6 +230,7 @@ impl AppendState {
         }
     }
 
+    /// Bytes already parsed (always on a line boundary).
     pub fn parsed_len(&self) -> usize {
         self.parsed_len
     }

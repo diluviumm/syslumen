@@ -79,6 +79,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- The library API is fully documented and `#![warn(missing_docs)]` now
+  guards it.
 - Logging has error/warn/info/debug levels (`SYSLUMEN_LOG`) and can be
   appended to a file with `SYSLUMEN_LOG_FILE`; every line carries its level.
 - CI pins its GitHub Actions by commit SHA, runs Miri over the model and
