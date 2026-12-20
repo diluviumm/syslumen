@@ -151,6 +151,27 @@ syslumen --summary trace.log --json
 Set `SYSLUMEN_LOG=1` (or `info`, `warn`, `error`, `debug`) to print diagnostics
 to stderr, or `SYSLUMEN_LOG_FILE=/path/log.txt` to append them to a file instead.
 
+### Walkthrough with a real trace
+
+Trace a small command and read the result:
+
+```sh
+strace -f -tt -T -y -o walk.log sh -c 'cat /etc/hostname > /dev/null'
+syslumen --summary walk.log
+```
+
+```
+lines=283 parsed=283 unparsed=0 events=273 syscalls=270 errors=62
+      71       0.231 ms     48 err  newfstatat
+      29       0.185 ms      0 err  mmap
+      22       0.064 ms      0 err  rt_sigaction
+      19       0.080 ms      7 err  openat
+      15       0.047 ms      0 err  rt_sigprocmask
+```
+
+`syslumen walk.log` opens the same trace in the GUI, where the events,
+timeline, summary, diff and flame tabs read it.
+
 Supported strace flags: `-f`, `-tt` or `-ttt`, `-r`, `-T`, `-y` or `-yy`, and
 `-k` (its stack lines stay attached to the syscall). The timestamp is required;
 without `-tt`/`-ttt`/`-r` lines cannot be placed in time.

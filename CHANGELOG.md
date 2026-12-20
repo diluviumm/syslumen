@@ -83,6 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- The README has a walkthrough with a real strace command and its real
+  `--summary` output.
 - Keyboard focus is consistent: every focusable control keeps the accent
   ring, including the Summary rows that used to replace it with a plain
   background.
