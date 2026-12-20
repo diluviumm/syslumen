@@ -34,8 +34,8 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
 
 - Parses `strace -f -tt -T -y` output, including `<unfinished ...>` /
   `<... resumed>` pairs and `-y` fd annotations.
-- Also reads `perf script` and `ftrace` syscall output (enter/exit pairs are
-  detected automatically).
+- Also reads `perf script`, `ftrace` and `perf trace` syscall output (enter/exit
+  pairs and one-line calls are detected automatically).
 - Reads from stdin with `-`, so journald, SSH, Docker or HTTP sources can be piped in.
 - Runs a command under strace from the UI (or with `--run` on the CLI) and opens the result.
 - Merge several traces: pass several paths, multi-select in the open dialog or
@@ -176,8 +176,10 @@ Supported strace flags: `-f`, `-tt` or `-ttt`, `-r`, `-T`, `-y` or `-yy`, and
 `-k` (its stack lines stay attached to the syscall). The timestamp is required;
 without `-tt`/`-ttt`/`-r` lines cannot be placed in time.
 
-`perf script` and `ftrace` syscall traces are detected automatically and paired
-by pid. Paths, pids and timestamps are read as printed in the trace.
+`perf script`, `ftrace` and `perf trace` output is detected automatically.
+Enter/exit pairs are paired by pid; `perf trace` lines already carry their
+duration and return value. Paths, pids and timestamps are read as printed in
+the trace.
 
 ## Demo
 

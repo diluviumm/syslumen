@@ -10,7 +10,7 @@ Not a promise, just the current direction.
 ## Later
 
 - Workspace with several traces open at once.
-- More input formats (`perf trace`, bpftrace).
+- More input formats (bpftrace).
 - Distribution packages beyond the AppImage.
 
 ## Done

@@ -37,8 +37,8 @@ berat; Syslumen adalah penjelajah desktop native.
 
 - Mem-parse output `strace -f -tt -T -y`, termasuk pasangan `<unfinished ...>` /
   `<... resumed>` dan anotasi fd dari `-y`.
-- Juga membaca output syscall `perf script` dan `ftrace` (pasangan enter/exit
-  dideteksi otomatis).
+- Juga membaca output syscall `perf script`, `ftrace` dan `perf trace`
+  (pasangan enter/exit dan baris satu-call dideteksi otomatis).
 - Membaca dari stdin dengan `-`, jadi sumber journald, SSH, Docker atau HTTP
   bisa di-pipe.
 - Menjalankan perintah di bawah strace dari UI (atau `--run` di CLI) dan membuka
@@ -157,8 +157,9 @@ Flag strace yang didukung: `-f`, `-tt` atau `-ttt`, `-r`, `-T`, `-y` atau
 `-yy`, dan `-k` (baris stack-nya tetap menempel pada syscall-nya). Timestamp
 wajib ada; tanpa `-tt`/`-ttt`/`-r` baris tidak bisa ditempatkan dalam waktu.
 
-Trace syscall `perf script` dan `ftrace` dideteksi otomatis dan dipasangkan per
-pid. Path, pid dan timestamp dibaca apa adanya dari trace.
+Output `perf script`, `ftrace` dan `perf trace` dideteksi otomatis. Pasangan
+enter/exit dipasangkan per pid; baris `perf trace` sudah membawa durasi dan
+nilai return-nya. Path, pid dan timestamp dibaca apa adanya dari trace.
 
 ## Demo
 

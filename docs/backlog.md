@@ -7,7 +7,7 @@ Nothing here is a promise; it is the pool to pick from.
 ## Product and input
 
 - [ ] Workspace with several traces open at once (tabs or windows). **[L]**
-- [ ] `perf trace` input format. **[M]**
+- [x] `perf trace` input format. **[M]**
 - [ ] bpftrace input format. **[M]**
 - [ ] Attach to a running process (`strace -p`). ****[blocked]**** needs ptrace.
 - [ ] Streaming stdin: follow a pipe while it is still being written. **[M]**

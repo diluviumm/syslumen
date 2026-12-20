@@ -8,6 +8,13 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The filter language supports `or`, `not`, parentheses and numeric
+  comparisons (`duration>1000`, `pid=1234`; duration is in microseconds).
+- `perf trace` one-line output is detected and parsed (`perf.rs`), with its
+  duration, pid and errno text.
+- An end-to-end follow test appends to a file and asserts the table grows.
+- The exporters moved into the library (`model::export`) and the fuzz target
+  now exercises every export format.
 - The filter history (alt+left / alt+right) also restores the table sort.
 - A command palette (ctrl+k) with fuzzy search over the actions: switch
   tabs, toggle the filters and follow, reset the filter, open a trace,
