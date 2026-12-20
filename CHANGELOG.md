@@ -83,6 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Numeric open/openat flags in the detail pane are decoded into their
+  `O_*` names (e.g. `0x241` -> O_WRONLY|O_CREAT|O_TRUNC).
 - The Summary tab attributes wall time: how much was spent waiting in
   futex/poll/epoll/sleep/wait calls versus working, with the percentage.
 - The Summary tab shows descriptor lifetimes: when each fd was opened,

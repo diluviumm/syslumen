@@ -25,7 +25,9 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Analysis
 
-- [ ] Argument decoding: flags (`O_RDONLY|O_CLOEXEC`), structs, signal names. **[M]**
+- [x] Decode numeric `open`/`openat` flags (`0x241` -> `O_WRONLY|O_CREAT|O_TRUNC`)
+      in the detail pane.
+- [ ] Decode structs and signal names in the arguments. **[M]**
 - [x] Slow-call outliers: calls above p99 highlighted in the table. **[S]**
 - [x] Wall-time attribution: blocked (futex, poll, nanosleep) vs working time. **[M]**
 - [x] Latency histogram per syscall, not only p95. **[M]**

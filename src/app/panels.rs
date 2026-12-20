@@ -57,6 +57,7 @@ impl SyslumenApp {
             _ => Self::ret_text(event, text),
         };
         let open_target = trace_ops::first_path_arg(event.args.as_str(text)).map(str::to_owned);
+        let decoded_flags = trace_ops::decoded_flags(&name, event.args.as_str(text));
         let field = {
             let entity = entity.clone();
             let tip = field_tip.clone();
@@ -243,6 +244,7 @@ impl SyslumenApp {
             .child(field("Result", result_text))
             .child(field("Flags", flags))
             .child(field("Arguments", args.clone()))
+            .children(decoded_flags.map(|flags| field("Flags decoded", flags)))
             .child(field("Raw line", raw_line))
             .child(
                 div()

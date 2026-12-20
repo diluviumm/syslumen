@@ -1064,6 +1064,91 @@ pub(super) fn wall_time(trace: &Trace) -> (u64, u64) {
     (blocked, working)
 }
 
+/// Splits a call's argument list on top-level commas (quotes, parens and
+/// brackets are respected).
+fn top_level_tokens(args: &str) -> Vec<&str> {
+    let mut tokens = Vec::new();
+    let mut depth = 0i32;
+    let mut in_quote = false;
+    let mut escape = false;
+    let mut start = 0;
+    for (index, c) in args.char_indices() {
+        match c {
+            _ if escape => escape = false,
+            '\\' if in_quote => escape = true,
+            '"' => in_quote = !in_quote,
+            '(' | '[' | '{' if !in_quote => depth += 1,
+            ')' | ']' | '}' if !in_quote => depth -= 1,
+            ',' if !in_quote && depth == 0 => {
+                tokens.push(args[start..index].trim());
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    tokens.push(args[start..].trim());
+    tokens.retain(|token| !token.is_empty());
+    tokens
+}
+
+/// Decodes a numeric open(2) flags value into its `O_*` names.
+pub(super) fn decode_open_flags(value: u64) -> String {
+    const FLAGS: &[(u64, &str)] = &[
+        (0o100, "O_CREAT"),
+        (0o200, "O_EXCL"),
+        (0o400, "O_NOCTTY"),
+        (0o1000, "O_TRUNC"),
+        (0o2000, "O_APPEND"),
+        (0o4000, "O_NONBLOCK"),
+        (0o10000, "O_DSYNC"),
+        (0o40000, "O_DIRECT"),
+        (0o100000, "O_LARGEFILE"),
+        (0o200000, "O_DIRECTORY"),
+        (0o400000, "O_NOFOLLOW"),
+        (0o2000000, "O_CLOEXEC"),
+        (0o10000000, "O_PATH"),
+        (0o20000000, "O_TMPFILE"),
+    ];
+    let mut parts = vec![
+        match value & 0o3 {
+            0 => "O_RDONLY",
+            1 => "O_WRONLY",
+            _ => "O_RDWR",
+        }
+        .to_owned(),
+    ];
+    let mut rest = value & !0o3;
+    if rest & 0o4010000 == 0o4010000 {
+        parts.push("O_SYNC".to_owned());
+        rest &= !0o4010000;
+    }
+    for (bit, name) in FLAGS {
+        if rest & bit == *bit {
+            parts.push((*name).to_owned());
+            rest &= !bit;
+        }
+    }
+    if rest != 0 {
+        parts.push(format!("0x{rest:x}"));
+    }
+    parts.join("|")
+}
+
+/// The decoded `open`/`openat` flags of a call, when they were numeric.
+pub(super) fn decoded_flags(name: &str, args: &str) -> Option<String> {
+    if !matches!(name, "open" | "openat") {
+        return None;
+    }
+    let tokens = top_level_tokens(args);
+    let index = if name == "openat" { 2 } else { 1 };
+    let token = tokens.get(index)?;
+    let value = match token.strip_prefix("0x") {
+        Some(hex) => u64::from_str_radix(hex, 16).ok()?,
+        None => token.parse::<u64>().ok()?,
+    };
+    Some(decode_open_flags(value))
+}
+
 /// The first absolute path argument of a call, if any.
 pub(super) fn first_path_arg(args: &str) -> Option<&str> {
     let mut rest = args;

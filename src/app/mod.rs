@@ -1666,6 +1666,20 @@ mod tests {
     }
 
     #[test]
+    fn open_flags_are_decoded() {
+        assert_eq!(
+            trace_ops::decode_open_flags(0x241),
+            "O_WRONLY|O_CREAT|O_TRUNC"
+        );
+        assert_eq!(trace_ops::decode_open_flags(0), "O_RDONLY");
+        assert_eq!(
+            trace_ops::decoded_flags("openat", "AT_FDCWD, \"/a\", 0x241, 0666").as_deref(),
+            Some("O_WRONLY|O_CREAT|O_TRUNC")
+        );
+        assert_eq!(trace_ops::decoded_flags("read", "3, \"x\", 1"), None);
+    }
+
+    #[test]
     fn wall_time_separates_waiting_from_working() {
         let trace = syslumen::model::parse(
             "1 10:00:00.000000 futex(0x1, FUTEX_WAIT, 0, NULL) = 0 <0.000010>\n\
