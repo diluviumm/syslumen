@@ -1,5 +1,44 @@
 use super::*;
 
+/// A column the Summary table can be sorted by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SummaryColumn {
+    Calls,
+    Total,
+    P95,
+    Errors,
+}
+
+impl SummaryColumn {
+    fn value(self, row: &NameAgg) -> u64 {
+        match self {
+            Self::Calls => row.count as u64,
+            Self::Total => row.total_ns,
+            Self::P95 => row.percentile(0.95),
+            Self::Errors => row.errors as u64,
+        }
+    }
+}
+
+/// The summary rows in display order (the model order when no sort is set).
+fn ordered_rows(rows: &[NameAgg], sort: Option<(SummaryColumn, bool)>) -> Vec<&NameAgg> {
+    let mut ordered: Vec<&NameAgg> = rows.iter().collect();
+    if let Some((column, ascending)) = sort {
+        ordered.sort_by(|a, b| {
+            let ordering = column
+                .value(a)
+                .cmp(&column.value(b))
+                .then_with(|| a.name.cmp(&b.name));
+            if ascending {
+                ordering
+            } else {
+                ordering.reverse()
+            }
+        });
+    }
+    ordered
+}
+
 impl SyslumenApp {
     pub(super) fn render_summary(
         &mut self,
@@ -37,6 +76,28 @@ impl SyslumenApp {
             .max()
             .unwrap_or(1)
             .max(1) as f32;
+        let summary_sort = self.summary_sort;
+        let limit = self.summary_limit;
+        let shown: Vec<NameAgg> = ordered_rows(&self.summary.by_name, summary_sort)
+            .into_iter()
+            .take(limit)
+            .cloned()
+            .collect();
+        let marker = |column: SummaryColumn| match summary_sort {
+            Some((active, ascending)) if active == column => {
+                if ascending {
+                    " ^"
+                } else {
+                    " v"
+                }
+            }
+            _ => "",
+        };
+        let limit_label = if limit == usize::MAX {
+            "top: all".to_owned()
+        } else {
+            format!("top: {limit}")
+        };
 
         let mut rows = div()
             .id("summary-scroll")
@@ -60,23 +121,56 @@ impl SyslumenApp {
                         .justify_between()
                         .child(div().text_sm().child("Syscalls ranked by number of calls"))
                         .child(
-                            activate_button(
-                                div()
-                                    .id("summary-export")
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_md()
-                                    .border_1()
-                                    .border_color(rgb(border()))
-                                    .text_xs()
-                                    .text_color(rgb(muted()))
-                                    .hover(|style| style.bg(rgb(palette().hover))),
-                                entity.clone(),
-                                !self.modal_open(),
-                                |this, cx| this.export_summary(cx),
-                            )
-                            .aria_label("Export the summary as JSON")
-                            .child("export JSON"),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(
+                                    activate_button(
+                                        div()
+                                            .id("summary-limit")
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(rgb(border()))
+                                            .text_xs()
+                                            .text_color(rgb(muted()))
+                                            .hover(|style| style.bg(rgb(palette().hover))),
+                                        entity.clone(),
+                                        !self.modal_open(),
+                                        |this, cx| {
+                                            this.summary_limit = match this.summary_limit {
+                                                10 => 40,
+                                                40 => 100,
+                                                100 => usize::MAX,
+                                                _ => 10,
+                                            };
+                                            cx.notify();
+                                        },
+                                    )
+                                    .aria_label("How many syscall rows to show")
+                                    .child(limit_label),
+                                )
+                                .child(
+                                    activate_button(
+                                        div()
+                                            .id("summary-export")
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(rgb(border()))
+                                            .text_xs()
+                                            .text_color(rgb(muted()))
+                                            .hover(|style| style.bg(rgb(palette().hover))),
+                                        entity.clone(),
+                                        !self.modal_open(),
+                                        |this, cx| this.export_summary(cx),
+                                    )
+                                    .aria_label("Export the summary as JSON")
+                                    .child("export JSON"),
+                                ),
                         ),
                 )
                 .child(
@@ -167,6 +261,33 @@ impl SyslumenApp {
                 .child(div().text_color(rgb(error_text())).child(count.to_string())),
             );
         }
+        let sort_cell = |label: &'static str, column: SummaryColumn, width: f32| {
+            activate_button(
+                div()
+                    .id(format!("summary-sort-{label}"))
+                    .w(px(width))
+                    .text_right()
+                    .rounded_sm()
+                    .hover(|style| style.bg(rgb(palette().hover))),
+                entity.clone(),
+                !self.modal_open(),
+                move |this, cx| {
+                    this.summary_sort = match this.summary_sort {
+                        Some((active, ascending)) if active == column => {
+                            if ascending {
+                                Some((column, false))
+                            } else {
+                                None
+                            }
+                        }
+                        _ => Some((column, true)),
+                    };
+                    cx.notify();
+                },
+            )
+            .aria_label(format!("Sort by {label}"))
+            .child(format!("{label}{}", marker(column)))
+        };
         rows = rows.child(
             div()
                 .flex()
@@ -176,12 +297,12 @@ impl SyslumenApp {
                 .pb_1()
                 .child(div().w(px(140.)).child("syscall"))
                 .child(div().w(px(180.)).child("share"))
-                .child(div().w(px(60.)).text_right().child("calls"))
-                .child(div().w(px(80.)).text_right().child("total time"))
-                .child(div().w(px(70.)).text_right().child("p95"))
-                .child(div().w(px(50.)).text_right().child("errors")),
+                .child(sort_cell("calls", SummaryColumn::Calls, 60.))
+                .child(sort_cell("total time", SummaryColumn::Total, 80.))
+                .child(sort_cell("p95", SummaryColumn::P95, 70.))
+                .child(sort_cell("errors", SummaryColumn::Errors, 50.)),
         );
-        for (index, agg) in self.summary.by_name.iter().take(40).enumerate() {
+        for (index, agg) in shown.iter().enumerate() {
             let frac = agg.count as f32 / max_count;
             let name = agg.name.clone();
             let row_text = format!(
@@ -505,5 +626,27 @@ impl SyslumenApp {
             rows.extend(Self::process_rows(&node.children, depth + 1));
         }
         rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_sort_by_the_chosen_column() {
+        let text = "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000010>\n\
+                    1 10:00:00.000010 read(3, \"x\", 1) = 1 <0.000002>\n\
+                    1 10:00:00.000020 read(3, \"x\", 1) = 1 <0.000002>\n";
+        let trace = syslumen::model::parse(text);
+        let rows = trace.summary().by_name;
+        let by_calls = ordered_rows(&rows, Some((SummaryColumn::Calls, false)));
+        assert_eq!(by_calls[0].name, "read", "read has two calls");
+        let by_total = ordered_rows(&rows, Some((SummaryColumn::Total, false)));
+        assert_eq!(by_total[0].name, "openat", "openat is slower in total");
+        let ascending = ordered_rows(&rows, Some((SummaryColumn::Total, true)));
+        assert_eq!(ascending[0].name, "read");
+        let unsorted = ordered_rows(&rows, None);
+        assert_eq!(unsorted.len(), rows.len());
     }
 }

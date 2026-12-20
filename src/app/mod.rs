@@ -264,6 +264,9 @@ pub struct SyslumenApp {
     flame_color_by_module: bool,
     /// The Diff tab shows only the syscalls that differ.
     diff_only_changed: bool,
+    /// Summary table sort and how many rows it shows.
+    summary_sort: Option<(summary::SummaryColumn, bool)>,
+    summary_limit: usize,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -389,6 +392,8 @@ impl SyslumenApp {
             flame_inverted: false,
             flame_color_by_module: false,
             diff_only_changed: false,
+            summary_sort: None,
+            summary_limit: 40,
             zoom: 1.0,
             pan: 0.5,
             tab,

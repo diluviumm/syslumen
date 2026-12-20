@@ -8,6 +8,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Summary table sorts by calls, total time, p95 or errors (click a
+  header, click again for the other direction) and a chip cycles how many
+  rows it shows (10 / 40 / 100 / all).
 - The flame graph has an icicle toggle (root at the bottom), can colour
   frames by module instead of depth, and the search box narrows frames.
 - The Diff tab can show only the syscalls that differ, the search box
