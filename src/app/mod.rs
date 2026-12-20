@@ -1411,6 +1411,67 @@ mod tests {
     }
 
     #[gpui::test]
+    fn follow_appends_new_events(cx: &mut gpui::TestAppContext) {
+        use std::io::Write as _;
+
+        // A private directory: the follow loop reads the real file length.
+        let dir = std::env::temp_dir().join(format!("syslumen-follow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("follow.log");
+        std::fs::write(
+            &path,
+            "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3\n",
+        )
+        .unwrap();
+        let trace = syslumen::model::parse_file(&path).unwrap();
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(
+                Some(trace),
+                path.to_str().unwrap(),
+                Tab::Events,
+                None,
+                false,
+                None,
+                cx,
+            )
+        });
+        window
+            .update(cx, |app, _, cx| {
+                // start_follow assumes follow mode is already on (toggle_follow
+                // normally flips it).
+                app.follow = true;
+                app.start_follow(path.clone(), cx);
+            })
+            .unwrap();
+
+        // Append two events and let the 500 ms poll tick once.
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        writeln!(file, "1 10:00:00.000010 read(3, \"x\", 1) = 1").unwrap();
+        writeln!(file, "1 10:00:00.000020 write(3, \"y\", 1) = 1").unwrap();
+        drop(file);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(600));
+        cx.run_until_parked();
+
+        window
+            .update(cx, |app, _, cx| {
+                assert_eq!(
+                    app.trace.events.len(),
+                    3,
+                    "follow must append the new events"
+                );
+                assert_eq!(app.visible.len(), 3, "the table must grow with the trace");
+                app.toggle_follow(cx); // stop the poll loop
+            })
+            .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[gpui::test]
     fn renders_the_flame_graph(cx: &mut gpui::TestAppContext) {
         use gpui::AppContext as _;
         let text = "\

@@ -129,7 +129,7 @@ Nothing here is a promise; it is the pool to pick from.
 
       **[S]**
 - [x] Fuzz targets for the exporters and the flame graph. **[S]**
-- [ ] End-to-end follow test: append to a file and assert the table grows.
+- [x] End-to-end follow test: append to a file and assert the table grows.
       **[M]**
 - [x] Coverage gate in CI: `cargo llvm-cov --fail-under-lines 72`
       (measured 76.1% on 2026-12-19).
