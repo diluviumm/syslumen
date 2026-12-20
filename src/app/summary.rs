@@ -665,7 +665,8 @@ impl SyslumenApp {
         rows.into_any_element()
     }
 
-    /// Saves the summary (counts, totals, p95 and errors per syscall) as JSON.
+    /// Saves the summary (counts, totals, p95 and errors per syscall) as JSON,
+    /// or as an HTML table when the chosen file ends in `.html`.
     pub(super) fn export_summary(&mut self, cx: &mut Context<Self>) {
         let stats = &self.trace.stats;
         let payload = serde_json::json!({
@@ -690,14 +691,80 @@ impl SyslumenApp {
                 })
                 .collect::<Vec<_>>(),
         });
-        let text = serde_json::to_string_pretty(&payload).unwrap_or_default();
-        self.save_json_file(
-            "Export summary",
-            "syslumen-summary.json",
-            text,
-            "Exported summary to",
-            cx,
+        let json_text = serde_json::to_string_pretty(&payload).unwrap_or_default();
+        let html_text =
+            Self::summary_html(&self.summary, self.trace.events.len(), self.label.as_ref());
+        cx.spawn(async move |this, cx| {
+            let mut written = None;
+            let mut error = None;
+            match SelectedFiles::save_file()
+                .title("Export summary")
+                .accept_label("Save")
+                .current_name("syslumen-summary.json")
+                .modal(true)
+                .filter(FileFilter::new("JSON").glob("*.json"))
+                .filter(FileFilter::new("HTML").glob("*.html"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        if let Some(uri) = files.uris().first()
+                            && let Ok(url) = url::Url::parse(uri.as_str())
+                            && let Ok(path) = url.to_file_path()
+                        {
+                            let html = path
+                                .extension()
+                                .is_some_and(|extension| extension == "html");
+                            let text = if html { &html_text } else { &json_text };
+                            match std::fs::write(&path, text) {
+                                Ok(()) => written = Some(path),
+                                Err(err) => error = Some(format!("Could not write: {err}")),
+                            }
+                        }
+                    }
+                    Err(err) => error = Self::portal_error(&err),
+                },
+                Err(err) => error = Self::portal_error(&err),
+            }
+            let _ = this.update(cx, |this, cx| {
+                if let Some(message) = error {
+                    this.set_status(message, cx);
+                } else if let Some(path) = written {
+                    this.set_status(format!("Exported summary to {}", path.display()), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The summary as a standalone HTML table (for the export dialog).
+    fn summary_html(summary: &Summary, events: usize, label: &str) -> String {
+        let mut out = String::from(
+            "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Syslumen summary</title></head><body>",
         );
+        out.push_str(&format!(
+            "<h1>Syslumen summary: {}</h1><p>{} events, {} syscalls, {} errors</p>",
+            html_escape(label),
+            events,
+            summary.syscalls,
+            summary.errors
+        ));
+        out.push_str(
+            "<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\"><thead><tr><th>syscall</th><th>calls</th><th>total</th><th>p95</th><th>errors</th></tr></thead><tbody>",
+        );
+        for agg in &summary.by_name {
+            out.push_str(&format!(
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                html_escape(&agg.name),
+                agg.count,
+                html_escape(&SyslumenApp::format_dur(Some(agg.total_ns))),
+                html_escape(&SyslumenApp::format_dur(Some(agg.percentile(0.95)))),
+                agg.errors,
+            ));
+        }
+        out.push_str("</tbody></table></body></html>");
+        out
     }
 
     fn process_rows(nodes: &[proctree::ProcessNode], depth: usize) -> Vec<Div> {
@@ -765,5 +832,18 @@ mod tests {
         assert_eq!(ascending[0].name, "read");
         let unsorted = ordered_rows(&rows, None);
         assert_eq!(unsorted.len(), rows.len());
+    }
+
+    #[test]
+    fn the_summary_html_lists_every_syscall() {
+        let trace = syslumen::model::parse(
+            "1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000002>\n\
+             1 10:00:00.000010 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000004>\n",
+        );
+        let summary = trace.summary();
+        let html = SyslumenApp::summary_html(&summary, trace.events.len(), "demo.log");
+        assert!(html.contains("<table"), "has a table");
+        assert!(html.contains("read") && html.contains("openat"));
+        assert!(html.contains("demo.log"));
     }
 }

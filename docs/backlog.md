@@ -36,7 +36,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Process-level aggregate of time per executable (from execve). **[S]**
 - [x] Signal and exit events surfaced per process. **[S]**
 - [x] Event-pair view: unfinished calls still open at the end. **[S]**
-- [ ] Export the summary as JSON/HTML.
+- [x] Export the summary as JSON/HTML.
 
 ## Table and navigation
 

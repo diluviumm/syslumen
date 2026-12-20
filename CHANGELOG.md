@@ -83,6 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The summary export writes an HTML table when the chosen file ends in
+  `.html` (JSON otherwise).
 - Dropping files on a window that already shows a trace asks whether to
   replace or merge them (merge keeps the open trace and adds the new
   events in time order; the 4 GB span guard still applies).
