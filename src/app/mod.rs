@@ -2683,6 +2683,42 @@ mod tests {
     }
 
     #[test]
+    fn boolean_and_numeric_query_syntax() {
+        let trace = syslumen::model::parse(
+            "1234 10:00:00.000000 openat(AT_FDCWD, \"/etc/passwd\", O_RDONLY) = 3 <0.000004>\n1234 10:00:00.000010 read(3, \"x\", 1) = 1 <0.002000>\n",
+        );
+        let text = trace.text.as_str();
+        let open = &trace.events[0];
+        let read = &trace.events[1];
+        let hit = |query: &str, event: &super::Event| QueryMatcher::new(query).matches(event, text);
+
+        // OR, implicit AND and parentheses.
+        assert!(hit("openat or nope", open));
+        assert!(!hit("openat or nope", read));
+        assert!(hit("(openat or read) pid:1234", read));
+        assert!(!hit("(openat or read) -pid:1234", read));
+        assert!(hit("not openat", read));
+        assert!(!hit("not openat", open));
+        assert!(!hit("-(openat or read)", open));
+        // AND binds tighter than OR: read OR (openat AND duration>1000us).
+        assert!(!hit("read or openat duration>1000", open));
+        assert!(hit("read or openat duration>1000", read));
+
+        // Numeric comparisons: 4us for open, 2000us for read.
+        assert!(!hit("duration>1000", open));
+        assert!(hit("duration>1000", read));
+        assert!(hit("duration<10", open));
+        assert!(hit("duration>=2000", read));
+        assert!(hit("-duration>1000", open));
+        assert!(hit("pid=1234", open));
+        assert!(!hit("pid=9999", open));
+        // Text fields accept '=' as well as ':'.
+        assert!(hit("path=/etc", open));
+        assert!(hit("syscall=openat", open));
+        assert!(!hit("syscall=openat", read));
+    }
+
+    #[test]
     fn every_palette_role_round_trips() {
         let mut palette = super::palette();
         for role in crate::app::theme::PALETTE_ROLES {
@@ -2746,6 +2782,10 @@ mod tests {
         // Growing a negated or regex term can match *more*, so no refinement.
         assert!(!super::trace_ops::query_refines("-read", "-readx"));
         assert!(!super::trace_ops::query_refines("re:a", "re:ab"));
+        // Boolean syntax can widen after a shared prefix, so it rebuilds.
+        assert!(!super::trace_ops::query_refines("open", "open or read"));
+        assert!(!super::trace_ops::query_refines("open", "open ("));
+        assert!(!super::trace_ops::query_refines("(open", "(open or read)"));
         // Not an extension at all.
         assert!(!super::trace_ops::query_refines("read", "open"));
         assert!(!super::trace_ops::query_refines("open ", "open"));

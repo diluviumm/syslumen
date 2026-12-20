@@ -896,10 +896,15 @@ impl FilterState {
 
 /// True when `new` can only match a subset of what `old` matched. Terms are
 /// ANDed, so adding terms narrows, but growing a negated or regex term can
-/// widen it ("-read" -> "-readx", "re:a" -> "re:a*").
+/// widen it ("-read" -> "-readx", "re:a" -> "re:a*"). Boolean syntax (`or`,
+/// `not`, parentheses) can widen anything after a shared prefix ("open" ->
+/// "open or read"), so it always falls back to a full rebuild.
 pub(super) fn query_refines(old: &str, new: &str) -> bool {
     if old == new {
         return true;
+    }
+    if has_boolean_syntax(old) || has_boolean_syntax(new) {
+        return false;
     }
     if !new.starts_with(old) {
         return false;
@@ -909,6 +914,16 @@ pub(super) fn query_refines(old: &str, new: &str) -> bool {
     }
     let last = old.split_whitespace().last().unwrap_or("");
     !last.starts_with('-') && !last.starts_with("re:")
+}
+
+fn has_boolean_syntax(query: &str) -> bool {
+    query.contains(['(', ')', '|', '&'])
+        || query.split_whitespace().any(|term| {
+            let term = term.trim_start_matches('-');
+            ["or", "and", "not"]
+                .iter()
+                .any(|keyword| term.eq_ignore_ascii_case(keyword))
+        })
 }
 
 #[allow(clippy::too_many_arguments)]
