@@ -450,6 +450,71 @@ impl SyslumenApp {
             );
         }
 
+        rows = rows.child(div().pt_3().text_sm().child(format!(
+            "Open calls at the end ({})",
+            self.trace.stats.open_at_end
+        )));
+        if self.trace.stats.open_at_end == 0 && self.trace.stats.unmatched_resumed == 0 {
+            rows = rows.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(muted()))
+                    .child("Every unfinished call was resumed."),
+            );
+        } else {
+            rows = rows.child(div().text_xs().text_color(rgb(muted())).child(format!(
+                "{} never resumed, {} resumes without an open call.",
+                self.trace.stats.open_at_end, self.trace.stats.unmatched_resumed
+            )));
+            let open_calls = self
+                .trace
+                .events
+                .iter()
+                .enumerate()
+                .filter(|(_, event)| {
+                    event.flags.contains(EventFlags::UNFINISHED)
+                        && !event.flags.contains(EventFlags::PAIRED)
+                })
+                .map(|(index, _)| index)
+                .take(20);
+            for index in open_calls {
+                let event = &self.trace.events[index];
+                let text = self.trace.text.as_str();
+                let when = Self::format_time(event.t_ns);
+                let name = event.name.as_str(text).to_owned();
+                let args = event.args.as_str(text).to_owned();
+                rows = rows.child(
+                    activate_button(
+                        div()
+                            .id(("open-call", index))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_xs()
+                            .rounded_sm()
+                            .px_1()
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        !self.modal_open(),
+                        move |this, _cx| {
+                            this.selected = Some(index);
+                            this.tab = Tab::Events;
+                        },
+                    )
+                    .aria_label(format!("Open call {name} in the table"))
+                    .child(div().w(px(80.)).text_color(rgb(muted())).child(when))
+                    .child(div().w(px(140.)).truncate().child(name))
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_color(rgb(muted()))
+                            .child(args),
+                    ),
+                );
+            }
+        }
+
         rows = rows.child(
             div()
                 .pt_3()

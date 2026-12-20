@@ -316,3 +316,19 @@ fn records_unparsed_lines_with_a_reason() {
         assert!(!line.raw.as_str(trace.text.as_str()).is_empty());
     }
 }
+
+#[test]
+fn an_unfinished_call_stays_open_at_the_end() {
+    let trace = parse("1 10:00:00.000000 read(3, \"x\", 1 <unfinished ...>\n");
+    assert_eq!(trace.stats.unfinished, 1);
+    assert_eq!(trace.stats.open_at_end, 1, "nothing resumed it");
+}
+
+#[test]
+fn a_resumed_call_closes() {
+    let trace = parse(
+        "1 10:00:00.000000 read(3, \"x\", 1 <unfinished ...>\n\
+1 10:00:00.000010 <... read resumed>) = 1 <0.000002>\n",
+    );
+    assert_eq!(trace.stats.open_at_end, 0);
+}

@@ -34,7 +34,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Query language for filters: OR, parentheses, `duration>1000`. **[M]**
 - [x] Process-level aggregate of time per executable (from execve). **[S]**
 - [x] Signal and exit events surfaced per process. **[S]**
-- [ ] Event-pair view: unfinished calls still open at the end. **[S]**
+- [x] Event-pair view: unfinished calls still open at the end. **[S]**
 - [ ] Export the summary as JSON/HTML.
 
 ## Table and navigation

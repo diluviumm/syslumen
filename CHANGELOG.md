@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Summary tab lists the calls still open at the end (never resumed)
+  and counts resumes without an open call; each row jumps to the event.
 - The process tree in the Summary tab shows how many signals each pid got
   and marks the ones that exited.
 - The Summary table sorts by calls, total time, p95 or errors (click a
