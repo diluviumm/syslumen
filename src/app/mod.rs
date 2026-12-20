@@ -236,6 +236,10 @@ pub struct SyslumenApp {
     p99_ns: u64,
     /// Last saved top row of the events list.
     last_scroll: usize,
+    /// Applied filters, oldest first, and the position inside that list.
+    filter_history: Vec<trace_ops::FilterSnapshot>,
+    filter_history_pos: usize,
+    restoring_history: bool,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -350,6 +354,9 @@ impl SyslumenApp {
             t_max: t_max.max(t_min + 1),
             p99_ns,
             last_scroll: 0,
+            filter_history: Vec::new(),
+            filter_history_pos: 0,
+            restoring_history: false,
             zoom: 1.0,
             pan: 0.5,
             tab,
@@ -1499,6 +1506,33 @@ mod tests {
         cx.dispatch_keystroke(handle, gpui::Keystroke::parse("1").unwrap());
         window
             .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn filter_history_moves_back_and_forward(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        window
+            .update(cx, |app, _, cx| {
+                app.query = "open".to_owned();
+                app.apply_filter();
+                app.query = "read".to_owned();
+                app.apply_filter();
+                app.filter_history_back(cx);
+                assert_eq!(app.query, "open");
+                app.filter_history_back(cx);
+                assert_eq!(app.query, "");
+                app.filter_history_forward(cx);
+                assert_eq!(app.query, "open");
+                // Typing a new filter drops the redo entries.
+                app.query = "write".to_owned();
+                app.apply_filter();
+                app.filter_history_forward(cx);
+                assert_eq!(app.query, "write");
+            })
             .unwrap();
     }
 

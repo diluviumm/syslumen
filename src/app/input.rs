@@ -242,6 +242,8 @@ impl SyslumenApp {
             "k" | "up" => self.move_selection(-1, cx),
             "home" => self.select_visible(0, cx),
             "end" => self.select_visible(usize::MAX, cx),
+            "left" if keystroke.modifiers.alt => self.filter_history_back(cx),
+            "right" if keystroke.modifiers.alt => self.filter_history_forward(cx),
             "g" if keystroke.modifiers.shift => self.select_visible(usize::MAX, cx),
             "G" => self.select_visible(usize::MAX, cx),
             "g" => self.select_visible(0, cx),

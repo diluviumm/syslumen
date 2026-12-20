@@ -42,7 +42,7 @@ Nothing here is a promise; it is the pool to pick from.
 - ~~Next/previous match (`n`/`N`)~~: the table only lists matching events, so
   it would duplicate `j`/`k`. Rejected; a highlight-only search mode would be
   the real feature if wanted.
-- [ ] Filter history (back/forward). **[S]**
+- [x] Filter history (back/forward). **[S]**
 - [ ] Column chooser: show, hide and reorder columns. **[M]**
 - [ ] Multi-column sort (secondary key). **[M]**
 - [ ] Frozen columns on horizontal scroll. **[M]**

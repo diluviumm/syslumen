@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Filter history: alt+left / alt+right (or the arrows beside the search box)
+  go back and forward through the applied filters.
 - The Summary tab has a "Time per executable" table (total time and calls,
   grouped by the process name from execve, cached per trace generation).
 - The scroll position is remembered per file and restored when the file is

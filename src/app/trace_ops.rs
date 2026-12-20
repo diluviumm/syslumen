@@ -529,6 +529,9 @@ impl SyslumenApp {
     }
 
     pub(super) fn apply_filter(&mut self) {
+        if !self.restoring_history {
+            self.record_filter_history();
+        }
         let names = process_names(&self.trace);
         let state = FilterState {
             query: self.query.to_ascii_lowercase(),
@@ -713,6 +716,76 @@ pub(super) struct FilterState {
     time_range: Option<(u64, u64)>,
     min_duration: u64,
     trace_generation: u64,
+}
+
+/// The user-facing filter values, kept so back/forward can restore them.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct FilterSnapshot {
+    query: String,
+    errors_only: bool,
+    bookmarked_only: bool,
+    notes_only: bool,
+    time_range: Option<(u64, u64)>,
+    min_duration_index: usize,
+    custom_duration: Option<u64>,
+}
+
+impl SyslumenApp {
+    fn record_filter_history(&mut self) {
+        let snapshot = FilterSnapshot {
+            query: self.query.clone(),
+            errors_only: self.errors_only,
+            bookmarked_only: self.bookmarked_only,
+            notes_only: self.notes_only,
+            time_range: self.time_range,
+            min_duration_index: self.min_duration_index,
+            custom_duration: self.custom_duration,
+        };
+        // A new filter after going back drops the redo entries.
+        self.filter_history.truncate(self.filter_history_pos);
+        if self.filter_history.last() != Some(&snapshot) {
+            self.filter_history.push(snapshot);
+            if self.filter_history.len() > 50 {
+                self.filter_history.remove(0);
+            }
+        }
+        self.filter_history_pos = self.filter_history.len();
+    }
+
+    pub(super) fn filter_history_back(&mut self, cx: &mut Context<Self>) {
+        if self.filter_history_pos > 1 {
+            self.filter_history_pos -= 1;
+            self.restore_filter_history(cx);
+        }
+    }
+
+    pub(super) fn filter_history_forward(&mut self, cx: &mut Context<Self>) {
+        if self.filter_history_pos < self.filter_history.len() {
+            self.filter_history_pos += 1;
+            self.restore_filter_history(cx);
+        }
+    }
+
+    fn restore_filter_history(&mut self, cx: &mut Context<Self>) {
+        let Some(snapshot) = self
+            .filter_history
+            .get(self.filter_history_pos.saturating_sub(1))
+            .cloned()
+        else {
+            return;
+        };
+        self.query = snapshot.query;
+        self.errors_only = snapshot.errors_only;
+        self.bookmarked_only = snapshot.bookmarked_only;
+        self.notes_only = snapshot.notes_only;
+        self.time_range = snapshot.time_range;
+        self.min_duration_index = snapshot.min_duration_index;
+        self.custom_duration = snapshot.custom_duration;
+        self.restoring_history = true;
+        self.apply_filter();
+        self.restoring_history = false;
+        cx.notify();
+    }
 }
 
 impl FilterState {

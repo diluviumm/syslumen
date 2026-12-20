@@ -354,6 +354,10 @@ impl SyslumenApp {
             "Reload the trace automatically as the file grows (like tail -f).",
             cx,
         );
+        let can_back = self.filter_history_pos > 1;
+        let can_forward = self.filter_history_pos < self.filter_history.len();
+        let tip_history_back = self.tip("Go back to the previous filter (Alt+Left).", cx);
+        let tip_history_forward = self.tip("Go forward to the next filter (Alt+Right).", cx);
         let query = self.query.as_str();
         let filter_bar = div()
             .flex()
@@ -424,6 +428,48 @@ impl SyslumenApp {
                         }
                     })),
             )
+            .child({
+                activate_button(
+                    div()
+                        .id("filter-back")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(border()))
+                        .text_xs()
+                        .text_color(rgb(if can_back { text() } else { muted() }))
+                        .hover(|style| style.bg(rgb(palette().hover)))
+                        .tooltip(Self::tooltip_builder(tip_history_back))
+                        .tooltip_show_delay(Self::tooltip_delay()),
+                    entity.clone(),
+                    !modal && can_back,
+                    |this, cx| this.filter_history_back(cx),
+                )
+                .aria_label("Previous filter")
+                .child("<-")
+            })
+            .child({
+                activate_button(
+                    div()
+                        .id("filter-forward")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(border()))
+                        .text_xs()
+                        .text_color(rgb(if can_forward { text() } else { muted() }))
+                        .hover(|style| style.bg(rgb(palette().hover)))
+                        .tooltip(Self::tooltip_builder(tip_history_forward))
+                        .tooltip_show_delay(Self::tooltip_delay()),
+                    entity.clone(),
+                    !modal && can_forward,
+                    |this, cx| this.filter_history_forward(cx),
+                )
+                .aria_label("Next filter")
+                .child("->")
+            })
             .child(
                 div()
                     .id("errors-chip")
