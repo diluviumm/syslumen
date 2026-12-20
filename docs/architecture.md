@@ -7,6 +7,10 @@ front end.
 src/
 ├── main.rs            CLI entry: --summary, --tab, --sort, --follow, --compare,
 │                      --filter, --errors, --min-duration, stdin
+├── lib.rs             library root (model + shared types, fuzzed)
+├── log.rs             structured logging with levels and an optional log file
+├── run.rs             run strace as a child and stream its log
+├── settings.rs        settings structs shared by the app and the CLI
 ├── app/
 │   ├── mod.rs           app state, root view and the app tests
 │   ├── cache.rs         derived values, rebuilt per trace generation
@@ -14,14 +18,13 @@ src/
 │   ├── columns.rs       column-width fitting and drag limits
 │   ├── diff.rs          comparison rows and the aligned sequence diff
 │   ├── export.rs        CSV, JSON, Markdown, HTML and Chrome trace export
-│   ├── fds.rs           open file descriptors replayed from -y annotations
-│   ├── flame.rs         flame graph of the -k call stacks
+│   ├── flame.rs         flame tab: zoom, search, icicle, tooltip
 │   ├── follow.rs        live-follow polling and incremental append
 │   ├── help.rs          help panel and the export menu
 │   ├── input.rs         keyboard, mouse and selection handling
 │   ├── keymap.rs        default shortcuts and reserved keys
+│   ├── palette.rs       command palette (fuzzy action search)
 │   ├── panels.rs        detail pane and welcome screen
-│   ├── proctree.rs      process tree from the clone/fork returns
 │   ├── query.rs         filter query matcher
 │   ├── settings_ops.rs  settings view and state, bookmarks, notes, filters
 │   ├── summary.rs       summary tab (aggregates, processes, fds, unparsed)
@@ -31,13 +34,16 @@ src/
 │   ├── timeline.rs      per-thread timeline canvas
 │   ├── trace_ops.rs     opening, filtering and updating a trace
 │   └── widgets.rs       shared small view helpers
-├── lib.rs
 └── model/
+    ├── mod.rs         module root
     ├── event.rs       Span, Event, Ret, EventFlags, ParseStats, Trace, TraceText
     ├── parser.rs      strace line grammar, unfinished/resumed pairing, parallel chunks
     ├── perf.rs        perf script / ftrace enter-exit pairing
     ├── stack.rs       -k stack frame parsing
-    └── summary.rs     per-syscall aggregation
+    ├── summary.rs     per-syscall aggregation
+    ├── fds.rs         open file descriptors replayed from -y annotations
+    ├── flame.rs       flame graph aggregation of the -k call stacks
+    └── proctree.rs    process tree from the clone/fork returns
 ```
 
 ## Parsing model

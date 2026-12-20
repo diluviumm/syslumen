@@ -146,7 +146,7 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] `packaging/bump_version.py <version> [--write]` bumps Cargo.toml, the
       man page and the CHANGELOG (dry run by default).
 - [x] README walkthrough with a real trace and its output.
-- [ ] Architecture doc kept in sync (it is updated per change now). **[S]**
+- [x] Architecture doc kept in sync (it is updated per change now). **[S]**
 
 ## Parked
 
