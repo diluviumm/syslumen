@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::settings::{Density, ExportFormat, LastSession, SavedFilter, Settings, Theme};
+use crate::settings::{ColumnId, Density, ExportFormat, LastSession, SavedFilter, Settings, Theme};
 use accesskit::Role;
 use ashpd::desktop::file_chooser::{FileFilter, SelectedFiles};
 use gpui::{
@@ -1315,6 +1315,41 @@ mod tests {
     }
 
     #[gpui::test]
+    fn table_columns_can_be_hidden_and_reordered(cx: &mut gpui::TestAppContext) {
+        use crate::settings::ColumnId;
+
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(None, "no trace", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        window
+            .update(cx, |app, _, _| {
+                app.show_settings = true;
+                // Only the columns section renders, so its chips are in view.
+                app.settings_search = "table columns".to_owned();
+            })
+            .unwrap();
+        let mut visual = gpui::VisualTestContext::from_window(handle, cx);
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+        let click = |visual: &mut gpui::VisualTestContext, selector: &'static str| {
+            let bounds = visual.debug_bounds(selector).expect("the chip is rendered");
+            visual.simulate_click(bounds.center(), gpui::Modifiers::default());
+            visual.update(|window, cx| window.draw(cx).clear(cx));
+        };
+        click(&mut visual, "column-pid"); // hide pid
+        click(&mut visual, "column-time-right"); // move time one step right
+        drop(visual);
+        window
+            .update(cx, |app, _, _| {
+                assert!(!app.settings.table.columns.contains(&ColumnId::Pid));
+                let columns = app.settings.table.visible_columns();
+                assert_eq!(columns[0], ColumnId::Syscall);
+                assert_eq!(columns[1], ColumnId::Time);
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
     fn selecting_an_event_syncs_the_note_buffer(cx: &mut gpui::TestAppContext) {
         let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
         let window = cx.add_window(|_, cx| {
@@ -2617,12 +2652,13 @@ mod tests {
                     &app.settings.table.column_widths,
                     app.settings.table.args_width,
                     0,
+                    &app.settings.table.visible_columns(),
                 );
                 app.resize_by(0, 10_000.0, Some(limit));
                 assert_eq!(app.settings.table.column_widths[0], limit);
                 let total: f32 = app.settings.table.column_widths.iter().sum::<f32>()
                     + app.settings.table.args_width;
-                assert!(total <= super::available_width(942.0) + 0.01);
+                assert!(total <= super::available_width(942.0, 6) + 0.01);
                 // Args itself can be dragged too, but never below its minimum.
                 app.settings.table.args_width = 464.0;
                 app.resize_by(5, 30.0, None);
@@ -2630,8 +2666,13 @@ mod tests {
                 app.resize_by(5, -10_000.0, None);
                 assert_eq!(app.settings.table.args_width, super::ARGS_MIN_WIDTH);
                 assert!(
-                    super::column_limit(200.0, &crate::settings::DEFAULT_COLUMN_WIDTHS, 400.0, 0)
-                        >= 40.0
+                    super::column_limit(
+                        200.0,
+                        &crate::settings::DEFAULT_COLUMN_WIDTHS,
+                        400.0,
+                        0,
+                        &crate::settings::ColumnId::ALL,
+                    ) >= 40.0
                 );
             })
             .unwrap();
@@ -2860,13 +2901,28 @@ mod tests {
     #[test]
     fn fits_columns_into_the_window() {
         let widths = [400.0, 400.0, 400.0, 400.0, 400.0];
-        let (fitted, args) = super::fit_columns(widths, 400.0, 942.0);
+        let all = crate::settings::ColumnId::ALL;
+        let (fitted, args) = super::fit_columns(widths, 400.0, 942.0, &all);
         let total: f32 = fitted.iter().sum::<f32>() + args;
-        assert!(total <= super::available_width(942.0) + 0.01);
+        assert!(total <= super::available_width(942.0, 6) + 0.01);
         assert!(args >= super::ARGS_MIN_WIDTH);
         assert!(fitted.iter().all(|width| *width >= super::MIN_COLUMN_WIDTH));
         // A wide window keeps the stored widths.
-        assert_eq!(super::fit_columns(widths, 400.0, 4000.0), (widths, 400.0));
+        assert_eq!(
+            super::fit_columns(widths, 400.0, 4000.0, &all),
+            (widths, 400.0)
+        );
+        // Hidden columns keep a zero width and give their space away.
+        let without_pid_args = [
+            crate::settings::ColumnId::Time,
+            crate::settings::ColumnId::Syscall,
+            crate::settings::ColumnId::Result,
+            crate::settings::ColumnId::Duration,
+        ];
+        let (fitted, args) = super::fit_columns(widths, 400.0, 4000.0, &without_pid_args);
+        assert_eq!(fitted[1], 0.0, "pid is hidden");
+        assert_eq!(args, 0.0, "args is hidden");
+        assert_eq!(fitted[0], 400.0, "the others keep their width");
     }
 
     #[test]

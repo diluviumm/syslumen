@@ -86,6 +86,7 @@ impl SyslumenApp {
             self.settings.table.column_widths,
             self.settings.table.args_width,
             window_width,
+            &self.settings.table.visible_columns(),
         );
         self.settings.table.column_widths = fitted;
         self.settings.table.args_width = fitted_args;
@@ -95,6 +96,7 @@ impl SyslumenApp {
             &self.settings.table.column_widths,
             self.settings.table.args_width,
             index,
+            &self.settings.table.visible_columns(),
         );
         self.resize_by(index, x - last_x, Some(limit));
         self.resizing = Some((index, x));

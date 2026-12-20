@@ -37,6 +37,28 @@ impl SyslumenApp {
         }
     }
 
+    /// Shows or hides one table column.
+    pub(super) fn toggle_column(&mut self, column: ColumnId) {
+        let mut columns = self.settings.table.visible_columns();
+        if let Some(position) = columns.iter().position(|candidate| *candidate == column) {
+            columns.remove(position);
+        } else {
+            columns.push(column);
+        }
+        self.settings.table.columns = columns;
+    }
+
+    /// Moves one table column one step left or right in the display order.
+    pub(super) fn move_column(&mut self, column: ColumnId, delta: isize) {
+        let mut columns = self.settings.table.visible_columns();
+        let Some(position) = columns.iter().position(|candidate| *candidate == column) else {
+            return;
+        };
+        let target = (position as isize + delta).clamp(0, columns.len() as isize - 1) as usize;
+        columns.swap(position, target);
+        self.settings.table.columns = columns;
+    }
+
     pub(super) fn file_key(&self) -> Option<String> {
         self.follow_path
             .as_ref()
@@ -404,53 +426,6 @@ impl SyslumenApp {
                     .child(body)
             })
         };
-        let chip_style = |id: &'static str, label: &'static str, active: bool| {
-            div()
-                .id(id)
-                .debug_selector(move || id.into())
-                .px_3()
-                .py_1()
-                .rounded_md()
-                .border_1()
-                .border_color(rgb(if active { accent() } else { border() }))
-                .bg(rgb(if active { palette().accent_bg } else { panel() }))
-                .text_color(rgb(if active {
-                    palette().accent_soft
-                } else {
-                    text()
-                }))
-                .hover(|style| style.bg(rgb(palette().hover)))
-                .tab_stop(true)
-                .focus(|style| style.border_color(rgb(accent())))
-                .child(label)
-        };
-        let chip = |id: &'static str,
-                    label: &'static str,
-                    active: bool,
-                    entity: Entity<Self>,
-                    apply: fn(&mut Self)| {
-            let key_entity = entity.clone();
-            chip_style(id, label, active)
-                .on_click(move |_, _, cx| {
-                    entity.update(cx, |this, cx| {
-                        apply(this);
-                        this.settings.save();
-                        cx.notify();
-                    });
-                })
-                .on_key_down({
-                    let entity = key_entity;
-                    move |event: &KeyDownEvent, _, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            entity.update(cx, |this, cx| {
-                                apply(this);
-                                this.settings.save();
-                                cx.notify();
-                            });
-                        }
-                    }
-                })
-        };
         // Chips whose action needs the context (file dialogs, notifications).
         let chip_action = |id: &'static str,
                            label: &'static str,
@@ -472,6 +447,13 @@ impl SyslumenApp {
         };
 
         let density = self.settings.table.density;
+        let table_columns = self.settings.table.visible_columns();
+        let mut listed_columns = table_columns.clone();
+        for column in ColumnId::ALL {
+            if !listed_columns.contains(&column) {
+                listed_columns.push(column);
+            }
+        }
         let theme_choice = self.settings.colors.theme;
         let font_size = self.settings.table.font_size;
         let delay = self.settings.tooltip_delay_ms;
@@ -630,6 +612,71 @@ impl SyslumenApp {
                                         entity.clone(),
                                         |this| this.settings.table.density = Density::Comfortable,
                                     )),
+                            ))
+                            .children(section(
+                                "Table columns",
+                                div().flex().flex_col().gap_1().children(
+                                    listed_columns.into_iter().map(|column| {
+                                        let visible = table_columns.contains(&column);
+                                        let (toggle_id, left_id, right_id) = match column {
+                                            ColumnId::Time => (
+                                                "column-time",
+                                                "column-time-left",
+                                                "column-time-right",
+                                            ),
+                                            ColumnId::Pid => (
+                                                "column-pid",
+                                                "column-pid-left",
+                                                "column-pid-right",
+                                            ),
+                                            ColumnId::Syscall => (
+                                                "column-syscall",
+                                                "column-syscall-left",
+                                                "column-syscall-right",
+                                            ),
+                                            ColumnId::Args => (
+                                                "column-args",
+                                                "column-args-left",
+                                                "column-args-right",
+                                            ),
+                                            ColumnId::Result => (
+                                                "column-result",
+                                                "column-result-left",
+                                                "column-result-right",
+                                            ),
+                                            ColumnId::Duration => (
+                                                "column-duration",
+                                                "column-duration-left",
+                                                "column-duration-right",
+                                            ),
+                                        };
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .child(chip(
+                                                toggle_id,
+                                                column.label(),
+                                                visible,
+                                                entity.clone(),
+                                                move |this| this.toggle_column(column),
+                                            ))
+                                            .child(chip(
+                                                left_id,
+                                                "‹",
+                                                false,
+                                                entity.clone(),
+                                                move |this| this.move_column(column, -1),
+                                            ))
+                                            .child(chip(
+                                                right_id,
+                                                "›",
+                                                false,
+                                                entity.clone(),
+                                                move |this| this.move_column(column, 1),
+                                            ))
+                                    }),
+                                ),
                             ))
                             .children(section(
                                 "Theme",
@@ -1010,6 +1057,63 @@ impl SyslumenApp {
 fn settings_match(query: &str, title: &str) -> bool {
     let query = query.to_ascii_lowercase();
     query.is_empty() || title.to_ascii_lowercase().contains(&query)
+}
+
+/// The pill style shared by every settings chip.
+fn chip_style(id: &'static str, label: &'static str, active: bool) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .px_3()
+        .py_1()
+        .rounded_md()
+        .border_1()
+        .border_color(rgb(if active { accent() } else { border() }))
+        .bg(rgb(if active { palette().accent_bg } else { panel() }))
+        .text_color(rgb(if active {
+            palette().accent_soft
+        } else {
+            text()
+        }))
+        .hover(|style| style.bg(rgb(palette().hover)))
+        .tab_stop(true)
+        .focus(|style| style.border_color(rgb(accent())))
+        .child(label)
+}
+
+/// A settings chip: a click or Enter/Space runs `apply` and saves.
+fn chip<F>(
+    id: &'static str,
+    label: &'static str,
+    active: bool,
+    entity: Entity<SyslumenApp>,
+    apply: F,
+) -> impl IntoElement
+where
+    F: Fn(&mut SyslumenApp) + Clone + 'static,
+{
+    let key_entity = entity.clone();
+    let key_apply = apply.clone();
+    chip_style(id, label, active)
+        .on_click(move |_, _, cx| {
+            entity.update(cx, |this, cx| {
+                apply(this);
+                this.settings.save();
+                cx.notify();
+            });
+        })
+        .on_key_down({
+            let entity = key_entity;
+            move |event: &KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    entity.update(cx, |this, cx| {
+                        key_apply(this);
+                        this.settings.save();
+                        cx.notify();
+                    });
+                }
+            }
+        })
 }
 
 #[cfg(test)]

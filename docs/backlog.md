@@ -50,7 +50,7 @@ Nothing here is a promise; it is the pool to pick from.
   it would duplicate `j`/`k`. Rejected; a highlight-only search mode would be
   the real feature if wanted.
 - [x] Filter history (back/forward). **[S]**
-- [ ] Column chooser: show, hide and reorder columns. **[M]**
+- [x] Column chooser: show, hide and reorder columns. **[M]**
 - [x] Multi-column sort (secondary key). **[M]**
 - [ ] Frozen columns on horizontal scroll. **[M]**
 - [x] Right-click context menu on a row (bookmark, copy, filter by pid). **[M]**

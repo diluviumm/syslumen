@@ -29,6 +29,53 @@ impl Density {
 /// Default widths of the time, pid, syscall, result and duration columns.
 pub const DEFAULT_COLUMN_WIDTHS: [f32; 5] = [88.0, 52.0, 120.0, 90.0, 72.0];
 
+/// One column of the event table, addressable in the settings order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColumnId {
+    Time,
+    Pid,
+    Syscall,
+    Args,
+    Result,
+    Duration,
+}
+
+impl ColumnId {
+    /// Every column in its default order.
+    pub const ALL: [ColumnId; 6] = [
+        ColumnId::Time,
+        ColumnId::Pid,
+        ColumnId::Syscall,
+        ColumnId::Args,
+        ColumnId::Result,
+        ColumnId::Duration,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Time => "time",
+            Self::Pid => "pid",
+            Self::Syscall => "syscall",
+            Self::Args => "args",
+            Self::Result => "result",
+            Self::Duration => "duration",
+        }
+    }
+
+    /// The slot in the stored width arrays (args is 5).
+    pub fn width_index(self) -> usize {
+        match self {
+            Self::Time => 0,
+            Self::Pid => 1,
+            Self::Syscall => 2,
+            Self::Result => 3,
+            Self::Duration => 4,
+            Self::Args => 5,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {
@@ -204,6 +251,25 @@ pub struct TableSettings {
     pub detail_width: f32,
     /// Width of the args column.
     pub args_width: f32,
+    /// Visible columns, in display order; a column left out is hidden.
+    pub columns: Vec<ColumnId>,
+}
+
+impl TableSettings {
+    /// The stored order with duplicates dropped; an empty list falls back to
+    /// every column so the table is never blank.
+    pub fn visible_columns(&self) -> Vec<ColumnId> {
+        let mut seen = Vec::new();
+        for &column in &self.columns {
+            if !seen.contains(&column) {
+                seen.push(column);
+            }
+        }
+        if seen.is_empty() {
+            seen = ColumnId::ALL.to_vec();
+        }
+        seen
+    }
 }
 
 impl Default for TableSettings {
@@ -214,6 +280,7 @@ impl Default for TableSettings {
             column_widths: DEFAULT_COLUMN_WIDTHS,
             detail_width: 320.0,
             args_width: 464.0,
+            columns: ColumnId::ALL.to_vec(),
         }
     }
 }
@@ -412,8 +479,8 @@ mod tests {
     use std::collections::HashMap;
 
     use super::{
-        ColorSettings, Density, ExportFormat, LastSession, SavedFilter, Settings, TableSettings,
-        Theme, WindowSettings,
+        ColorSettings, ColumnId, Density, ExportFormat, LastSession, SavedFilter, Settings,
+        TableSettings, Theme, WindowSettings,
     };
 
     #[test]
@@ -460,6 +527,7 @@ mod tests {
                 column_widths: [100.0, 60.0, 130.0, 95.0, 80.0],
                 detail_width: 360.0,
                 args_width: 500.0,
+                columns: vec![ColumnId::Duration, ColumnId::Args, ColumnId::Time],
             },
             colors: ColorSettings {
                 theme: Theme::Light,
@@ -485,6 +553,10 @@ mod tests {
         assert_eq!(back.keymap.get("errors").map(String::as_str), Some("q"));
         assert_eq!(back.table.detail_width, 360.0);
         assert_eq!(back.table.args_width, 500.0);
+        assert_eq!(
+            back.table.columns,
+            vec![ColumnId::Duration, ColumnId::Args, ColumnId::Time]
+        );
         assert_eq!(
             back.colors
                 .palette_overrides

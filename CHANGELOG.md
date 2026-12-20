@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The table columns can be shown, hidden and reordered from Settings; a
+  hidden column gives its width to the rest.
 - Stdin is streamed into the GUI: a pipe that is still being written keeps
   appending to the open trace (the CLI still reads it in one go).
 - Sorting takes a second key: shift-click a column header (it shows `^2`/`v2`)

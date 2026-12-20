@@ -114,6 +114,7 @@ impl SyslumenApp {
             self.settings.table.column_widths,
             self.settings.table.args_width,
             window_width,
+            &self.settings.table.visible_columns(),
         );
         let has_rows = !self.visible.is_empty();
         let visible_count = visible.len();
@@ -138,6 +139,83 @@ impl SyslumenApp {
         let duration_tip = self.tip("How long the call took (strace -T). Click to sort.", cx);
         let sort = self.sort;
         let secondary = self.sort_secondary;
+        let columns = self.settings.table.visible_columns();
+        let mut header_cells: Vec<AnyElement> = Vec::new();
+        for column in &columns {
+            header_cells.push(match column {
+                ColumnId::Time => Self::sort_header(
+                    entity.clone(),
+                    cx,
+                    time_tip.clone(),
+                    "col-time",
+                    "time",
+                    SortColumn::Time,
+                    [sort, secondary],
+                    widths[0],
+                    false,
+                )
+                .into_any_element(),
+                ColumnId::Pid => Self::sort_header(
+                    entity.clone(),
+                    cx,
+                    pid_tip.clone(),
+                    "col-pid",
+                    "pid",
+                    SortColumn::Pid,
+                    [sort, secondary],
+                    widths[1],
+                    true,
+                )
+                .into_any_element(),
+                ColumnId::Syscall => Self::sort_header(
+                    entity.clone(),
+                    cx,
+                    syscall_tip.clone(),
+                    "col-syscall",
+                    "syscall",
+                    SortColumn::Syscall,
+                    [sort, secondary],
+                    widths[2],
+                    false,
+                )
+                .into_any_element(),
+                ColumnId::Args => div()
+                    .id("col-args")
+                    .relative()
+                    .w(px(args_width))
+                    .flex_shrink_0()
+                    .truncate()
+                    .tooltip(Self::tooltip_builder(args_tip.clone()))
+                    .tooltip_show_delay(Self::tooltip_delay())
+                    .child("args")
+                    .child(Self::resize_handle(entity.clone(), 5, cx))
+                    .into_any_element(),
+                ColumnId::Result => Self::sort_header(
+                    entity.clone(),
+                    cx,
+                    result_tip.clone(),
+                    "col-result",
+                    "result",
+                    SortColumn::Result,
+                    [sort, secondary],
+                    widths[3],
+                    true,
+                )
+                .into_any_element(),
+                ColumnId::Duration => Self::sort_header(
+                    entity.clone(),
+                    cx,
+                    duration_tip.clone(),
+                    "col-duration",
+                    "duration",
+                    SortColumn::Duration,
+                    [sort, secondary],
+                    widths[4],
+                    true,
+                )
+                .into_any_element(),
+            });
+        }
         let column_header = div()
             .w_full()
             .flex()
@@ -149,73 +227,7 @@ impl SyslumenApp {
             .text_color(rgb(muted()))
             .border_b_1()
             .border_color(rgb(border()))
-            .child(Self::sort_header(
-                entity.clone(),
-                cx,
-                time_tip,
-                "col-time",
-                "time",
-                SortColumn::Time,
-                [sort, secondary],
-                widths[0],
-                false,
-            ))
-            .child(Self::sort_header(
-                entity.clone(),
-                cx,
-                pid_tip,
-                "col-pid",
-                "pid",
-                SortColumn::Pid,
-                [sort, secondary],
-                widths[1],
-                true,
-            ))
-            .child(Self::sort_header(
-                entity.clone(),
-                cx,
-                syscall_tip,
-                "col-syscall",
-                "syscall",
-                SortColumn::Syscall,
-                [sort, secondary],
-                widths[2],
-                false,
-            ))
-            .child(
-                div()
-                    .id("col-args")
-                    .relative()
-                    .w(px(args_width))
-                    .flex_shrink_0()
-                    .truncate()
-                    .tooltip(Self::tooltip_builder(args_tip))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .child("args")
-                    .child(Self::resize_handle(entity.clone(), 5, cx)),
-            )
-            .child(Self::sort_header(
-                entity.clone(),
-                cx,
-                result_tip,
-                "col-result",
-                "result",
-                SortColumn::Result,
-                [sort, secondary],
-                widths[3],
-                true,
-            ))
-            .child(Self::sort_header(
-                entity.clone(),
-                cx,
-                duration_tip,
-                "col-duration",
-                "duration",
-                SortColumn::Duration,
-                [sort, secondary],
-                widths[4],
-                true,
-            ));
+            .children(header_cells);
 
         let rows = if visible.is_empty() {
             div()
@@ -320,55 +332,61 @@ impl SyslumenApp {
                                     }
                                 }
                             })
-                            .child(
-                                div()
-                                    .w(px(widths[0]))
-                                    .flex_shrink_0()
-                                    .truncate()
-                                    .child(Self::format_time(event.t_ns)),
-                            )
-                            .child(
-                                div()
-                                    .w(px(widths[1]))
-                                    .flex_shrink_0()
-                                    .text_right()
-                                    .child(event.pid.to_string()),
-                            )
-                            .child(div().w(px(widths[2])).flex_shrink_0().truncate().child(
-                                format!(
-                                    "{}{}{}",
-                                    if is_bookmarked { "★ " } else { "" },
-                                    if is_noted { "✎ " } else { "" },
-                                    event.name.as_str(text)
-                                ),
-                            ))
-                            .child(
-                                div()
-                                    .w(px(args_width))
-                                    .flex_shrink_0()
-                                    .truncate()
-                                    .child(event.args.as_str(text).to_owned()),
-                            )
-                            .child(
-                                div()
-                                    .w(px(widths[3]))
-                                    .flex_shrink_0()
-                                    .text_right()
-                                    .truncate()
-                                    .child(Self::ret_text(event, text)),
-                            )
-                            .child(
-                                div()
-                                    .w(px(widths[4]))
-                                    .flex_shrink_0()
-                                    .text_right()
-                                    .text_color(rgb(if is_slow {
-                                        palette().warning
-                                    } else {
-                                        palette().text
-                                    }))
-                                    .child(Self::format_dur(event.dur_ns)),
-                            );
+                            .children({
+                                let mut cells: Vec<AnyElement> = Vec::new();
+                                for column in &columns {
+                                    cells.push(match column {
+                                        ColumnId::Time => div()
+                                            .w(px(widths[0]))
+                                            .flex_shrink_0()
+                                            .truncate()
+                                            .child(Self::format_time(event.t_ns))
+                                            .into_any_element(),
+                                        ColumnId::Pid => div()
+                                            .w(px(widths[1]))
+                                            .flex_shrink_0()
+                                            .text_right()
+                                            .child(event.pid.to_string())
+                                            .into_any_element(),
+                                        ColumnId::Syscall => div()
+                                            .w(px(widths[2]))
+                                            .flex_shrink_0()
+                                            .truncate()
+                                            .child(format!(
+                                                "{}{}{}",
+                                                if is_bookmarked { "★ " } else { "" },
+                                                if is_noted { "✎ " } else { "" },
+                                                event.name.as_str(text)
+                                            ))
+                                            .into_any_element(),
+                                        ColumnId::Args => div()
+                                            .w(px(args_width))
+                                            .flex_shrink_0()
+                                            .truncate()
+                                            .child(event.args.as_str(text).to_owned())
+                                            .into_any_element(),
+                                        ColumnId::Result => div()
+                                            .w(px(widths[3]))
+                                            .flex_shrink_0()
+                                            .text_right()
+                                            .truncate()
+                                            .child(Self::ret_text(event, text))
+                                            .into_any_element(),
+                                        ColumnId::Duration => div()
+                                            .w(px(widths[4]))
+                                            .flex_shrink_0()
+                                            .text_right()
+                                            .text_color(rgb(if is_slow {
+                                                palette().warning
+                                            } else {
+                                                palette().text
+                                            }))
+                                            .child(Self::format_dur(event.dur_ns))
+                                            .into_any_element(),
+                                    });
+                                }
+                                cells
+                            });
 
                         if is_error {
                             row = row.text_color(rgb(error_text()));
