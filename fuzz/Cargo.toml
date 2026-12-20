@@ -20,3 +20,10 @@ path = "fuzz_targets/parse.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "robust"
+path = "fuzz_targets/robust.rs"
+test = false
+doc = false
+bench = false

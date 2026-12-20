@@ -201,7 +201,15 @@ impl AppendState {
     }
 
     /// Rebuilds the state of a trace parsed so far, keeping open calls paired.
+    ///
+    /// `parsed_len` is snapped to the last complete line: anything after the
+    /// final newline counts as not parsed yet (see `Trace::append`).
     pub fn from_trace(trace: &Trace, parsed_len: usize) -> Self {
+        let text = trace.text.as_str();
+        let parsed_len = text[..parsed_len.min(text.len())]
+            .rfind('\n')
+            .map(|index| index + 1)
+            .unwrap_or(0);
         let pending = trace
             .events
             .iter()

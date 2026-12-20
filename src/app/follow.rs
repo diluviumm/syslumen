@@ -38,6 +38,25 @@ impl SyslumenApp {
         cx.notify();
     }
 
+    /// Makes the trace end on a complete line for incremental appending: the
+    /// tail after the last newline is taken out of the parse (so it is not
+    /// counted twice when it completes) but stays in the text, so the bytes
+    /// are still there when it does.
+    fn trim_partial_line(&mut self) {
+        let text = self.trace.text.as_str();
+        if text.is_empty() || text.ends_with('\n') {
+            return;
+        }
+        let boundary = text.rfind('\n').map(|index| index + 1).unwrap_or(0);
+        let head = text[..boundary].to_owned();
+        let tail = text[boundary..].to_owned();
+        let mut reparsed = syslumen::model::parse(&head);
+        if let TraceText::Owned(owned) = &mut reparsed.text {
+            owned.push_str(&tail);
+        }
+        self.update_trace(reparsed);
+    }
+
     pub(super) fn start_follow(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         if let Some(trace) = Arc::get_mut(&mut self.trace)
             && matches!(&trace.text, TraceText::Mapped(_))
@@ -47,6 +66,7 @@ impl SyslumenApp {
             let owned = trace.text.as_str().to_owned();
             trace.text = TraceText::Owned(owned);
         }
+        self.trim_partial_line();
         let len = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
         self.last_len = len;
         self.follow_state = Some(AppendState::from_trace(&self.trace, len as usize));
@@ -188,6 +208,7 @@ impl SyslumenApp {
                         if this.follow && this.follow_generation == generation {
                             this.last_len = len;
                             this.update_trace(trace);
+                            this.trim_partial_line();
                             this.follow_state =
                                 Some(AppendState::from_trace(&this.trace, len as usize));
                             if !this.visible.is_empty() && this.at_bottom() {

@@ -101,6 +101,9 @@ Nothing here is a promise; it is the pool to pick from.
 ## Robustness and security
 
 - [ ] Fuzz the exporters and the flame/process/fd aggregators. **[S]**
+      The model pipeline (parse, summary, merge, append) is fuzzed by
+      `fuzz/fuzz_targets/robust.rs`; the exporters and aggregators live in
+      the app binary, so this waits for them to move into the library.
 - [x] Clean up the strace temp dir if the process is killed mid-run. **[S]**
 
 ## Developer

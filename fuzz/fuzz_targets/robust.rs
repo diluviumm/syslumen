@@ -1,0 +1,45 @@
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+
+// The whole model pipeline must never panic on arbitrary text: parse,
+// summary, stack parsing, multi-file merge and incremental append.
+fuzz_target!(|data: &[u8]| {
+    let Ok(text) = std::str::from_utf8(data) else {
+        return;
+    };
+    let trace = syslumen::model::parse(text);
+    let summary = trace.summary();
+    let syscalls = trace
+        .events
+        .iter()
+        .filter(|event| event.kind == syslumen::model::EventKind::Syscall)
+        .count();
+    assert!(summary.syscalls <= syscalls, "summary counted more than parsed");
+    let counted: usize = summary.by_name.iter().map(|agg| agg.count).sum();
+    assert_eq!(counted, summary.syscalls, "summary counts must add up");
+
+    // Merging the same text twice must keep every span inside the text.
+    let merged = syslumen::model::parse_many(&[text, text]);
+    let total = merged.text.as_str().len();
+    for event in &merged.events {
+        for span in [event.raw, event.name, event.args] {
+            assert!((span.start as usize + span.len as usize) <= total, "span escapes the merged text");
+        }
+    }
+
+    // Parsing the first half and appending the rest must account every line.
+    // The contract is that append starts on a line boundary and a trailing
+    // partial line is intentionally kept pending, so both halves must end
+    // with a newline for the comparison.
+    let split = (text.len() / 2).min(text.len());
+    let split = (0..=split).rev().find(|&i| text.is_char_boundary(i)).unwrap_or(0);
+    let (head, tail) = text.split_at(split);
+    let mut appended = syslumen::model::parse(head);
+    let mut state = syslumen::model::AppendState::from_trace(&appended, head.len());
+    appended.append(tail, &mut state);
+    if text.ends_with('\n') && (head.is_empty() || head.ends_with('\n')) {
+        let full = syslumen::model::parse(text);
+        assert_eq!(appended.stats.lines, full.stats.lines, "append lost lines for {text:?}");
+    }
+});

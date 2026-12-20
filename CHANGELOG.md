@@ -82,6 +82,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Fixed
 
+- Following a trace no longer counts a line twice when the file ended in
+  the middle of a line: the partial tail is re-parsed only once complete
+  (found by the new `robust` fuzz target).
 - The strace log directory is removed by a drop guard, and leftovers from a
   killed run are swept on the next run.
 - A corrupt config file is moved aside (`config.json.broken`) instead of being
