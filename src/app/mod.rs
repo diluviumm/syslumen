@@ -297,6 +297,8 @@ pub struct SyslumenApp {
     compare: Option<Arc<Trace>>,
     compare_label: Option<SharedString>,
     pending_open: Option<(Vec<PathBuf>, u64)>,
+    /// Files dropped on a window that already shows a trace: replace or merge?
+    pending_drop: Option<Vec<PathBuf>>,
     /// Progress and cancellation of the running open, if any.
     parse_control: Option<Arc<syslumen::model::ParseControl>>,
     /// Text typed into the Settings search box.
@@ -433,6 +435,7 @@ impl SyslumenApp {
             compare: None,
             compare_label: None,
             pending_open: None,
+            pending_drop: None,
             parse_control: None,
             settings_search: String::new(),
             slowest: Vec::new(),
@@ -791,6 +794,84 @@ impl Render for SyslumenApp {
             .parse_control
             .clone()
             .map(|control| self.render_loading(control, entity.clone()));
+        let drop_bar = self.pending_drop.as_ref().map(|paths| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_1()
+                .bg(rgb(palette().accent_bg))
+                .border_b_1()
+                .border_color(rgb(accent()))
+                .text_xs()
+                .child(format!(
+                    "{} file(s) dropped - replace the open trace or merge into it?",
+                    paths.len()
+                ))
+                .child(
+                    activate_button(
+                        div()
+                            .id("drop-replace")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(accent()))
+                            .bg(rgb(palette().accent_bg))
+                            .hover(|style| style.bg(rgb(palette().accent_hover))),
+                        entity.clone(),
+                        !self.modal_open(),
+                        {
+                            let paths = paths.clone();
+                            move |this, cx| {
+                                this.pending_drop = None;
+                                this.open_paths(&paths, cx);
+                            }
+                        },
+                    )
+                    .child("Replace"),
+                )
+                .child(
+                    activate_button(
+                        div()
+                            .id("drop-merge")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(accent()))
+                            .bg(rgb(palette().accent_bg))
+                            .hover(|style| style.bg(rgb(palette().accent_hover))),
+                        entity.clone(),
+                        !self.modal_open(),
+                        {
+                            let paths = paths.clone();
+                            move |this, cx| {
+                                this.pending_drop = None;
+                                this.merge_paths_now(&paths, cx);
+                            }
+                        },
+                    )
+                    .child("Merge"),
+                )
+                .child(
+                    activate_button(
+                        div()
+                            .id("drop-cancel")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        !self.modal_open(),
+                        |this, _cx| this.pending_drop = None,
+                    )
+                    .child("Cancel"),
+                )
+        });
         div()
             .id("root")
             .track_focus(&root_focus)
@@ -810,6 +891,7 @@ impl Render for SyslumenApp {
             }))
             .child(header)
             .children(confirm_bar)
+            .children(drop_bar)
             .children(loading_bar)
             .children(error_banner)
             .child(body)
@@ -834,7 +916,14 @@ impl Render for SyslumenApp {
                 None
             })
             .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                if !paths.paths().is_empty() {
+                if paths.paths().is_empty() {
+                    return;
+                }
+                if this.loaded {
+                    // A trace is open: let the user choose replace or merge.
+                    this.pending_drop = Some(paths.paths().to_vec());
+                    cx.notify();
+                } else {
                     this.open_paths(paths.paths(), cx);
                 }
             }))
@@ -1668,6 +1757,33 @@ mod tests {
                 assert_eq!(app.sort, None, "the sort before the change is back");
             })
             .unwrap();
+    }
+
+    #[gpui::test]
+    fn dropping_a_file_can_merge_it(cx: &mut gpui::TestAppContext) {
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let path = std::env::temp_dir().join(format!("syslumen-merge-{}.log", std::process::id()));
+        std::fs::write(
+            &path,
+            "1 10:00:00.500000 read(99, \"x\", 1) = 1 <0.000005>\n",
+        )
+        .unwrap();
+        window
+            .update(cx, |app, _, cx| {
+                let before = app.trace.events.len();
+                app.merge_paths_now(std::slice::from_ref(&path), cx);
+                assert_eq!(
+                    app.trace.events.len(),
+                    before + 1,
+                    "the dropped event is merged"
+                );
+                assert!(app.label.contains("demo.log + "), "{}", app.label);
+            })
+            .unwrap();
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[gpui::test]

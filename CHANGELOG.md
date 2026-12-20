@@ -81,8 +81,11 @@ All notable changes to Syslumen are documented here. The format follows
   which is memory bound). The parallel result is checked field by field
   against the sequential parser on fixtures and 200 random line soups.
 
-### Changed
+### Added
 
+- Dropping files on a window that already shows a trace asks whether to
+  replace or merge them (merge keeps the open trace and adds the new
+  events in time order; the 4 GB span guard still applies).
 - A GPUI test renders every tab at a 2x scale factor, so the High-DPI
   layout is checked on each run.
 - The process-tree, fd and flame aggregations live in the library

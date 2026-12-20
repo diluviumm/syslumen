@@ -17,7 +17,8 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Per-file source column and toggles when several traces are merged. **[M]**
 - [x] Session restore: reopen the same files, tab and filter on launch. **[M]**
 - [x] Recent files: remove one, clear all, pin. **[S]**
-- [ ] Drag a file onto an open window: replace, merge or new window choice. **[S]**
+- [x] Drag a file onto an open window: replace or merge (no second window
+      exists, so the choice is replace / merge / cancel). **[S]**
 - [x] Remember window position, not only size. **[S]**
 - [x] Remember scroll position per file. **[S]**
 - [x] Auto theme that follows the system preference. **[M]**

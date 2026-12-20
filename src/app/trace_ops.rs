@@ -30,6 +30,44 @@ impl SyslumenApp {
         self.open_paths_now(paths, cx);
     }
 
+    pub(super) fn merge_paths_now(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        let mut texts = vec![self.trace.text.as_str().to_owned()];
+        for path in paths {
+            match std::fs::read(path) {
+                Ok(bytes) => texts.push(String::from_utf8_lossy(&bytes).into_owned()),
+                Err(err) => {
+                    self.error = Some(AppError::File {
+                        action: "Could not merge",
+                        path: path.display().to_string(),
+                        message: err.to_string(),
+                    });
+                    cx.notify();
+                    return;
+                }
+            }
+        }
+        let combined: u64 = texts.iter().map(|text| text.len() as u64).sum();
+        if combined > u32::MAX as u64 {
+            self.error = Some(AppError::File {
+                action: "Cannot merge",
+                path: format!("{} files", paths.len()),
+                message: "the combined trace is over the 4 GB span limit".to_owned(),
+            });
+            cx.notify();
+            return;
+        }
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let trace = syslumen::model::parse_many(&refs);
+        let added = paths
+            .iter()
+            .filter_map(|path| path.file_name().and_then(|name| name.to_str()))
+            .collect::<Vec<_>>()
+            .join(" + ");
+        self.label = format!("{} + {}", self.label, added).into();
+        self.update_trace(trace);
+        cx.notify();
+    }
+
     pub(super) fn open_paths_now(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
         let paths = paths.to_vec();
         crate::log::info(format_args!(
