@@ -77,7 +77,7 @@ Nothing here is a promise; it is the pool to pick from.
       chips are self-explanatory).
 - [x] Export is disabled (dimmed, with a status message) when no event is
       visible instead of writing an empty file.
-- [ ] High-DPI scaling check.
+- [x] High-DPI scaling check.
 - [x] Focus ring consistency pass. **[S]**
 - [x] Import/export the settings file. **[S]**
 - [ ] Localisation (the UI is English only). **[L]** **[?]** which languages,

@@ -1671,6 +1671,30 @@ mod tests {
     }
 
     #[gpui::test]
+    fn every_tab_renders_at_two_times_scale(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        cx.simulate_window_scale_factor_change(handle, 2.0);
+        for tab in [
+            Tab::Events,
+            Tab::Timeline,
+            Tab::Summary,
+            Tab::Diff,
+            Tab::Flame,
+        ] {
+            window.update(cx, |app, _, _| app.tab = tab).unwrap();
+            cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        }
+    }
+
+    #[gpui::test]
     fn the_command_palette_switches_tabs(cx: &mut gpui::TestAppContext) {
         use gpui::AppContext as _;
         let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));

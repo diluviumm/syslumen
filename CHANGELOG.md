@@ -83,6 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- A GPUI test renders every tab at a 2x scale factor, so the High-DPI
+  layout is checked on each run.
 - The process-tree, fd and flame aggregations live in the library
   (`syslumen::model::{proctree, fds, flame}`), so the robust fuzz target
   covers them.
