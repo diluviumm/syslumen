@@ -32,6 +32,7 @@ src/
 │   ├── theme.rs         dark, light, high-contrast and colour-blind palettes
 │   ├── timeline.rs      per-thread timeline canvas
 │   ├── trace_ops.rs     opening, filtering and updating a trace
+│   ├── tests.rs         the app tests (kept out of mod.rs)
 │   ├── welcome.rs       welcome screen, command input, recent files
 │   └── widgets.rs       shared small view helpers
 └── model/

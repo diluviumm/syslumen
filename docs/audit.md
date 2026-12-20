@@ -52,7 +52,9 @@ decision from Mael. Releases are on `diluviumm/syslumen-staging`.
 ## Developer
 
 - [x] One palette (`theme.rs`), one settings struct, one keymap.
-- [ ] `src/app/mod.rs` is ~2700 lines; split state, actions and views further.
+- [x] `src/app/mod.rs` is ~2700 lines; split state, actions and views further.
+      The 2032-line test module moved to `src/app/tests.rs`; `mod.rs` is now
+      ~1050 lines (state + root view).
 - [x] `Settings` grouped into `WindowSettings`, `TableSettings` and
       `ColorSettings` (flattened, so the config file keeps its flat keys).
 - [x] `docs/configuration.md` documents every config field.
