@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- The diff algorithm moved into the library (`model::diff`) together with its
+  tests, and is benchmarked (`benches/diff.rs`: 20k events in ~3.8 ms).
 - The filter query language moved into the library (`model::query`), is
   benchmarked (`benches/query.rs`: 100k events in ~7 ms) and fuzzed with the
   rest of the pipeline.

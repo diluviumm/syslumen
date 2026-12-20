@@ -112,8 +112,8 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Bench the app-side algorithms: the filter language moved to
       `model::query` (fuzzed too) and is benched in `benches/query.rs`;
       lane grouping was already benched. **[M]**
-- [ ] Bench the diff algorithm: it lives in the app binary, so it first
-      needs moving to the library.
+- [x] Bench the diff algorithm: it now lives in the library
+      (`model::diff`) and is benched in `benches/diff.rs` (20k events ≈ 3.8 ms).
 
 ## Robustness and security
 

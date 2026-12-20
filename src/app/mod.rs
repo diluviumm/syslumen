@@ -42,9 +42,9 @@ mod welcome;
 mod widgets;
 
 use columns::*;
-use diff::*;
 use export::*;
 use keymap::*;
+use syslumen::model::diff::*;
 use syslumen::model::query::*;
 use theme::{palette, parse_palette_overrides, tint};
 use widgets::*;

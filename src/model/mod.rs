@@ -1,3 +1,4 @@
+pub mod diff;
 pub mod event;
 pub mod export;
 pub mod fds;
