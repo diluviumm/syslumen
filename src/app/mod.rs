@@ -252,6 +252,8 @@ pub struct SyslumenApp {
     restoring_history: bool,
     /// The tab and filter of the last view, restored with `restore_last`.
     last_session: LastSession,
+    /// Legend categories the user switched off in the timeline.
+    hidden_categories: HashSet<&'static str>,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -371,6 +373,7 @@ impl SyslumenApp {
             filter_history_pos: 0,
             restoring_history: false,
             last_session,
+            hidden_categories: HashSet::new(),
             zoom: 1.0,
             pan: 0.5,
             tab,
@@ -1531,6 +1534,17 @@ mod tests {
         window
             .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
             .unwrap();
+    }
+
+    #[test]
+    fn syscall_categories_match_the_legend() {
+        assert_eq!(SyslumenApp::category_of("read"), "I/O");
+        assert_eq!(SyslumenApp::category_of("openat"), "file");
+        assert_eq!(SyslumenApp::category_of("mmap"), "memory");
+        assert_eq!(SyslumenApp::category_of("execve"), "process");
+        assert_eq!(SyslumenApp::category_of("futex"), "sync");
+        assert_eq!(SyslumenApp::category_of("socket"), "network");
+        assert_eq!(SyslumenApp::category_of("something_else"), "other");
     }
 
     #[test]

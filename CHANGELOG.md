@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Timeline legend entries toggle their category: clicking "sync" (or any
+  other group) hides those events and dims the entry.
 - The detail pane has an "open" button when the call touched an absolute
   path; it hands the file to the desktop's default application.
 - `restore_last` now brings back the tab and the filter too, not only the

@@ -17,6 +17,8 @@ impl SyslumenApp {
         let geometry = self.timeline_geometry.clone();
         let lanes = self.lanes.clone();
         let trace = self.trace.clone();
+        let hidden = self.hidden_categories.clone();
+        let hidden_for_paint = hidden.clone();
         let no_lanes = lanes.is_empty();
         let no_events = trace.events.is_empty();
         let zoom = self.zoom;
@@ -217,6 +219,11 @@ impl SyslumenApp {
                                         let mut colors = vec![0u32; columns];
                                         for &event_index in &lane.events[first..last] {
                                             let event = &trace.events[event_index as usize];
+                                            if hidden_for_paint.contains(Self::category_of(
+                                                event.name.as_str(trace.text.as_str()),
+                                            )) {
+                                                continue;
+                                            }
                                             let left = ((event.t_ns as f64 - start) / window_span)
                                                 .clamp(0.0, 0.999_999);
                                             let column = (left * columns as f64) as usize;
@@ -249,6 +256,11 @@ impl SyslumenApp {
                                             lane.events[first..last].iter().step_by(stride)
                                         {
                                             let event = &trace.events[event_index as usize];
+                                            if hidden_for_paint.contains(Self::category_of(
+                                                event.name.as_str(trace.text.as_str()),
+                                            )) {
+                                                continue;
+                                            }
                                             let left =
                                                 ((event.t_ns as f64 - start) / window_span) as f32;
                                             let width = (event.dur_ns.unwrap_or(0) as f64
@@ -344,13 +356,55 @@ impl SyslumenApp {
             .border_color(rgb(border()))
             .text_xs()
             .text_color(rgb(muted()))
-            .child(Self::legend_item(palette().accent, "file"))
-            .child(Self::legend_item(palette().cat_file, "I/O"))
-            .child(Self::legend_item(palette().cat_mem, "memory"))
-            .child(Self::legend_item(palette().warning, "process"))
-            .child(Self::legend_item(palette().cat_lock, "sync"))
-            .child(Self::legend_item(palette().cat_net, "network"))
-            .child(Self::legend_item(palette().muted_dim, "other"));
+            .child(Self::legend_item(
+                entity.clone(),
+                focusable,
+                palette().accent,
+                "file",
+                &hidden,
+            ))
+            .child(Self::legend_item(
+                entity.clone(),
+                focusable,
+                palette().cat_file,
+                "I/O",
+                &hidden,
+            ))
+            .child(Self::legend_item(
+                entity.clone(),
+                focusable,
+                palette().cat_mem,
+                "memory",
+                &hidden,
+            ))
+            .child(Self::legend_item(
+                entity.clone(),
+                focusable,
+                palette().warning,
+                "process",
+                &hidden,
+            ))
+            .child(Self::legend_item(
+                entity.clone(),
+                focusable,
+                palette().cat_lock,
+                "sync",
+                &hidden,
+            ))
+            .child(Self::legend_item(
+                entity.clone(),
+                focusable,
+                palette().cat_net,
+                "network",
+                &hidden,
+            ))
+            .child(Self::legend_item(
+                entity,
+                focusable,
+                palette().muted_dim,
+                "other",
+                &hidden,
+            ));
 
         div()
             .flex()
@@ -372,12 +426,45 @@ impl SyslumenApp {
             .into_any_element()
     }
 
-    fn legend_item(color: u32, label: &'static str) -> impl IntoElement {
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .child(div().size_2().rounded_sm().bg(rgb(color)))
-            .child(label)
+    fn legend_item(
+        entity: Entity<Self>,
+        focusable: bool,
+        color: u32,
+        label: &'static str,
+        hidden: &HashSet<&'static str>,
+    ) -> impl IntoElement {
+        let hidden = hidden.contains(label);
+        activate_button(
+            div()
+                .id(format!("legend-{label}"))
+                .flex()
+                .items_center()
+                .gap_1()
+                .rounded_sm()
+                .px_1()
+                .text_color(rgb(if hidden { palette().muted_dim } else { muted() }))
+                .hover(|style| style.bg(rgb(palette().hover))),
+            entity,
+            focusable,
+            move |this, cx| {
+                if !this.hidden_categories.remove(label) {
+                    this.hidden_categories.insert(label);
+                }
+                cx.notify();
+            },
+        )
+        .aria_label(if hidden {
+            format!("Show {label} events")
+        } else {
+            format!("Hide {label} events")
+        })
+        .child(
+            div()
+                .size_2()
+                .rounded_sm()
+                .bg(rgb(color))
+                .opacity(if hidden { 0.35 } else { 1.0 }),
+        )
+        .child(label)
     }
 }

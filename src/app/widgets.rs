@@ -44,6 +44,21 @@ impl SyslumenApp {
         }
     }
 
+    /// The legend group of a syscall, matching the legend labels.
+    pub(super) fn category_of(name: &str) -> &'static str {
+        match name {
+            "read" | "write" | "pread64" | "pwrite64" | "readv" | "writev" => "I/O",
+            "openat" | "open" | "close" | "stat" | "fstat" | "newfstatat" | "statx" | "access"
+            | "lseek" | "getdents64" => "file",
+            "mmap" | "mprotect" | "munmap" | "brk" | "mremap" => "memory",
+            "clone" | "clone3" | "execve" | "exit" | "exit_group" | "wait4" => "process",
+            "futex" | "rt_sigprocmask" | "rt_sigaction" | "nanosleep" | "clock_nanosleep" => "sync",
+            "socket" | "connect" | "accept" | "accept4" | "sendto" | "recvfrom" | "bind"
+            | "listen" => "network",
+            _ => "other",
+        }
+    }
+
     /// Makes a control reachable with Tab and activatable with Enter or Space.
     pub(super) fn activate(
         el: gpui::Stateful<Div>,
