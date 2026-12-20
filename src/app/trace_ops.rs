@@ -1026,6 +1026,44 @@ pub(super) fn retry_loops(trace: &Trace) -> Vec<(u32, String, usize, usize)> {
     loops
 }
 
+/// Syscalls that spend their time waiting rather than working.
+fn is_blocking(name: &str) -> bool {
+    matches!(
+        name,
+        "futex"
+            | "poll"
+            | "ppoll"
+            | "select"
+            | "pselect6"
+            | "epoll_wait"
+            | "epoll_pwait"
+            | "epoll_pwait2"
+            | "nanosleep"
+            | "clock_nanosleep"
+            | "wait4"
+            | "waitid"
+            | "pause"
+    )
+}
+
+/// Total time spent blocked (waiting) versus working, in nanoseconds.
+pub(super) fn wall_time(trace: &Trace) -> (u64, u64) {
+    let text = trace.text.as_str();
+    let mut blocked = 0u64;
+    let mut working = 0u64;
+    for event in &trace.events {
+        let Some(duration) = event.dur_ns else {
+            continue;
+        };
+        if is_blocking(event.name.as_str(text)) {
+            blocked = blocked.saturating_add(duration);
+        } else {
+            working = working.saturating_add(duration);
+        }
+    }
+    (blocked, working)
+}
+
 /// The first absolute path argument of a call, if any.
 pub(super) fn first_path_arg(args: &str) -> Option<&str> {
     let mut rest = args;

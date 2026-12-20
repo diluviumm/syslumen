@@ -338,6 +338,26 @@ impl SyslumenApp {
         }
         rows = rows.child(
             div()
+                .pt_3()
+                .text_sm()
+                .child("Wall time: blocked vs working"),
+        );
+        let (blocked, working) = *self
+            .wall_time
+            .get(generation, || trace_ops::wall_time(&self.trace));
+        let total = blocked.saturating_add(working);
+        let pct = if total == 0 {
+            0.0
+        } else {
+            100.0 * blocked as f64 / total as f64
+        };
+        rows = rows.child(div().text_xs().text_color(rgb(muted())).child(format!(
+            "{pct:.1}% of the time was spent waiting ({} blocked, {} working). futex, poll, epoll, sleep and wait calls count as blocked.",
+            Self::format_dur(Some(blocked)),
+            Self::format_dur(Some(working)),
+        )));
+        rows = rows.child(
+            div()
                 .flex()
                 .gap_2()
                 .text_xs()

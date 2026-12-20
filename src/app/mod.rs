@@ -327,6 +327,7 @@ pub struct SyslumenApp {
     process_tree: cache::TraceCache<Vec<proctree::ProcessNode>>,
     exec_times: cache::TraceCache<Vec<(String, u64, usize)>>,
     retry_loops: cache::TraceCache<Vec<(u32, String, usize, usize)>>,
+    wall_time: cache::TraceCache<(u64, u64)>,
     flame: cache::Derived<u64, flame::FlameData>,
     diff: cache::Derived<(u64, usize), DiffData>,
     symbol_cache: HashMap<symbols::FrameKey, Option<symbols::Location>>,
@@ -462,6 +463,7 @@ impl SyslumenApp {
             process_tree: cache::TraceCache::default(),
             exec_times: cache::TraceCache::default(),
             retry_loops: cache::TraceCache::default(),
+            wall_time: cache::TraceCache::default(),
             flame: cache::Derived::default(),
             diff: cache::Derived::default(),
             symbol_cache: HashMap::new(),
@@ -1661,6 +1663,15 @@ mod tests {
         window
             .update(cx, |app, _, _| assert_eq!(app.tab, Tab::Events))
             .unwrap();
+    }
+
+    #[test]
+    fn wall_time_separates_waiting_from_working() {
+        let trace = syslumen::model::parse(
+            "1 10:00:00.000000 futex(0x1, FUTEX_WAIT, 0, NULL) = 0 <0.000010>\n\
+             1 10:00:00.000010 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000005>\n",
+        );
+        assert_eq!(trace_ops::wall_time(&trace), (10_000, 5_000));
     }
 
     #[test]

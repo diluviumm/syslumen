@@ -83,6 +83,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Summary tab attributes wall time: how much was spent waiting in
+  futex/poll/epoll/sleep/wait calls versus working, with the percentage.
 - The Summary tab shows descriptor lifetimes: when each fd was opened,
   when it closed (or "still open"), longest-lived first, from the -y
   replay. Reuse of an fd number ends the old lifetime.
