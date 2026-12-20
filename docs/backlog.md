@@ -8,7 +8,9 @@ Nothing here is a promise; it is the pool to pick from.
 
 - [ ] Workspace with several traces open at once (tabs or windows). **[L]**
 - [x] `perf trace` input format. **[M]**
-- [ ] bpftrace input format. **[M]**
+- [ ] bpftrace input format. **[M]** **[?]** bpftrace has no fixed output
+      format (it prints whatever the probe's `printf` emits), so it needs a
+      real sample from Mael before it can be parsed honestly.
 - [ ] Attach to a running process (`strace -p`). ****[blocked]**** needs ptrace.
 - [x] Streaming stdin: follow a pipe while it is still being written. **[M]**
 - `--compare` exists; [x] `--export <FORMAT> <PATH>` for headless exports. **[S]**
@@ -52,7 +54,9 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Filter history (back/forward). **[S]**
 - [x] Column chooser: show, hide and reorder columns. **[M]**
 - [x] Multi-column sort (secondary key). **[M]**
-- [ ] Frozen columns on horizontal scroll. **[M]**
+- [ ] Frozen columns on horizontal scroll. **[M]** **[?]** The table fits
+      every column into the window instead of scrolling sideways, so this
+      first needs a decision: add horizontal scrolling at all?
 - [x] Right-click context menu on a row (bookmark, copy, filter by pid). **[M]**
 - [x] Multi-row selection and bulk copy/bookmark. **[M]**
 - [x] `g`/`G` and page up/down navigation. **[S]**
