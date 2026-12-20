@@ -12,7 +12,8 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] `perf trace` input format. **[M]**
 - [ ] bpftrace input format. **[M]** **[?]** bpftrace has no fixed output
       format (it prints whatever the probe's `printf` emits), so it needs a
-      real sample from Mael before it can be parsed honestly.
+      real sample from Mael before it can be parsed honestly. Parked
+      (Mael, 21 Dec: no sample yet).
 - [ ] Attach to a running process (`strace -p`). ****[blocked]**** needs ptrace.
 - [x] Streaming stdin: follow a pipe while it is still being written. **[M]**
 - `--compare` exists; [x] `--export <FORMAT> <PATH>` for headless exports. **[S]**
@@ -58,9 +59,9 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Filter history (back/forward). **[S]**
 - [x] Column chooser: show, hide and reorder columns. **[M]**
 - [x] Multi-column sort (secondary key). **[M]**
-- [ ] Frozen columns on horizontal scroll. **[M]** **[?]** The table fits
-      every column into the window instead of scrolling sideways, so this
-      first needs a decision: add horizontal scrolling at all?
+- ~~Frozen columns on horizontal scroll~~: decided against (Mael, 21 Dec).
+  The table fits every column into the window, and columns are hideable and
+  reorderable, so horizontal scrolling is not worth the complexity.
 - [x] Right-click context menu on a row (bookmark, copy, filter by pid). **[M]**
 - [x] Multi-row selection and bulk copy/bookmark. **[M]**
 - [x] `g`/`G` and page up/down navigation. **[S]**
@@ -99,8 +100,8 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] High-DPI scaling check.
 - [x] Focus ring consistency pass. **[S]**
 - [x] Import/export the settings file. **[S]**
-- [ ] Localisation (the UI is English only). **[L]** **[?]** which languages,
-      and CONTRIBUTING currently says English for UI text.
+- ~~Localisation~~: decided English only (Mael, 21 Dec). The UI stays in
+  English, which is also what CONTRIBUTING says for UI text.
 
 ## Performance and scale
 
@@ -166,7 +167,8 @@ Nothing here is a promise; it is the pool to pick from.
 
 - [ ] AUR package. **[?]** A draft PKGBUILD (`syslumen-git`) is in
       `packaging/aur/`; pushing it to the AUR needs Mael's AUR account.
-- [ ] deb / rpm / Flatpak / Snap / Nix flake. **[L]** **[?]**
+- ~~deb / rpm / Flatpak / Snap / Nix flake~~: decided not needed (Mael,
+  21 Dec). The AUR draft plus the release tarball and AppImage cover it.
 - [ ] Publish 0.5.23 to crates.io. ****[blocked]**** needs Mael's token.
 - [x] `cargo publish` step in the release workflow: runs only when the
       `CARGO_REGISTRY_TOKEN` secret is set, skipped otherwise. **[?]**
@@ -177,4 +179,5 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Parked
 
-- AUR package, crates.io token, attach-to-pid: waiting on Mael or the sandbox.
+- AUR upload (Mael's account), crates.io token, bpftrace sample,
+  attach-to-pid: waiting on Mael or the sandbox.
