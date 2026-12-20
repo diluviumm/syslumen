@@ -458,43 +458,13 @@ impl SyslumenApp {
                 .collect::<Vec<_>>(),
         });
         let text = serde_json::to_string_pretty(&payload).unwrap_or_default();
-        cx.spawn(async move |this, cx| {
-            let mut written = None;
-            let mut error = None;
-            match SelectedFiles::save_file()
-                .title("Export summary")
-                .accept_label("Save")
-                .current_name("syslumen-summary.json")
-                .modal(true)
-                .filter(FileFilter::new("JSON").glob("*.json"))
-                .send()
-                .await
-            {
-                Ok(request) => match request.response() {
-                    Ok(files) => {
-                        if let Some(uri) = files.uris().first()
-                            && let Ok(url) = url::Url::parse(uri.as_str())
-                            && let Ok(path) = url.to_file_path()
-                        {
-                            match std::fs::write(&path, &text) {
-                                Ok(()) => written = Some(path),
-                                Err(err) => error = Some(format!("Could not write: {err}")),
-                            }
-                        }
-                    }
-                    Err(err) => error = Self::portal_error(&err),
-                },
-                Err(err) => error = Self::portal_error(&err),
-            }
-            let _ = this.update(cx, |this, cx| {
-                if let Some(message) = error {
-                    this.set_status(message, cx);
-                } else if let Some(path) = written {
-                    this.set_status(format!("Exported summary to {}", path.display()), cx);
-                }
-            });
-        })
-        .detach();
+        self.save_json_file(
+            "Export summary",
+            "syslumen-summary.json",
+            text,
+            "Exported summary to",
+            cx,
+        );
     }
 
     fn process_rows(nodes: &[proctree::ProcessNode], depth: usize) -> Vec<Div> {

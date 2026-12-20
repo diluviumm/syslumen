@@ -258,6 +258,8 @@ pub struct SyslumenApp {
     hovered_flame: Option<(usize, usize)>,
     /// The flame subtree the user zoomed into, as an index path from the root.
     flame_zoom: Option<Vec<usize>>,
+    /// The Diff tab shows only the syscalls that differ.
+    diff_only_changed: bool,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -380,6 +382,7 @@ impl SyslumenApp {
             hidden_categories: HashSet::new(),
             hovered_flame: None,
             flame_zoom: None,
+            diff_only_changed: false,
             zoom: 1.0,
             pan: 0.5,
             tab,

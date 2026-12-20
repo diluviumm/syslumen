@@ -245,6 +245,54 @@ impl SyslumenApp {
         }
     }
 
+    /// Writes `text` to a JSON file the user picks in the save dialog.
+    pub(super) fn save_json_file(
+        &mut self,
+        title: &'static str,
+        file_name: &'static str,
+        text: String,
+        done_label: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this, cx| {
+            let mut written = None;
+            let mut error = None;
+            match SelectedFiles::save_file()
+                .title(title)
+                .accept_label("Save")
+                .current_name(file_name)
+                .modal(true)
+                .filter(FileFilter::new("JSON").glob("*.json"))
+                .send()
+                .await
+            {
+                Ok(request) => match request.response() {
+                    Ok(files) => {
+                        if let Some(uri) = files.uris().first()
+                            && let Ok(url) = url::Url::parse(uri.as_str())
+                            && let Ok(path) = url.to_file_path()
+                        {
+                            match std::fs::write(&path, &text) {
+                                Ok(()) => written = Some(path),
+                                Err(err) => error = Some(format!("Could not write: {err}")),
+                            }
+                        }
+                    }
+                    Err(err) => error = Self::portal_error(&err),
+                },
+                Err(err) => error = Self::portal_error(&err),
+            }
+            let _ = this.update(cx, |this, cx| {
+                if let Some(message) = error {
+                    this.set_status(message, cx);
+                } else if let Some(path) = written {
+                    this.set_status(format!("{done_label} {}", path.display()), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn pick_file(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let mut chosen: Vec<PathBuf> = Vec::new();

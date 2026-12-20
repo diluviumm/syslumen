@@ -147,56 +147,14 @@ impl SyslumenApp {
 
     /// Writes the settings file to a location the user picks.
     pub(super) fn export_settings(&mut self, cx: &mut Context<Self>) {
-        let settings = self.settings.clone();
-        cx.spawn(async move |this, cx| {
-            let mut chosen = None;
-            let mut error: Option<AppError> = None;
-            match SelectedFiles::save_file()
-                .title("Export settings")
-                .accept_label("Save")
-                .current_name("syslumen-config.json")
-                .modal(true)
-                .filter(FileFilter::new("JSON").glob("*.json"))
-                .send()
-                .await
-            {
-                Ok(request) => match request.response() {
-                    Ok(files) => {
-                        chosen = files
-                            .uris()
-                            .first()
-                            .and_then(|uri| url::Url::parse(uri.as_str()).ok())
-                            .and_then(|url| url.to_file_path().ok());
-                    }
-                    Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
-                },
-                Err(err) => error = Self::portal_error(&err).map(AppError::Portal),
-            }
-            let mut written = None;
-            if let Some(path) = &chosen
-                && let Ok(text) = serde_json::to_string_pretty(&settings)
-            {
-                match std::fs::write(path, text) {
-                    Ok(()) => written = Some(path.clone()),
-                    Err(err) => {
-                        error = Some(AppError::File {
-                            action: "Could not write",
-                            path: path.display().to_string(),
-                            message: err.to_string(),
-                        })
-                    }
-                }
-            }
-            let _ = this.update(cx, |this, cx| {
-                if let Some(message) = error {
-                    this.error = Some(message);
-                    cx.notify();
-                } else if let Some(path) = written {
-                    this.set_status(format!("Exported settings to {}", path.display()), cx);
-                }
-            });
-        })
-        .detach();
+        let text = serde_json::to_string_pretty(&self.settings).unwrap_or_default();
+        self.save_json_file(
+            "Export settings",
+            "syslumen-config.json",
+            text,
+            "Exported settings to",
+            cx,
+        );
     }
 
     /// Replaces the settings with a file the user picks.

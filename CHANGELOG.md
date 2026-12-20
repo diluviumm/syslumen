@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Diff tab can show only the syscalls that differ, the search box
+  narrows its rows by syscall name, and the diff exports as JSON.
 - Clicking a flame frame zooms into its subtree; a "reset zoom" chip in the
   header goes back to the whole graph.
 - The Summary tab can export itself as JSON (via the save dialog) and each
