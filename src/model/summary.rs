@@ -120,9 +120,98 @@ impl Trace {
     }
 }
 
+impl Summary {
+    /// The table `strace -c` prints, so the two summaries can be compared
+    /// side by side (or diffed).
+    pub fn as_strace_c(&self) -> String {
+        let total_ns: u64 = self.by_name.iter().map(|a| a.total_ns).sum();
+        let total_calls: usize = self.by_name.iter().map(|a| a.count).sum();
+        let total_errors: usize = self.by_name.iter().map(|a| a.errors).sum();
+        let mut rows: Vec<&NameAgg> = self.by_name.iter().collect();
+        rows.sort_by(|a, b| {
+            b.total_ns
+                .cmp(&a.total_ns)
+                .then_with(|| b.count.cmp(&a.count))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+        // strace leaves the errors column blank when a call never failed.
+        let errors = |errors: usize| {
+            if errors > 0 {
+                errors.to_string()
+            } else {
+                String::new()
+            }
+        };
+        let mut out = String::from(
+            "% time     seconds  usecs/call     calls    errors syscall\n\
+             ------ ----------- ----------- --------- --------- ----------------\n",
+        );
+        for agg in &rows {
+            let percent = if total_ns > 0 {
+                agg.total_ns as f64 * 100.0 / total_ns as f64
+            } else {
+                0.0
+            };
+            let seconds = agg.total_ns as f64 / 1e9;
+            let usecs = if agg.count > 0 {
+                (agg.total_ns as f64 / agg.count as f64 / 1000.0).round() as u64
+            } else {
+                0
+            };
+            out.push_str(&format!(
+                "{percent:6.2} {seconds:11.6} {usecs:11} {:9} {:>9} {}\n",
+                agg.count,
+                errors(agg.errors),
+                agg.name
+            ));
+        }
+        out.push_str("------ ----------- ----------- --------- --------- ----------------\n");
+        let percent = if total_ns > 0 { 100.0 } else { 0.0 };
+        let seconds = total_ns as f64 / 1e9;
+        out.push_str(&format!(
+            "{percent:6.2} {seconds:11.6} {:11} {total_calls:9} {:>9} total\n",
+            "",
+            errors(total_errors)
+        ));
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::NameAgg;
+
+    #[test]
+    fn the_strace_c_table_matches_strace_columns() {
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000010>\n\
+             2 10:00:00.000100 openat(AT_FDCWD, \"/b\", O_RDONLY) = -1 ENOENT (No such file or directory) <0.000020>\n\
+             3 10:00:00.000200 read(3, \"x\", 1) = 1 <0.000030>\n",
+        );
+        let table = trace.summary().as_strace_c();
+        let lines: Vec<&str> = table.lines().collect();
+        assert_eq!(lines.len(), 6, "header, rule, 2 rows, rule, total");
+        assert_eq!(
+            lines[0],
+            "% time     seconds  usecs/call     calls    errors syscall"
+        );
+        // The busiest-by-time first: openat (2 calls, 30 us, 1 error), read (30 us).
+        assert_eq!(
+            lines[2].split_whitespace().collect::<Vec<_>>(),
+            ["50.00", "0.000030", "15", "2", "1", "openat"]
+        );
+        // strace's fixed columns: % time 6, seconds 11, usecs/call 11.
+        assert_eq!(&lines[2][..6], " 50.00");
+        assert_eq!(&lines[2][7..18], "   0.000030");
+        assert_eq!(
+            lines[3].split_whitespace().collect::<Vec<_>>(),
+            ["50.00", "0.000030", "30", "1", "read"]
+        );
+        assert_eq!(
+            lines[5].split_whitespace().collect::<Vec<_>>(),
+            ["100.00", "0.000060", "3", "1", "total"]
+        );
+    }
 
     #[test]
     fn percentiles_come_from_the_histogram() {

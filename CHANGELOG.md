@@ -24,6 +24,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Summary panel copies its table in `strace -c` format (`copy -c`), so
+  a run can be compared with strace's own summary.
 - A `syslumen-git` PKGBUILD draft under `packaging/archive/aur/` (archived:
   AUR upload needs the maintainer's account) and a release-workflow step
   that publishes to crates.io only when the token secret is set.

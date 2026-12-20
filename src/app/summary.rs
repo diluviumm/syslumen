@@ -172,6 +172,34 @@ impl SyslumenApp {
                                     )
                                     .aria_label("Export the summary as JSON")
                                     .child("export JSON"),
+                                )
+                                .child(
+                                    activate_button(
+                                        div()
+                                            .id("summary-copy-c")
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .border_1()
+                                            .border_color(rgb(border()))
+                                            .text_xs()
+                                            .text_color(rgb(muted()))
+                                            .hover(|style| style.bg(rgb(palette().hover))),
+                                        entity.clone(),
+                                        !self.modal_open(),
+                                        |this, cx| {
+                                            let table = this.session.summary.as_strace_c();
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                table,
+                                            ));
+                                            this.set_status(
+                                                "Copied the summary as strace -c.",
+                                                cx,
+                                            );
+                                        },
+                                    )
+                                    .aria_label("Copy the summary in strace -c format")
+                                    .child("copy -c"),
                                 ),
                         ),
                 )
