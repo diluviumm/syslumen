@@ -208,6 +208,11 @@ impl SyslumenApp {
             self.capture_key(action, event, cx);
             return;
         }
+        // The command palette owns the keyboard while it is open.
+        if self.show_palette {
+            self.on_palette_key(event, cx);
+            return;
+        }
         // An open modal owns the keyboard: only Escape does something.
         if self.modal_open() {
             if event.keystroke.key.as_str() == "escape" {
@@ -238,6 +243,11 @@ impl SyslumenApp {
             .as_deref()
             .unwrap_or(keystroke.key.as_str());
         match typed {
+            "k" if keystroke.modifiers.control => {
+                self.show_palette = true;
+                self.palette_query.clear();
+                self.palette_selected = 0;
+            }
             "j" | "down" => self.move_selection(1, cx),
             "k" | "up" => self.move_selection(-1, cx),
             "home" => self.select_visible(0, cx),

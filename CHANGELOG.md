@@ -8,6 +8,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- A command palette (ctrl+k) with fuzzy search over the actions: switch
+  tabs, toggle the filters and follow, reset the filter, open a trace,
+  export, settings, help and the welcome screen.
 - A "Follow system" theme option reads the desktop color scheme
   (`gsettings color-scheme`) at launch and when it is switched on.
 - The Summary tab detects retry loops: the same failing call (pid, syscall

@@ -29,6 +29,7 @@ mod follow;
 mod help;
 mod input;
 mod keymap;
+mod palette;
 mod panels;
 mod proctree;
 mod query;
@@ -229,6 +230,10 @@ pub struct SyslumenApp {
     error: Option<AppError>,
     show_help: bool,
     show_settings: bool,
+    /// Command palette state.
+    show_palette: bool,
+    palette_query: String,
+    palette_selected: usize,
     settings: Settings,
     last_window: (f32, f32, f32, f32),
     settings_generation: u64,
@@ -373,6 +378,9 @@ impl SyslumenApp {
             error: None,
             show_help: false,
             show_settings: false,
+            show_palette: false,
+            palette_query: String::new(),
+            palette_selected: 0,
             settings,
             last_window,
             settings_generation: 0,
@@ -495,7 +503,7 @@ impl SyslumenApp {
 
     /// True while an overlay owns the keyboard.
     fn modal_open(&self) -> bool {
-        self.show_help || self.show_settings || self.show_export_menu
+        self.show_help || self.show_settings || self.show_export_menu || self.show_palette
     }
 
     fn tip(&mut self, text: &'static str, cx: &mut Context<Self>) -> Entity<TooltipView> {
@@ -819,6 +827,11 @@ impl Render for SyslumenApp {
             })
             .children(if self.show_export_menu {
                 Some(self.render_export_menu(entity.clone(), cx))
+            } else {
+                None
+            })
+            .children(if self.show_palette {
+                Some(self.render_palette(entity.clone()))
             } else {
                 None
             })
@@ -1650,6 +1663,36 @@ mod tests {
                 app.apply_filter();
                 app.filter_history_forward(cx);
                 assert_eq!(app.query, "write");
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn the_command_palette_switches_tabs(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+        let window = cx.add_window(|_, cx| {
+            SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+        });
+        let handle = gpui::AnyWindowHandle::from(window);
+        cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        window
+            .update(cx, |app, window, cx| window.focus(&app.root_focus, cx))
+            .unwrap();
+
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("ctrl-k").unwrap());
+        window
+            .update(cx, |app, _, _| assert!(app.show_palette))
+            .unwrap();
+        for key in ["s", "u", "m", "m", "a", "r", "y"] {
+            cx.dispatch_keystroke(handle, gpui::Keystroke::parse(key).unwrap());
+        }
+        cx.dispatch_keystroke(handle, gpui::Keystroke::parse("enter").unwrap());
+        window
+            .update(cx, |app, _, _| {
+                assert!(!app.show_palette, "enter closes the palette");
+                assert_eq!(app.tab, Tab::Summary);
             })
             .unwrap();
     }
