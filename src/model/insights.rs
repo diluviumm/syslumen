@@ -65,6 +65,12 @@ fn futex_addr(args: &str) -> Option<&str> {
     Some(&args[..2 + end])
 }
 
+/// True when a call usually means waiting (a lock, a poll or a sleep) rather
+/// than working.
+pub fn is_waiting(name: &str) -> bool {
+    WAITING.contains(&name)
+}
+
 /// Builds the findings, most useful first.
 pub fn build(trace: &Trace) -> Vec<Insight> {
     let text = trace.text.as_str();

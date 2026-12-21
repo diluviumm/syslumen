@@ -259,6 +259,8 @@ struct UiState {
     /// Summary table sort and how many rows it shows.
     summary_sort: Option<(summary::SummaryColumn, bool)>,
     summary_limit: usize,
+    /// Whether the Summary's slowest list also shows waiting calls.
+    show_waiting: bool,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -343,6 +345,9 @@ struct SessionState {
     /// Progress and cancellation of the running open, if any.
     parse_control: Option<Arc<syslumen::model::ParseControl>>,
     slowest: Vec<u32>,
+    /// The slowest calls that were waiting (futex, poll, sleep), shown on
+    /// request: they dominate the list but rarely explain a slowdown.
+    slowest_waiting: Vec<u32>,
     errno_counts: Vec<(String, usize)>,
     stdin_rx: Option<std::sync::mpsc::Receiver<String>>,
     stdin_streaming: bool,
@@ -429,6 +434,7 @@ impl SyslumenApp {
                 diff_only_changed: false,
                 summary_sort: None,
                 summary_limit: 40,
+                show_waiting: false,
                 zoom: 1.0,
                 pan: 0.5,
                 tab,
@@ -501,6 +507,7 @@ impl SyslumenApp {
                 reload_pending: false,
                 parse_control: None,
                 slowest: Vec::new(),
+                slowest_waiting: Vec::new(),
                 errno_counts: Vec::new(),
                 stdin_rx: None,
                 stdin_streaming: false,

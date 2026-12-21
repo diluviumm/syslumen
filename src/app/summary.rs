@@ -111,28 +111,7 @@ impl SyslumenApp {
                 syslumen::model::summary::parse_strace_c(self.session.trace.text.as_str())
             })
             .as_ref()
-            .map(|table| {
-                let mismatches = self.session.summary.strace_c_mismatches(table);
-                if mismatches.is_empty() {
-                    format!(
-                        "The strace -c table in this trace matches the computed counts for {} syscalls.",
-                        table.len()
-                    )
-                } else {
-                    let mut shown: Vec<String> = mismatches
-                        .iter()
-                        .take(4)
-                        .map(|(name, theirs, ours)| format!("{name}: strace {theirs}, here {ours}"))
-                        .collect();
-                    if mismatches.len() > 4 {
-                        shown.push(format!("+{} more", mismatches.len() - 4));
-                    }
-                    format!(
-                        "The strace -c table in this trace disagrees with the computed counts: {}.",
-                        shown.join("; ")
-                    )
-                }
-            });
+            .map(|table| self.session.summary.strace_c_note(table));
 
         let mut rows = div()
             .id("summary-scroll")
@@ -293,8 +272,41 @@ impl SyslumenApp {
                 );
             }
         }
-        rows = rows.child(div().pt_3().text_sm().child("Slowest calls"));
-        if self.session.slowest.is_empty() {
+        rows = rows.child(
+            div()
+                .pt_3()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(div().text_sm().child("Slowest calls"))
+                .child(
+                    activate_button(
+                        div()
+                            .id("slowest-waiting")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .text_xs()
+                            .text_color(rgb(muted()))
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        focusable,
+                        |this, cx| {
+                            this.ui.show_waiting = !this.ui.show_waiting;
+                            cx.notify();
+                        },
+                    )
+                    .aria_label("Show or hide the waiting calls (futex, poll, sleep)")
+                    .child(if self.ui.show_waiting {
+                        "waiting: shown"
+                    } else {
+                        "waiting: hidden"
+                    }),
+                ),
+        );
+        if self.session.slowest.is_empty() && self.session.slowest_waiting.is_empty() {
             rows = rows.child(
                 div()
                     .text_xs()
@@ -302,10 +314,16 @@ impl SyslumenApp {
                     .child("No durations recorded."),
             );
         }
-        for &index in &self.session.slowest {
+        let waiting: &[u32] = if self.ui.show_waiting {
+            &self.session.slowest_waiting
+        } else {
+            &[]
+        };
+        for &index in self.session.slowest.iter().chain(waiting) {
             let event = &self.session.trace.events[index as usize];
             let text = self.session.trace.text.as_str();
             let name = event.name.as_str(text).to_owned();
+            let is_wait = insights::is_waiting(&name);
             let duration = Self::format_dur(event.dur_ns);
             let when = Self::format_time(event.t_ns);
             rows = rows.child(
@@ -320,7 +338,7 @@ impl SyslumenApp {
                         .px_1()
                         .hover(|style| style.bg(rgb(palette().hover))),
                     entity.clone(),
-                    !self.modal_open(),
+                    focusable,
                     move |this, _cx| {
                         this.ui.selected = Some(index as usize);
                         this.ui.tab = Tab::Events;
@@ -334,7 +352,7 @@ impl SyslumenApp {
                     div()
                         .w(px(80.))
                         .text_right()
-                        .text_color(rgb(accent()))
+                        .text_color(if is_wait { rgb(muted()) } else { rgb(accent()) })
                         .child(duration),
                 ),
             );

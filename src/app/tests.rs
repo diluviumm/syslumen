@@ -760,6 +760,18 @@ fn renders_every_tab(cx: &mut gpui::TestAppContext) {
                 app.session.trace.events[pair[0] as usize].dur_ns
                     >= app.session.trace.events[pair[1] as usize].dur_ns
             }));
+            // Waiting calls are kept apart from the working ones.
+            let text = app.session.trace.text.as_str();
+            assert!(app.session.slowest.iter().all(|&i| {
+                !syslumen::model::insights::is_waiting(
+                    app.session.trace.events[i as usize].name.as_str(text),
+                )
+            }));
+            assert!(app.session.slowest_waiting.len() <= 10);
+            assert!(app.session.slowest_waiting.windows(2).all(|pair| {
+                app.session.trace.events[pair[0] as usize].dur_ns
+                    >= app.session.trace.events[pair[1] as usize].dur_ns
+            }));
             // The test window has a different size; do not persist it.
             assert_eq!(
                 app.ui.settings.window.width,

@@ -565,6 +565,7 @@ impl SyslumenApp {
     /// Recomputes the summary extras from every event.
     pub(super) fn recompute_insights(&mut self) {
         self.session.slowest = Vec::new();
+        self.session.slowest_waiting = Vec::new();
         self.session.errno_counts = Vec::new();
         self.extend_insights(0);
     }
@@ -574,19 +575,28 @@ impl SyslumenApp {
         const SLOWEST: usize = 10;
         let mut errno: HashMap<String, usize> = self.session.errno_counts.iter().cloned().collect();
         let mut slowest = std::mem::take(&mut self.session.slowest);
+        let mut slowest_waiting = std::mem::take(&mut self.session.slowest_waiting);
         for index in first_new..self.session.trace.events.len() {
             let event = &self.session.trace.events[index];
             if let Some(duration) = event.dur_ns {
-                let keep = slowest.len() < SLOWEST
-                    || slowest.last().is_some_and(|&last| {
+                // Waiting calls get their own list: they are usually the
+                // longest, but rarely the interesting ones.
+                let list =
+                    if insights::is_waiting(event.name.as_str(self.session.trace.text.as_str())) {
+                        &mut slowest_waiting
+                    } else {
+                        &mut slowest
+                    };
+                let keep = list.len() < SLOWEST
+                    || list.last().is_some_and(|&last| {
                         duration > self.session.trace.events[last as usize].dur_ns.unwrap_or(0)
                     });
                 if keep {
-                    slowest.push(index as u32);
-                    slowest.sort_by_key(|&i| {
+                    list.push(index as u32);
+                    list.sort_by_key(|&i| {
                         std::cmp::Reverse(self.session.trace.events[i as usize].dur_ns.unwrap_or(0))
                     });
-                    slowest.truncate(SLOWEST);
+                    list.truncate(SLOWEST);
                 }
             }
             if let Ret::Errno(span) = &event.ret {
@@ -598,6 +608,7 @@ impl SyslumenApp {
         let mut errno_counts: Vec<(String, usize)> = errno.into_iter().collect();
         errno_counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         self.session.slowest = slowest;
+        self.session.slowest_waiting = slowest_waiting;
         self.session.errno_counts = errno_counts;
     }
 
@@ -645,6 +656,7 @@ impl SyslumenApp {
         });
         self.session.summary = Summary::default();
         self.session.slowest.clear();
+        self.session.slowest_waiting.clear();
         self.session.errno_counts.clear();
         self.ui.selected = None;
         self.session.query.clear();
