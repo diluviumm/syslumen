@@ -263,6 +263,8 @@ struct UiState {
     show_waiting: bool,
     /// The changed block the Diff sequence view is parked on.
     diff_hunk: Option<usize>,
+    /// The last render's element-tree build time, shown in debug builds.
+    view_ms: f32,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -439,6 +441,7 @@ impl SyslumenApp {
                 summary_limit: 40,
                 show_waiting: false,
                 diff_hunk: None,
+                view_ms: 0.0,
                 zoom: 1.0,
                 pan: 0.5,
                 tab,
@@ -734,6 +737,9 @@ impl SyslumenApp {
 
 impl Render for SyslumenApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let started = std::time::Instant::now();
+        // The overlay below shows the previous frame: this one is still being built.
+        let last_view_ms = self.ui.view_ms;
         self.track_window_size(window, cx);
         let title: SharedString = if self.session.loaded {
             format!("Syslumen - {}", self.session.label).into()
@@ -1041,7 +1047,7 @@ impl Render for SyslumenApp {
                     .child("Ignore"),
                 )
         });
-        div()
+        let root = div()
             .id("root")
             .track_focus(&root_focus)
             .on_mouse_move(cx.listener(Self::on_root_mouse_move))
@@ -1103,6 +1109,25 @@ impl Render for SyslumenApp {
                 }
             }))
             .on_key_down(cx.listener(Self::on_root_key_down))
+            .children(if cfg!(debug_assertions) {
+                // Measure before optimizing: the element-tree build time per frame.
+                Some(
+                    div()
+                        .absolute()
+                        .bottom_1()
+                        .right_1()
+                        .px_1()
+                        .rounded_sm()
+                        .bg(rgb(palette().surface))
+                        .text_xs()
+                        .text_color(rgb(muted()))
+                        .child(format!("view {last_view_ms:.2} ms")),
+                )
+            } else {
+                None
+            });
+        self.ui.view_ms = started.elapsed().as_secs_f32() * 1000.0;
+        root
     }
 }
 

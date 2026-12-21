@@ -8,6 +8,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- Debug builds show the element-tree build time of the last frame in the
+  corner (`view X ms`), so a slow view is measured, not guessed.
 - The events table formats each row's texts once (they were built twice,
   for the cells and the aria label) and the Summary no longer clones its
   rows every frame. Same output, less work per frame.

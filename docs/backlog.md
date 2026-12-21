@@ -145,7 +145,8 @@ Nothing here is a promise; it is the pool to pick from.
       lane grouping was already benched. **[M]**
 - [x] Bench the diff algorithm: it now lives in the library
       (`model::diff`) and is benched in `benches/diff.rs` (20k events ≈ 3.8 ms).
-- [ ] Frame-time overlay in debug builds (measure before optimizing). **[S]**
+- [x] Frame-time overlay in debug builds: the element-tree build time per
+      frame at the bottom right (measure before optimizing). **[S]**
 - [x] Audit every render path for per-frame clones and allocations: the
       events table formatted each row's time/name/return twice (cell + aria
       label) and the Summary cloned up to 40 `NameAgg` (each with its
