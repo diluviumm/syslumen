@@ -365,6 +365,7 @@ struct Caches {
     wall_time: cache::TraceCache<(u64, u64)>,
     flame: cache::Derived<u64, flame::FlameData>,
     diff: cache::Derived<(u64, usize), DiffData>,
+    strace_c: cache::TraceCache<Option<Vec<syslumen::model::summary::StraceCRow>>>,
     symbol_cache: HashMap<symbols::FrameKey, Option<symbols::Location>>,
 }
 
@@ -519,6 +520,7 @@ impl SyslumenApp {
                 wall_time: cache::TraceCache::default(),
                 flame: cache::Derived::default(),
                 diff: cache::Derived::default(),
+                strace_c: cache::TraceCache::default(),
                 symbol_cache: HashMap::new(),
             },
         };

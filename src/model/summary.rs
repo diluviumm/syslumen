@@ -118,6 +118,65 @@ impl Summary {
     }
 }
 
+/// One row of a `strace -c` table found in the trace text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StraceCRow {
+    /// Syscall name.
+    pub name: String,
+    /// Calls strace counted.
+    pub calls: u64,
+    /// Calls strace counted as errors.
+    pub errors: u64,
+    /// Seconds strace measured.
+    pub seconds: f64,
+}
+
+/// Parses the `-c` table when the text contains one (strace `-c`/`-C` output
+/// saved together with the trace). None when there is no table.
+pub fn parse_strace_c(text: &str) -> Option<Vec<StraceCRow>> {
+    let mut rows = Vec::new();
+    let mut in_table = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if !in_table {
+            if line.starts_with("% time") && line.contains("syscall") {
+                in_table = true;
+            }
+            continue;
+        }
+        if line.is_empty() || line.starts_with("---") {
+            if !rows.is_empty() {
+                break;
+            }
+            continue;
+        }
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.first() == Some(&"total") || parts.last() == Some(&"total") {
+            break;
+        }
+        // percent seconds usecs/call calls [errors] syscall
+        if parts.len() < 5 {
+            continue;
+        }
+        let Ok(calls) = parts[3].parse::<u64>() else {
+            continue;
+        };
+        // strace leaves the errors column blank when nothing failed.
+        let (errors, name) = if parts.len() >= 6 {
+            (parts[4].parse::<u64>().unwrap_or(0), parts[5])
+        } else {
+            (0, parts[4])
+        };
+        rows.push(StraceCRow {
+            name: name.to_owned(),
+            calls,
+            errors,
+            seconds: parts[1].parse::<f64>().unwrap_or(0.0),
+        });
+    }
+    if rows.is_empty() { None } else { Some(rows) }
+}
+
 impl Trace {
     /// Counts, total time and an error tally per syscall.
     pub fn summary(&self) -> Summary {
@@ -155,6 +214,31 @@ impl Trace {
 }
 
 impl Summary {
+    /// The syscalls whose call count differs from a `strace -c` table found
+    /// in the same text: (name, strace calls, calls here). Empty when the two
+    /// agree.
+    pub fn strace_c_mismatches(&self, rows: &[StraceCRow]) -> Vec<(String, u64, u64)> {
+        let mut ours: HashMap<&str, u64> = self
+            .by_name
+            .iter()
+            .map(|agg| (agg.name.as_str(), agg.count as u64))
+            .collect();
+        let mut out = Vec::new();
+        for row in rows {
+            let mine = ours.remove(row.name.as_str()).unwrap_or(0);
+            if mine != row.calls {
+                out.push((row.name.clone(), row.calls, mine));
+            }
+        }
+        for (name, calls) in ours {
+            if calls > 0 {
+                out.push((name.to_owned(), 0, calls));
+            }
+        }
+        out.sort();
+        out
+    }
+
     /// The table `strace -c` prints, so the two summaries can be compared
     /// side by side (or diffed).
     pub fn as_strace_c(&self) -> String {
@@ -213,7 +297,7 @@ impl Summary {
 
 #[cfg(test)]
 mod tests {
-    use super::NameAgg;
+    use super::{NameAgg, parse_strace_c};
 
     #[test]
     fn thread_names_come_from_prctl() {
@@ -258,6 +342,30 @@ mod tests {
             lines[5].split_whitespace().collect::<Vec<_>>(),
             ["100.00", "0.000060", "3", "1", "total"]
         );
+    }
+
+    #[test]
+    fn embedded_strace_c_table_is_parsed_and_compared() {
+        let text = "1 10:00:00.000000 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000010>\n\
+                    1 10:00:00.000100 read(3, \"x\", 1) = 1 <0.000030>\n\
+                    % time     seconds  usecs/call     calls    errors syscall\n\
+                    ------ ----------- ----------- --------- --------- ----------------\n\
+                     62.50    0.000030          15         2           read\n\
+                     37.50    0.000010          10         1         2 openat\n\
+                    ------ ----------- ----------- --------- --------- ----------------\n\
+                    100.00    0.000040                     3         2 total\n";
+        let trace = crate::model::parse(text);
+        let rows = parse_strace_c(text).expect("table found");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].name, "read");
+        assert_eq!(rows[1].errors, 2);
+        assert_eq!(rows[1].seconds, 0.000010);
+        // strace counted read twice; this parser saw it once.
+        assert_eq!(
+            trace.summary().strace_c_mismatches(&rows),
+            vec![("read".to_owned(), 2, 1)]
+        );
+        assert!(parse_strace_c("1 10:00:00.000000 read(3, \"x\", 1) = 1\n").is_none());
     }
 
     #[test]

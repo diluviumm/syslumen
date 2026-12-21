@@ -101,6 +101,39 @@ impl SyslumenApp {
         };
         let focusable = !self.modal_open();
 
+        // If the trace also contains strace's own -c table, compare it with
+        // the computed summary: a disagreement means one of the two is
+        // wrong, and hiding that would be dishonest.
+        let strace_c_note = self
+            .caches
+            .strace_c
+            .get(self.session.trace_generation, || {
+                syslumen::model::summary::parse_strace_c(self.session.trace.text.as_str())
+            })
+            .as_ref()
+            .map(|table| {
+                let mismatches = self.session.summary.strace_c_mismatches(table);
+                if mismatches.is_empty() {
+                    format!(
+                        "The strace -c table in this trace matches the computed counts for {} syscalls.",
+                        table.len()
+                    )
+                } else {
+                    let mut shown: Vec<String> = mismatches
+                        .iter()
+                        .take(4)
+                        .map(|(name, theirs, ours)| format!("{name}: strace {theirs}, here {ours}"))
+                        .collect();
+                    if mismatches.len() > 4 {
+                        shown.push(format!("+{} more", mismatches.len() - 4));
+                    }
+                    format!(
+                        "The strace -c table in this trace disagrees with the computed counts: {}.",
+                        shown.join("; ")
+                    )
+                }
+            });
+
         let mut rows = div()
             .id("summary-scroll")
             .flex()
@@ -209,11 +242,46 @@ impl SyslumenApp {
                     ),
                 ),
         );
+        if let Some(note) = strace_c_note {
+            rows = rows.child(div().pt_1().text_xs().text_color(rgb(muted())).child(note));
+        }
         let insights = self.caches.insights.get(self.session.trace_generation, || {
             insights::build(&self.session.trace)
         });
         if !insights.is_empty() {
-            rows = rows.child(div().pt_3().text_sm().child("What stands out"));
+            let findings: Vec<String> = insights.iter().map(|i| i.text.clone()).collect();
+            rows = rows.child(
+                div()
+                    .pt_3()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(div().text_sm().child("What stands out"))
+                    .child(
+                        activate_button(
+                            div()
+                                .id("insights-copy")
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(rgb(border()))
+                                .text_xs()
+                                .text_color(rgb(muted()))
+                                .hover(|style| style.bg(rgb(palette().hover))),
+                            entity.clone(),
+                            focusable,
+                            move |this, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(
+                                    findings.join("\n"),
+                                ));
+                                this.set_status("Copied the findings.", cx);
+                            },
+                        )
+                        .aria_label("Copy the findings as text")
+                        .child("copy"),
+                    ),
+            );
             for insight in insights {
                 rows = rows.child(
                     div()
