@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Fail when a parser benchmark regresses past a tolerance.
+"""Fail when a benchmark regresses past a tolerance.
 
-Compares `cargo bench --bench parser -- --output-format bencher` output with
-`benches/baseline.txt` (one `name=ns` per line). The baseline is
+Compares the three bench targets (parser, query, diff - all criterion
+harnesses run with `--output-format bencher`) with `benches/baseline.txt`
+(one `name=ns` per line). A baseline entry that did not run counts as a
+failure, so the gate can never pass by skipping a benchmark. The baseline is
 machine-specific: rerun the benchmarks and update it on the machine whose
 numbers matter.
 
 Usage:
-  cargo bench --bench parser -- --output-format bencher > bench.log
+  for b in parser query diff; do cargo bench --bench $b -- --output-format bencher; done > bench.log
   python3 benches/check_regression.py bench.log
 
 With no log file the benchmarks are run first. Exit code 1 means at least one
-benchmark regressed past the tolerance (default 25%).
+benchmark regressed past the tolerance (default 25%) or is missing.
 """
 
 import argparse
@@ -21,6 +23,10 @@ import sys
 from pathlib import Path
 
 LINE = re.compile(r"^test (.+?) \.\.\. bench:\s+([\d,]+) ns/iter")
+
+# The criterion targets; `cargo bench` alone would also run the lib's libtest
+# harness, which rejects criterion's --output-format flag.
+BENCHES = ["parser", "query", "diff"]
 
 
 def parse_bencher(text: str) -> dict[str, int]:
@@ -53,12 +59,22 @@ def main() -> int:
     if args.log:
         text = Path(args.log).read_text()
     else:
-        text = subprocess.run(
-            ["cargo", "bench", "--bench", "parser", "--", "--output-format", "bencher"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
+        text = ""
+        for bench in BENCHES:
+            text += subprocess.run(
+                [
+                    "cargo",
+                    "bench",
+                    "--bench",
+                    bench,
+                    "--",
+                    "--output-format",
+                    "bencher",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
 
     baseline = load_baseline(Path(args.baseline))
     results = parse_bencher(text)
@@ -67,10 +83,12 @@ def main() -> int:
         return 1
 
     regressed = []
+    missing = []
     print(f"{'benchmark':<28} {'baseline':>10} {'measured':>10} {'delta':>8}")
     for name, base in baseline.items():
         measured = results.get(name)
         if measured is None:
+            missing.append(name)
             print(f"{name:<28} {base:>10} {'missing':>10} {'-':>8}")
             continue
         delta = (measured - base) / base
@@ -80,6 +98,9 @@ def main() -> int:
             regressed.append(name)
         print(f"{name:<28} {base:>10} {measured:>10} {delta:>+7.1%}{flag}")
 
+    if missing:
+        print(f"\n{len(missing)} baseline benchmark(s) did not run: {', '.join(missing)}")
+        return 1
     if regressed:
         print(f"\n{len(regressed)} benchmark(s) regressed past {args.tolerance:.0%}")
         return 1
