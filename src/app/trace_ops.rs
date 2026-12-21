@@ -542,6 +542,7 @@ impl SyslumenApp {
             let name = event.name.as_str(text);
             let failed = matches!(&event.ret, Ret::Errno(_));
             let duration = event.dur_ns.unwrap_or(0);
+            summary.record_thread_name(event, text);
             summary.syscalls += 1;
             if failed {
                 summary.errors += 1;
@@ -727,7 +728,14 @@ impl SyslumenApp {
             .into_iter()
             .map(|(pid, events)| Lane {
                 pid,
-                name: names.get(&pid).cloned(),
+                // A thread's own name is more specific than its process name.
+                name: self
+                    .session
+                    .summary
+                    .thread_names
+                    .get(&pid)
+                    .cloned()
+                    .or_else(|| names.get(&pid).cloned()),
                 events,
             })
             .collect();

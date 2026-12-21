@@ -691,11 +691,18 @@ impl SyslumenApp {
                 ));
             for (pid, fds) in fd_report.table.iter().take(6) {
                 let exited = fd_report.exited.contains(pid);
+                let name = self
+                    .session
+                    .summary
+                    .thread_names
+                    .get(pid)
+                    .map(|name| format!(" - {name}"))
+                    .unwrap_or_default();
                 rows = rows.child(div().pt_2().text_xs().text_color(rgb(muted())).child(
                     if exited {
-                        format!("thread {pid} (exited, {} left open)", fds.len())
+                        format!("thread {pid}{name} (exited, {} left open)", fds.len())
                     } else {
-                        format!("thread {pid}")
+                        format!("thread {pid}{name}")
                     },
                 ));
                 for (fd, path) in fds.iter().take(15) {

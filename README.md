@@ -54,7 +54,8 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
 - Detail pane with parsed args, return value, flags, copy and close; `-k`
   stacks are listed there and resolved to source lines when the module still
   has debug info.
-- Per-thread timeline with zoom and pan, colored by syscall category.
+- Per-thread timeline with zoom and pan, colored by syscall category,
+  labelled with the thread's own name (`prctl(PR_SET_NAME)`) when it set one.
 - Flame graph of the `strace -k` call stacks, weighted by syscall duration.
 - Summary of syscalls by count, total time and error count, plus the process
   tree (from clone/fork returns), the open file descriptors replayed from the

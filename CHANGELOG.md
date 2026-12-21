@@ -24,6 +24,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Thread names set with `prctl(PR_SET_NAME)` label the timeline lanes and
+  the per-thread sections of the Summary.
 - `[` and `]` jump between the events that name the same file descriptor
   (the annotated one, else the fd argument, else an open's return value).
 - The Summary panel copies its table in `strace -c` format (`copy -c`), so

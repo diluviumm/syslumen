@@ -1,8 +1,8 @@
 //! Aggregations over parsed events.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use super::event::{EventKind, Ret, Trace};
+use super::event::{Event, EventKind, Ret, Trace};
 
 /// Buckets of a log2 duration histogram; 48 covers every practical trace.
 const HISTOGRAM_BUCKETS: usize = 48;
@@ -90,16 +90,49 @@ pub struct Summary {
     pub errors: usize,
     /// One aggregate per syscall, busiest first.
     pub by_name: Vec<NameAgg>,
+    /// Latest self-chosen name per thread (`prctl(PR_SET_NAME, ...)`).
+    pub thread_names: BTreeMap<u32, String>,
+}
+
+impl Summary {
+    /// Records a thread's self-chosen name from one event; the last name
+    /// wins, like in the kernel. Used while building or extending the
+    /// summary.
+    pub fn record_thread_name(&mut self, event: &Event, text: &str) {
+        if event.name.as_str(text) != "prctl" {
+            return;
+        }
+        let Some(rest) = event.args.as_str(text).strip_prefix("PR_SET_NAME") else {
+            return;
+        };
+        let Some(start) = rest.find('"') else {
+            return;
+        };
+        let Some(end) = rest[start + 1..].find('"') else {
+            return;
+        };
+        let name = &rest[start + 1..start + 1 + end];
+        if !name.is_empty() {
+            self.thread_names.insert(event.pid, name.to_owned());
+        }
+    }
 }
 
 impl Trace {
     /// Counts, total time and an error tally per syscall.
     pub fn summary(&self) -> Summary {
         let mut map: HashMap<&str, NameAgg> = HashMap::new();
+        let mut summary = Summary {
+            syscalls: 0,
+            errors: 0,
+            by_name: Vec::new(),
+            thread_names: BTreeMap::new(),
+        };
         for event in &self.events {
             if event.kind != EventKind::Syscall {
                 continue;
             }
+            summary.record_thread_name(event, self.text.as_str());
             let name = event.name.as_str(self.text.as_str());
             let agg = map
                 .entry(name)
@@ -116,6 +149,7 @@ impl Trace {
             syscalls: by_name.iter().map(|a| a.count).sum(),
             errors: by_name.iter().map(|a| a.errors).sum(),
             by_name,
+            ..summary
         }
     }
 }
@@ -180,6 +214,19 @@ impl Summary {
 #[cfg(test)]
 mod tests {
     use super::NameAgg;
+
+    #[test]
+    fn thread_names_come_from_prctl() {
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 prctl(PR_SET_NAME, \"main\") = 0\n\
+             2 10:00:00.000010 prctl(PR_SET_NAME, \"worker\") = 0\n\
+             1 10:00:00.000020 prctl(PR_SET_NAME, \"renamed\") = 0\n\
+             1 10:00:00.000030 prctl(PR_GET_NAME, 0x7ffd) = 0\n",
+        );
+        let names = trace.summary().thread_names;
+        assert_eq!(names.get(&1).map(String::as_str), Some("renamed"));
+        assert_eq!(names.get(&2).map(String::as_str), Some("worker"));
+    }
 
     #[test]
     fn the_strace_c_table_matches_strace_columns() {
