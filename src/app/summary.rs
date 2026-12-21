@@ -272,6 +272,45 @@ impl SyslumenApp {
                 );
             }
         }
+        let futex = self.caches.futex.get(self.session.trace_generation, || {
+            insights::futex_contention(&self.session.trace, 10)
+        });
+        if !futex.is_empty() {
+            rows = rows.child(div().pt_3().text_sm().child("Futex contention"));
+            for (position, wait) in futex.iter().enumerate() {
+                let addr = wait.addr.clone();
+                rows = rows.child(
+                    activate_button(
+                        div()
+                            .id(("futex", position as u32))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_xs()
+                            .rounded_sm()
+                            .px_1()
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        focusable,
+                        move |this, _cx| {
+                            this.session.query = format!("futex {addr}");
+                            this.apply_filter();
+                            this.ui.tab = Tab::Events;
+                        },
+                    )
+                    .focus(|style| style.border_color(rgb(accent())).bg(rgb(palette().hover)))
+                    .aria_label(format!("Filter the events of futex address {}", wait.addr))
+                    .child(div().w(px(140.)).child(wait.addr.clone()))
+                    .child(div().w(px(80.)).child(format!("{} waits", wait.waits)))
+                    .child(div().w(px(90.)).child(format!("{} threads", wait.threads)))
+                    .child(
+                        div()
+                            .text_color(rgb(accent()))
+                            .child(Self::format_dur(Some(wait.total_ns))),
+                    ),
+                );
+            }
+        }
         rows = rows.child(
             div()
                 .pt_3()

@@ -373,6 +373,7 @@ struct Caches {
     flame: cache::Derived<u64, flame::FlameData>,
     diff: cache::Derived<(u64, usize), DiffData>,
     strace_c: cache::TraceCache<Option<Vec<syslumen::model::summary::StraceCRow>>>,
+    futex: cache::TraceCache<Vec<insights::FutexContention>>,
     symbol_cache: HashMap<symbols::FrameKey, Option<symbols::Location>>,
 }
 
@@ -531,6 +532,7 @@ impl SyslumenApp {
                 flame: cache::Derived::default(),
                 diff: cache::Derived::default(),
                 strace_c: cache::TraceCache::default(),
+                futex: cache::TraceCache::default(),
                 symbol_cache: HashMap::new(),
             },
         };

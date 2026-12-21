@@ -31,8 +31,9 @@ All notable changes to Syslumen are documented here. The format follows
 - The `cat:` / `category:` filter field matches the syscall family (`io`,
   `file`, `memory`, `process`, `sync`, `network`), backed by one shared
   `model::category` used by the timeline legend, the colours and the query.
-- A "Futex contention" finding: waits grouped by futex address, with the
-  number of threads and the total time spent on the most contended one.
+- A "Futex contention" section in the Summary: every contended futex address
+  with its waits, threads and total time; clicking a row filters the events
+  to that address.
 - When the trace text also contains strace's own `-c` table, the Summary
   compares it with the computed call counts and names every disagreement
   (instead of silently showing two different numbers).

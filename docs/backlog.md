@@ -59,8 +59,9 @@ Nothing here is a promise; it is the pool to pick from.
       (from `errno_description`). **[S]**
 - [x] For an ENOENT chain, the finding names where the path was finally
       found (the later successful call of the same basename). **[M]**
-- [ ] Futex table: every waited-on address with its threads and total time
-      (the insight only shows the top one). **[M]**
+- [x] Futex contention section in the Summary: every contended address
+      (top 10) with waits, threads and total time; clicking a row filters the
+      events to that address (shared with the old one-line finding). **[M]**
 - [ ] Time-range terms in the query language (`time>16:50:27`) as an
       alternative to brushing the timeline. **[S]**
 - [x] Slowest calls: waiting syscalls (futex/poll/sleep) kept in their own
@@ -146,8 +147,9 @@ Nothing here is a promise; it is the pool to pick from.
 - [ ] Frame-time overlay in debug builds (measure before optimizing). **[S]**
 - [ ] Audit every render path for per-frame clones and allocations (the
       header clone was one; the table, detail and timeline are next). **[M]**
-- [ ] Debounce the filter input on very large traces: compiling is ~8 us but
-      re-filtering 1M events per keystroke is visible. Measure first. **[S]**
+- ~~Debounce the filter input~~: already there. `schedule_filter` coalesces
+  keystrokes with a 120 ms generation-checked timer, so a large trace is
+  filtered once, not per key.
 
 ## Robustness and security
 
