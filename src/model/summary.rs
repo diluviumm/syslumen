@@ -239,6 +239,30 @@ impl Summary {
         out
     }
 
+    /// One line comparing this summary with a `strace -c` table found in the
+    /// same trace: a plain agreement line, or the first disagreements.
+    pub fn strace_c_note(&self, rows: &[StraceCRow]) -> String {
+        let mismatches = self.strace_c_mismatches(rows);
+        if mismatches.is_empty() {
+            return format!(
+                "The strace -c table in this trace matches the computed counts for {} syscalls.",
+                rows.len()
+            );
+        }
+        let mut shown: Vec<String> = mismatches
+            .iter()
+            .take(4)
+            .map(|(name, theirs, ours)| format!("{name}: strace {theirs}, here {ours}"))
+            .collect();
+        if mismatches.len() > 4 {
+            shown.push(format!("+{} more", mismatches.len() - 4));
+        }
+        format!(
+            "The strace -c table in this trace disagrees with the computed counts: {}.",
+            shown.join("; ")
+        )
+    }
+
     /// The table `strace -c` prints, so the two summaries can be compared
     /// side by side (or diffed).
     pub fn as_strace_c(&self) -> String {
@@ -297,7 +321,7 @@ impl Summary {
 
 #[cfg(test)]
 mod tests {
-    use super::{NameAgg, parse_strace_c};
+    use super::{NameAgg, StraceCRow, parse_strace_c};
 
     #[test]
     fn thread_names_come_from_prctl() {
@@ -365,6 +389,24 @@ mod tests {
             trace.summary().strace_c_mismatches(&rows),
             vec![("read".to_owned(), 2, 1)]
         );
+        let note = trace.summary().strace_c_note(&rows);
+        assert!(note.contains("read: strace 2, here 1"), "{note}");
+        let agreeing = vec![
+            StraceCRow {
+                name: "read".to_owned(),
+                calls: 1,
+                errors: 0,
+                seconds: 0.000030,
+            },
+            StraceCRow {
+                name: "openat".to_owned(),
+                calls: 1,
+                errors: 0,
+                seconds: 0.000010,
+            },
+        ];
+        let note = trace.summary().strace_c_note(&agreeing);
+        assert!(note.contains("matches the computed counts"), "{note}");
         assert!(parse_strace_c("1 10:00:00.000000 read(3, \"x\", 1) = 1\n").is_none());
     }
 
