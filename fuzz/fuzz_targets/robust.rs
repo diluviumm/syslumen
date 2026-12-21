@@ -47,6 +47,28 @@ fuzz_target!(|data: &[u8]| {
         }
     }
 
+    // The aggregations added on top of the fd report must never panic
+    // either, and their caps must hold.
+    let _ = syslumen::model::insights::build(&trace);
+    let net = syslumen::model::net::build(&trace);
+    assert!(net.connections.len() <= 200);
+    assert!(net.dns.len() <= 100);
+    for event in trace.events.iter().take(200) {
+        let name = event.name.as_str(text);
+        let args = event.args.as_str(text);
+        if let Some(bytes) = syslumen::model::payload::first_buffer(name, args) {
+            let dump = syslumen::model::payload::hexdump(&bytes);
+            for line in dump.lines() {
+                let ascii = line.rsplit('|').nth(1).unwrap_or("");
+                assert!(
+                    ascii.chars().all(|c| c.is_ascii_graphic()),
+                    "hexdump ascii is not printable: {line:?}"
+                );
+            }
+        }
+        let _ = syslumen::model::fds::event_fd(event, text);
+    }
+
     // The flame graph: the root values must add up to the reported total.
     let (frames, total_ns, stacks) = syslumen::model::flame::build(&trace);
     assert!(stacks <= trace.events.len());
