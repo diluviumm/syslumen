@@ -141,6 +141,23 @@ pub struct DiffData {
     pub compared: usize,
 }
 
+impl DiffData {
+    /// Start indexes of the changed blocks in the aligned sequence: each run
+    /// of removed/added lines begins one hunk.
+    pub fn hunk_starts(&self) -> Vec<usize> {
+        let mut starts = Vec::new();
+        let mut in_hunk = false;
+        for (index, line) in self.sequence.iter().enumerate() {
+            let changed = matches!(line, DiffLine::Removed { .. } | DiffLine::Added { .. });
+            if changed && !in_hunk {
+                starts.push(index);
+            }
+            in_hunk = changed;
+        }
+        starts
+    }
+}
+
 fn align_traces(base: &Trace, other: &Trace) -> (Vec<DiffLine>, bool, usize) {
     let limit = MAX_COMPARE_EVENTS
         .min(base.events.len())
@@ -308,6 +325,33 @@ mod tests {
 
     fn strings(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn hunks_start_at_each_changed_run() {
+        let data = DiffData {
+            rows: Vec::new(),
+            sequence: vec![
+                DiffLine::Equal { len: 3 },
+                DiffLine::Removed {
+                    index: 0,
+                    text: "a".to_owned(),
+                },
+                DiffLine::Added {
+                    index: 0,
+                    text: "b".to_owned(),
+                },
+                DiffLine::Equal { len: 1 },
+                DiffLine::Note("...".to_owned()),
+                DiffLine::Added {
+                    index: 1,
+                    text: "c".to_owned(),
+                },
+            ],
+            sequence_truncated: false,
+            compared: 6,
+        };
+        assert_eq!(data.hunk_starts(), vec![1, 5]);
     }
 
     #[test]

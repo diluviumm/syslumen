@@ -203,6 +203,7 @@ impl SyslumenApp {
                                 focusable,
                                 move |this, cx| {
                                     this.session.compare_active = index;
+                                    this.ui.diff_hunk = None;
                                     cx.notify();
                                 },
                             )
@@ -230,6 +231,7 @@ impl SyslumenApp {
                             .compare_active
                             .min(this.session.compares.len().saturating_sub(1));
                         this.caches.diff = cache::Derived::default();
+                        this.ui.diff_hunk = None;
                         if this.session.compares.is_empty() {
                             this.ui.tab = Tab::Events;
                         }
@@ -395,6 +397,90 @@ impl SyslumenApp {
                     }),
             );
 
+        let hunks = data.hunk_starts();
+        let cursor = self.ui.diff_hunk.filter(|&k| k < hunks.len());
+        let start = cursor.map(|k| hunks[k]).unwrap_or(0);
+        let hunk_label = match cursor {
+            Some(k) => format!("hunk {}/{}", k + 1, hunks.len()),
+            None => format!("{} hunks", hunks.len()),
+        };
+        let prev = cursor
+            .map(|k| k.saturating_sub(1))
+            .unwrap_or(hunks.len().saturating_sub(1));
+        let next = cursor
+            .map(|k| (k + 1).min(hunks.len().saturating_sub(1)))
+            .unwrap_or(0);
+        let mut nav = div().flex().items_center().gap_1();
+        if !hunks.is_empty() {
+            nav = nav
+                .child(
+                    activate_button(
+                        div()
+                            .id("diff-prev-hunk")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        focusable,
+                        move |this, cx| {
+                            this.ui.diff_hunk = Some(prev);
+                            cx.notify();
+                        },
+                    )
+                    .aria_label("Jump to the previous changed block")
+                    .child("prev"),
+                )
+                .child(
+                    activate_button(
+                        div()
+                            .id("diff-next-hunk")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        focusable,
+                        move |this, cx| {
+                            this.ui.diff_hunk = Some(next);
+                            cx.notify();
+                        },
+                    )
+                    .aria_label("Jump to the next changed block")
+                    .child("next"),
+                )
+                .child(div().px_1().child(hunk_label));
+            if cursor.is_some() {
+                nav = nav.child(
+                    activate_button(
+                        div()
+                            .id("diff-top-hunk")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .text_xs()
+                            .hover(|style| style.bg(rgb(palette().hover))),
+                        entity.clone(),
+                        focusable,
+                        |this, cx| {
+                            this.ui.diff_hunk = None;
+                            cx.notify();
+                        },
+                    )
+                    .aria_label("Show the sequence from the top")
+                    .child("top"),
+                );
+            }
+        }
+
         let sequence_section = div()
             .flex()
             .flex_col()
@@ -404,6 +490,9 @@ impl SyslumenApp {
                 div()
                     .px_3()
                     .py_1()
+                    .flex()
+                    .items_center()
+                    .gap_2()
                     .text_xs()
                     .text_color(rgb(muted()))
                     .child(format!(
@@ -414,7 +503,9 @@ impl SyslumenApp {
                         } else {
                             ""
                         }
-                    )),
+                    ))
+                    .child(div().flex_1())
+                    .child(nav),
             )
             .child(
                 div()
@@ -425,7 +516,17 @@ impl SyslumenApp {
                     .overflow_y_scroll()
                     .px_3()
                     .pb_2()
-                    .children(data.sequence.iter().map(|line| {
+                    .children(if start > 0 {
+                        Some(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(muted()))
+                                .child(format!("... {start} lines above (top shows all)")),
+                        )
+                    } else {
+                        None
+                    })
+                    .children(data.sequence.iter().skip(start).map(|line| {
                         match line {
                             DiffLine::Equal { len } => div()
                                 .text_xs()

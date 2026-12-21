@@ -261,6 +261,8 @@ struct UiState {
     summary_limit: usize,
     /// Whether the Summary's slowest list also shows waiting calls.
     show_waiting: bool,
+    /// The changed block the Diff sequence view is parked on.
+    diff_hunk: Option<usize>,
     zoom: f64,
     pan: f64,
     tab: Tab,
@@ -435,6 +437,7 @@ impl SyslumenApp {
                 summary_sort: None,
                 summary_limit: 40,
                 show_waiting: false,
+                diff_hunk: None,
                 zoom: 1.0,
                 pan: 0.5,
                 tab,

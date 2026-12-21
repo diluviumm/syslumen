@@ -84,7 +84,8 @@ Nothing here is a promise; it is the pool to pick from.
   reorderable, so horizontal scrolling is not worth the complexity.
 - [x] Right-click context menu on a row (bookmark, copy, filter by pid). **[M]**
 - [x] Multi-row selection and bulk copy/bookmark. **[M]**
-- [ ] Diff: jump between changed blocks (next / previous hunk). **[S]**
+- [x] Diff: jump between changed blocks (`prev` / `next` / `top` in the
+      sequence header); the view parks on the selected hunk. **[S]**
 - [x] `g`/`G` and page up/down navigation. **[S]**
 - [x] Command palette (fuzzy action search). **[M]**
 - [x] Undo/redo for filter and sort state. **[M]**
