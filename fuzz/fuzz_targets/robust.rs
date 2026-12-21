@@ -15,7 +15,10 @@ fuzz_target!(|data: &[u8]| {
         .iter()
         .filter(|event| event.kind == syslumen::model::EventKind::Syscall)
         .count();
-    assert!(summary.syscalls <= syscalls, "summary counted more than parsed");
+    assert!(
+        summary.syscalls <= syscalls,
+        "summary counted more than parsed"
+    );
     let counted: usize = summary.by_name.iter().map(|agg| agg.count).sum();
     assert_eq!(counted, summary.syscalls, "summary counts must add up");
 
@@ -24,7 +27,10 @@ fuzz_target!(|data: &[u8]| {
     let total = merged.text.as_str().len();
     for event in &merged.events {
         for span in [event.raw, event.name, event.args] {
-            assert!((span.start as usize + span.len as usize) <= total, "span escapes the merged text");
+            assert!(
+                (span.start as usize + span.len as usize) <= total,
+                "span escapes the merged text"
+            );
         }
     }
 
@@ -36,14 +42,20 @@ fuzz_target!(|data: &[u8]| {
         counted += node.events;
         pending.extend(node.children.iter());
     }
-    assert!(counted <= trace.events.len(), "the process tree invented events");
+    assert!(
+        counted <= trace.events.len(),
+        "the process tree invented events"
+    );
 
     // The fd report replays -y annotations: every path it lists must exist in
     // the source text.
     let report = syslumen::model::fds::build(&trace);
     for (_, descriptors) in &report.table {
         for (_, path) in descriptors {
-            assert!(text.contains(path.as_str()), "fd path not in the text: {path:?}");
+            assert!(
+                text.contains(path.as_str()),
+                "fd path not in the text: {path:?}"
+            );
         }
     }
 
@@ -73,12 +85,18 @@ fuzz_target!(|data: &[u8]| {
     let (frames, total_ns, stacks) = syslumen::model::flame::build(&trace);
     assert!(stacks <= trace.events.len());
     let root_sum: u64 = frames.iter().map(|node| node.value_ns).sum();
-    assert!(root_sum <= total_ns, "the flame roots exceed the total time");
+    assert!(
+        root_sum <= total_ns,
+        "the flame roots exceed the total time"
+    );
     let mut pending: Vec<&syslumen::model::FlameNode> = frames.iter().collect();
     while let Some(node) = pending.pop() {
         pending.extend(node.children.iter());
         for child in &node.children {
-            assert!(child.value_ns <= node.value_ns, "a child is wider than its parent");
+            assert!(
+                child.value_ns <= node.value_ns,
+                "a child is wider than its parent"
+            );
         }
     }
 
@@ -103,13 +121,19 @@ fuzz_target!(|data: &[u8]| {
     // partial line is intentionally kept pending, so both halves must end
     // with a newline for the comparison.
     let split = (text.len() / 2).min(text.len());
-    let split = (0..=split).rev().find(|&i| text.is_char_boundary(i)).unwrap_or(0);
+    let split = (0..=split)
+        .rev()
+        .find(|&i| text.is_char_boundary(i))
+        .unwrap_or(0);
     let (head, tail) = text.split_at(split);
     let mut appended = syslumen::model::parse(head);
     let mut state = syslumen::model::AppendState::from_trace(&appended, head.len());
     appended.append(tail, &mut state);
     if text.ends_with('\n') && (head.is_empty() || head.ends_with('\n')) {
         let full = syslumen::model::parse(text);
-        assert_eq!(appended.stats.lines, full.stats.lines, "append lost lines for {text:?}");
+        assert_eq!(
+            appended.stats.lines, full.stats.lines,
+            "append lost lines for {text:?}"
+        );
     }
 });
