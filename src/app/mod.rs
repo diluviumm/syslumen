@@ -30,6 +30,7 @@ mod follow;
 mod help;
 mod input;
 mod keymap;
+mod man;
 mod palette;
 mod settings_ops;
 mod summary;
@@ -230,6 +231,9 @@ pub struct SyslumenApp {
 struct UiState {
     show_help: bool,
     show_settings: bool,
+    /// The syscall whose man page is open, and its text once loaded.
+    man_page: Option<String>,
+    man_text: Option<String>,
     /// Command palette state.
     show_palette: bool,
     palette_query: String,
@@ -420,6 +424,8 @@ impl SyslumenApp {
             ui: UiState {
                 show_help: false,
                 show_settings: false,
+                man_page: None,
+                man_text: None,
                 show_palette: false,
                 palette_query: String::new(),
                 palette_selected: 0,
@@ -581,6 +587,7 @@ impl SyslumenApp {
             || self.ui.show_settings
             || self.ui.show_export_menu
             || self.ui.show_palette
+            || self.ui.man_page.is_some()
     }
 
     fn tip(&mut self, text: &'static str, cx: &mut Context<Self>) -> Entity<TooltipView> {
@@ -1073,6 +1080,11 @@ impl Render for SyslumenApp {
             .child(body)
             .children(if self.ui.show_help {
                 Some(self.render_help(entity.clone(), cx))
+            } else {
+                None
+            })
+            .children(if self.ui.man_page.is_some() {
+                Some(self.render_man(entity.clone(), cx))
             } else {
                 None
             })

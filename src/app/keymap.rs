@@ -13,6 +13,7 @@ pub(super) const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("open", "o", "Open a trace"),
     ("new_window", "w", "Open a new window"),
     ("settings", "s", "Open settings"),
+    ("man", "m", "Open the man page of the selected syscall"),
 ];
 
 /// Keys the app always uses, so they cannot be assigned to a shortcut.

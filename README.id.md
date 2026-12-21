@@ -53,7 +53,7 @@ berat; Syslumen adalah penjelajah desktop native.
   menghapus. Seret tepi header untuk mengubah lebar kolom.
 - Navigasi keyboard: `j`/`k` atau panah untuk bergerak, `[`/`]` untuk lompat
   antar event dari satu file descriptor, `1`-`4` untuk tab, `/` untuk filter,
-  `?` bantuan, `Esc` menutup. Setiap shortcut global bisa di-rebind.
+  `m` untuk man page syscall terpilih, `?` bantuan, `Esc` menutup. Setiap shortcut global bisa di-rebind.
 - Filter: teks bebas (syscall, args/path, pid), filter field (`pid:`,
   `syscall:`, `path:`, `errno:`, `cat:`, `time:`, `fd:`), eksklusi `-istilah`,
   errors only, durasi minimum; awalan `?` mencari tanpa menyempitkan tabel

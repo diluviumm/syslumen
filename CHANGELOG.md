@@ -26,6 +26,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- `m` opens the man page of the selected syscall in a modal (section 2, then
+  3), cleaned of groff overstrikes, with a friendly line when the page or
+  `man` itself is missing.
 - The `fd:` filter field matches the descriptor an event names first (the
   same rule as the `[` / `]` fd jump), so one descriptor's whole life can be
   listed from the box.

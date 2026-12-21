@@ -59,6 +59,8 @@ Nothing here is a promise; it is the pool to pick from.
       total time on the worst one (a hint for lock debugging). **[S]**
 - [x] The `strace -c` table embedded in the trace is parsed and compared with
       the computed counts; disagreements are named in the Summary. **[M]**
+- [x] `m` opens the selected syscall's man page in a modal (section 2, then 3;
+      groff overstrikes stripped; a friendly line when it is missing). **[M]**
 - [x] A "credentials" finding: arguments that look like a password, token,
       secret, API key, bearer token or private key are counted by kind (the
       values are never repeated) as a warning before sharing the trace. **[S]**

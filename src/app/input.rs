@@ -406,6 +406,8 @@ impl SyslumenApp {
                 self.ui.show_help = false;
                 self.ui.show_settings = false;
                 self.ui.show_export_menu = false;
+                self.ui.man_page = None;
+                self.ui.man_text = None;
                 self.ui.settings_search.clear();
                 // The modal's controls are gone: give the keyboard back to the
                 // main view instead of leaving focus on a removed element.
@@ -592,6 +594,7 @@ impl SyslumenApp {
                 self.ui.show_help = false;
                 cx.notify();
             }
+            "man" => self.open_man_for_selected(cx),
             _ => {}
         }
     }

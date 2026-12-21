@@ -152,13 +152,16 @@ fn renders_overlays(cx: &mut gpui::TestAppContext) {
         SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
     });
     let handle = gpui::AnyWindowHandle::from(window);
-    for overlay in 0..4 {
+    for overlay in 0..5 {
         window
             .update(cx, |app, _, _| {
                 app.ui.show_help = overlay == 0;
                 app.ui.show_settings = overlay == 1;
                 app.ui.show_export_menu = overlay == 2;
                 app.ui.context_menu = (overlay == 3).then_some((0, 40.0, 40.0));
+                app.ui.man_page = (overlay == 4).then(|| "read".to_owned());
+                app.ui.man_text =
+                    (overlay == 4).then(|| "READ(2)\n\nRead from a file descriptor.".to_owned());
             })
             .unwrap();
         cx.update_window(handle, |_, window, cx| window.draw(cx).clear(cx))

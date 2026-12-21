@@ -48,7 +48,7 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
   Drag the edge of a header to resize the column.
 - Keyboard navigation: `j`/`k` or arrows to move, `[`/`]` to jump between the
   events of one file descriptor, `1`-`4` for tabs, `/` to
-  filter, `?` for help, `Esc` to close. Every global shortcut can be rebound.
+  filter, `m` for the man page of the selected syscall, `?` for help, `Esc` to close. Every global shortcut can be rebound.
 - Filters: free text (syscall, args/path, pid), field filters (`pid:`,
   `syscall:`, `path:`, `errno:`, `cat:`, `time:`, `fd:`), `-term` exclusion, errors only, minimum
   duration; a leading `?` searches without narrowing the table (matching
