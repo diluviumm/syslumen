@@ -1,6 +1,6 @@
 //! Plain-word findings over a parsed trace ("what stands out").
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::event::{EventFlags, EventKind, Ret, Trace};
 
@@ -49,6 +49,22 @@ const WAITING: &[&str] = &[
     "clock_nanosleep",
 ];
 
+/// The waits on one futex address: how many, how long, from which threads.
+#[derive(Default)]
+struct FutexWait {
+    count: usize,
+    total_ns: u64,
+    threads: HashSet<u32>,
+}
+
+/// The futex address (first argument) when the args start with one; a call
+/// without an address (or a bare wake) yields None.
+fn futex_addr(args: &str) -> Option<&str> {
+    let rest = args.strip_prefix("0x")?;
+    let end = rest.find([',', ' ']).unwrap_or(rest.len());
+    Some(&args[..2 + end])
+}
+
 /// Builds the findings, most useful first.
 pub fn build(trace: &Trace) -> Vec<Insight> {
     let text = trace.text.as_str();
@@ -65,6 +81,7 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
     let mut denied: HashMap<&str, usize> = HashMap::new();
     let mut denied_total = 0usize;
     let mut by_name: HashMap<&str, u64> = HashMap::new();
+    let mut futex: HashMap<&str, FutexWait> = HashMap::new();
     for event in &trace.events {
         if event.kind != EventKind::Syscall {
             continue;
@@ -102,6 +119,15 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
         if WAITING.contains(&name) {
             wait_ns += dur;
         }
+        if name == "futex"
+            && let Some(dur) = event.dur_ns
+            && let Some(addr) = futex_addr(event.args.as_str(text))
+        {
+            let wait = futex.entry(addr).or_default();
+            wait.count += 1;
+            wait.total_ns += dur;
+            wait.threads.insert(event.pid);
+        }
     }
 
     let mut out = Vec::new();
@@ -112,6 +138,21 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
                 "Most of the time is waiting, not working: {} of {} in futex/poll/sleep.",
                 short(wait_ns),
                 short(total_ns)
+            ),
+        });
+    }
+    if let Some((addr, wait)) = futex
+        .iter()
+        .filter(|(_, wait)| wait.count >= 2)
+        .max_by_key(|&(addr, wait)| (wait.total_ns, std::cmp::Reverse(addr)))
+    {
+        out.push(Insight {
+            kind: "futex",
+            text: format!(
+                "Futex contention on {addr}: {} waits from {} threads, {} total - they queue on the same lock.",
+                wait.count,
+                wait.threads.len(),
+                short(wait.total_ns)
             ),
         });
     }
@@ -187,6 +228,29 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flags_futex_contention_on_one_address() {
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 futex(0x7f00, FUTEX_WAIT_PRIVATE, 1, NULL <unfinished ...>\n\
+             2 10:00:00.000500 futex(0x7f00, FUTEX_WAIT_PRIVATE, 1, NULL <unfinished ...>\n\
+             1 10:00:00.100000 <... futex resumed>) = 0 <0.100000>\n\
+             2 10:00:00.200500 <... futex resumed>) = 0 <0.200000>\n\
+             3 10:00:00.250000 futex(0x8a00, FUTEX_WAKE_PRIVATE, 1) = 0 <0.000010>\n",
+        );
+        let insights = build(&trace);
+        let futex: Vec<&Insight> = insights.iter().filter(|i| i.kind == "futex").collect();
+        assert_eq!(futex.len(), 1, "{insights:?}");
+        let text = &futex[0].text;
+        assert!(text.contains("0x7f00"), "{text}");
+        assert!(text.contains("2 waits from 2 threads"), "{text}");
+        // One waiter on an address is not contention.
+        let single = build(&crate::model::parse(
+            "1 10:00:00.000000 futex(0x7f00, FUTEX_WAIT, 1, NULL) = 0 <0.010000>\n\
+             1 10:00:00.020000 read(3, \"x\", 1) = 1 <0.001000>\n",
+        ));
+        assert!(single.iter().all(|i| i.kind != "futex"), "{single:?}");
+    }
 
     #[test]
     fn flags_unfinished_calls_and_permission_errors() {
