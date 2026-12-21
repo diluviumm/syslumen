@@ -177,8 +177,9 @@ state ownership).
       40 `NameAgg` per frame (each carries a 48-bucket histogram). Both now
       compute once; the timeline, detail and chrome clones are `Arc` or small
       structs only.
-- [ ] Waiting calls are not separated in "Slowest calls" (the competitor
-      hides them by default). Queued.
-- [ ] No next/previous changed-block navigation in the Diff tab. Queued.
-- [ ] No frame-time overlay and no full render-path allocation audit yet.
-      Queued.
+- [x] Waiting calls are separated in "Slowest calls" (own list, `waiting`
+      toggle).
+- [x] Next/previous changed-block navigation in the Diff tab
+      (`prev` / `next` / `top`).
+- [x] Frame-time overlay in debug builds, plus the render-path allocation
+      audit (see above).
