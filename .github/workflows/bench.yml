@@ -24,6 +24,11 @@ jobs:
             libvulkan-dev libfontconfig1-dev libfreetype-dev \
             libssl-dev pkg-config
       - name: Benchmarks
-        run: cargo bench --bench parser -- --output-format bencher > bench.log
+        # Every baseline entry must run: a skipped benchmark counts as a
+        # failure in check_regression.py.
+        run: |
+          for b in parser query diff insights; do
+            cargo bench --bench "$b" -- --output-format bencher
+          done > bench.log
       - name: Regression check
         run: python3 benches/check_regression.py bench.log

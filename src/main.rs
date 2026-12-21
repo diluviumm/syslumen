@@ -541,6 +541,11 @@ fn print_summary(text: &str) -> std::io::Result<()> {
             agg.name
         )?;
     }
+    // The plain-word findings, so a headless run says the same things the
+    // Summary tab does.
+    for insight in syslumen::model::insights::build(&trace) {
+        writeln!(out, "- {}", insight.text)?;
+    }
     Ok(())
 }
 
@@ -559,6 +564,10 @@ fn print_summary_json(text: &str) -> std::io::Result<()> {
             })
         })
         .collect();
+    let findings: Vec<serde_json::Value> = syslumen::model::insights::build(&trace)
+        .iter()
+        .map(|insight| serde_json::json!({ "kind": insight.kind, "text": insight.text }))
+        .collect();
     let value = serde_json::json!({
         "lines": trace.stats.lines,
         "parsed": trace.stats.parsed,
@@ -567,6 +576,7 @@ fn print_summary_json(text: &str) -> std::io::Result<()> {
         "syscalls": summary.syscalls,
         "errors": summary.errors,
         "by_name": by_name,
+        "findings": findings,
     });
     let stdout = std::io::stdout();
     let mut out = stdout.lock();

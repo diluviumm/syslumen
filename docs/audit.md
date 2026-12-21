@@ -197,3 +197,27 @@ state ownership).
       (`category`, `insights`, `net`, `payload`).
 - [x] The FAQ explains futex and the newer filter fields.
 - [x] The man page examples show `--export`.
+
+## Round 6 - fresh-perspective sweep (2026-12-21)
+
+Perspectives: the strace-tui and strace-ui feature lists (Jane Street blog),
+the GPUI virtual-list guidance, a security analyst, a release engineer and a
+script user of the CLI.
+
+- [x] Date-prefixed timestamps (`2026-12-21 10:00:00.123456`) parse like plain
+      times, with a property test that the prefix never changes `t_ns`.
+- [x] A "silent gaps" finding: stretches over 100 ms with no syscall finishing,
+      measured from the END of the previous call (so a blocking call with `-T`
+      is not a gap), skipped when the events are not time-ordered (merge).
+- [x] A "credentials" finding: password/token/secret/api-key/bearer/private-key
+      markers in the arguments are counted by kind and never repeated - the
+      warning is safe to share, the values are not.
+- [x] `fd:` filter field, reusing `fds::event_fd` (the same rule as the
+      `[` / `]` jump).
+- [x] `m` opens the selected syscall's man page in a modal (section 2, then 3),
+      with groff overstrikes stripped and a friendly line when it is missing.
+- [x] The FAQ says how to read gzipped traces (`zcat trace.gz | syslumen -`).
+- [x] `--summary` prints the findings; `--summary --json` carries them.
+- [x] The weekly Bench workflow ran only the parser bench while the regression
+      check expects every baseline entry; it now runs all four targets, and
+      the insights pass has a bench (100k events, ~33 ms).

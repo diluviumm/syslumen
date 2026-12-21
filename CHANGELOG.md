@@ -8,6 +8,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- The weekly Bench workflow now runs every bench target (it ran only the
+  parser, so the regression check reported the rest as missing), and the
+  insights pass is benched too.
 - Debug builds show the element-tree build time of the last frame in the
   corner (`view X ms`), so a slow view is measured, not guessed.
 - The events table formats each row's texts once (they were built twice,
@@ -26,6 +29,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- `--summary` prints the plain-word findings after the table, and
+  `--summary --json` carries them as a `findings` array.
 - `m` opens the man page of the selected syscall in a modal (section 2, then
   3), cleaned of groff overstrikes, with a friendly line when the page or
   `man` itself is missing.

@@ -241,6 +241,13 @@ Nothing here is a promise; it is the pool to pick from.
       shows) and the `cat:` / `time:` fields. **[S]**
 - [x] FAQ: gzipped traces are read through a pipe (`zcat trace.gz | syslumen -`,
       same for `zst`/`xz`); no new dependency. **[S]**
+- [x] `--summary` also prints the plain-word findings, and `--json` carries
+      them as a `findings` array (a headless run says what the tab says). **[S]**
+- [x] Property test: a date prefix never changes the parsed timestamp (and a
+      pid before the date still wins). **[S]**
+- [x] Bench the insights pass (`benches/insights.rs`, ~33 ms per 100k events)
+      and fix the weekly Bench workflow: it ran only the parser target while
+      the regression check expects every baseline entry. **[M]**
 - [x] Architecture doc kept in sync (it is updated per change now). **[S]**
 
 ## Parked

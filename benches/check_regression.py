@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a benchmark regresses past a tolerance.
 
-Compares the three bench targets (parser, query, diff - all criterion
+Compares the bench targets (parser, query, diff, insights - all criterion
 harnesses run with `--output-format bencher`) with `benches/baseline.txt`
 (one `name=ns` per line). A baseline entry that did not run counts as a
 failure, so the gate can never pass by skipping a benchmark. The baseline is
@@ -9,7 +9,7 @@ machine-specific: rerun the benchmarks and update it on the machine whose
 numbers matter.
 
 Usage:
-  for b in parser query diff; do cargo bench --bench $b -- --output-format bencher; done > bench.log
+  for b in parser query diff insights; do cargo bench --bench $b -- --output-format bencher; done > bench.log
   python3 benches/check_regression.py bench.log
 
 With no log file the benchmarks are run first. Exit code 1 means at least one
@@ -26,7 +26,7 @@ LINE = re.compile(r"^test (.+?) \.\.\. bench:\s+([\d,]+) ns/iter")
 
 # The criterion targets; `cargo bench` alone would also run the lib's libtest
 # harness, which rejects criterion's --output-format flag.
-BENCHES = ["parser", "query", "diff"]
+BENCHES = ["parser", "query", "diff", "insights"]
 
 
 def parse_bencher(text: str) -> dict[str, int]:

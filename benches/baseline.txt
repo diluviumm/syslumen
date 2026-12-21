@@ -9,3 +9,4 @@ lane grouping 100k events=1091004
 filter 100k events=7114197
 compile a query=8445
 diff 20k events=4039002
+insights 100k events=38189483

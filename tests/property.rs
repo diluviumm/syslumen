@@ -55,6 +55,30 @@ fn never_panics_on_line_soup() {
     }
 }
 
+#[test]
+fn a_date_prefix_never_changes_the_timestamp() {
+    let mut rng = Rng(7);
+    for _ in 0..200 {
+        let h = rng.next() % 24;
+        let m = rng.next() % 60;
+        let s = rng.next() % 60;
+        let us = rng.next() % 1_000_000;
+        let time = format!("{h:02}:{m:02}:{s:02}.{us:06}");
+        let line = |prefix: &str, pid: &str| {
+            parse(&format!("{pid}{prefix}{time} read(3, \"x\", 1) = 1\n"))
+        };
+        let plain = line("", "1 ");
+        let dated = line("2026-12-21 ", "1 ");
+        let bare = line("2026-12-21 ", "");
+        assert_eq!(plain.events.len(), 1);
+        assert_eq!(dated.events.len(), 1);
+        assert_eq!(bare.events.len(), 1, "a bare date-prefixed line parses");
+        assert_eq!(plain.events[0].t_ns, dated.events[0].t_ns);
+        assert_eq!(plain.events[0].t_ns, bare.events[0].t_ns);
+        assert_eq!(dated.events[0].pid, 1, "the pid before the date still wins");
+    }
+}
+
 fn assert_spans_are_valid(trace: &syslumen::model::Trace) {
     let text = trace.text.as_str();
     for line in &trace.unparsed_lines {

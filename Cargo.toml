@@ -69,6 +69,10 @@ harness = false
 name = "diff"
 harness = false
 
+[[bench]]
+name = "insights"
+harness = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

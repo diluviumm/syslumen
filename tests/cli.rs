@@ -58,6 +58,39 @@ fn summary_json_is_valid() {
         serde_json::from_slice(&output.stdout).expect("stdout is valid JSON");
     assert!(value["events"].as_u64().unwrap() > 0);
     assert!(!value["by_name"].as_array().unwrap().is_empty());
+    assert!(value["findings"].is_array());
+}
+
+/// Runs `--summary -` on the given trace text and returns stdout.
+fn summary_of(text: &str, json: bool) -> String {
+    use std::io::Write as _;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_syslumen"))
+        .args(["--summary", "-"])
+        .args(if json { vec!["--json"] } else { vec![] })
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(text.as_bytes())
+        .expect("write");
+    let output = child.wait_with_output().expect("wait");
+    assert!(output.status.success());
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn summary_prints_the_findings() {
+    let text = "1 10:00:00.000000 openat(AT_FDCWD, \"/root/x\", O_RDONLY) = -1 EACCES (Permission denied) <0.000010>\n";
+    let out = summary_of(text, false);
+    assert!(out.contains("Permission denied 1 times"), "{out}");
+    let json = summary_of(text, true);
+    let value: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
+    let findings = value["findings"].as_array().expect("findings");
+    assert!(findings.iter().any(|f| f["kind"] == "permission"), "{json}");
 }
 
 #[test]
