@@ -362,6 +362,36 @@ fn the_diff_switches_between_comparisons(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn brackets_jump_between_the_events_of_one_fd(cx: &mut gpui::TestAppContext) {
+    let text = "1 10:00:00.000000 openat(AT_FDCWD</tmp>, \"/a\", O_RDONLY) = 3</a> <0.000001>\n\
+                1 10:00:00.000010 read(3</a>, \"x\", 1) = 1 <0.000001>\n\
+                1 10:00:00.000020 read(4</b>, \"y\", 1) = 1 <0.000001>\n\
+                1 10:00:00.000030 read(3</a>, \"z\", 1) = 1 <0.000001>\n";
+    let window = cx.add_window(|_, cx| {
+        SyslumenApp::new(
+            Some(syslumen::model::parse(text)),
+            "fds.log",
+            Tab::Events,
+            None,
+            false,
+            None,
+            cx,
+        )
+    });
+    window
+        .update(cx, |app, _, cx| {
+            app.ui.selected = Some(0);
+            app.jump_fd(true, cx);
+            assert_eq!(app.ui.selected, Some(1), "the next use of fd 3");
+            app.jump_fd(true, cx);
+            assert_eq!(app.ui.selected, Some(3), "skips the unrelated fd 4");
+            app.jump_fd(false, cx);
+            assert_eq!(app.ui.selected, Some(1), "back to the first read");
+        })
+        .unwrap();
+}
+
+#[gpui::test]
 fn a_new_window_opens_with_its_own_trace(cx: &mut gpui::TestAppContext) {
     let trace = syslumen::model::parse("1 10:00:00.000000 read(3, \"x\", 1) = 1\n");
     let window = cx.add_window(|_, cx| {

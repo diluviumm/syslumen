@@ -18,7 +18,7 @@ pub(super) const SHORTCUTS: &[(&str, &str, &str)] = &[
 /// Keys the app always uses, so they cannot be assigned to a shortcut.
 pub(super) const RESERVED_KEYS: &[&str] = &[
     "escape", "enter", "up", "down", "left", "right", "home", "end", "j", "k", "g", "G", "pageup",
-    "pagedown", "1", "2", "3", "4", "5",
+    "pagedown", "1", "2", "3", "4", "5", "[", "]",
 ];
 
 pub(super) fn default_key(action: &str) -> &'static str {

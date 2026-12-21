@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use super::event::{EventKind, Ret, Trace};
+use super::event::{Event, EventKind, Ret, Trace};
 
 /// Open descriptors per thread: (pid, sorted (fd, path) pairs).
 pub type FdTable = Vec<(u32, Vec<(i32, String)>)>;
@@ -161,6 +161,56 @@ fn first_number(text: &str) -> Option<i32> {
     text[start..start + len].parse().ok()
 }
 
+/// Syscalls whose first argument is a descriptor, used when the trace has no
+/// `-y` annotations to follow.
+const FD_FIRST: &[&str] = &[
+    "read",
+    "write",
+    "close",
+    "pread64",
+    "pwrite64",
+    "readv",
+    "writev",
+    "fsync",
+    "fdatasync",
+    "lseek",
+    "dup",
+    "dup2",
+    "dup3",
+    "fcntl",
+    "ioctl",
+    "getdents64",
+    "sendto",
+    "recvfrom",
+    "sendmsg",
+    "recvmsg",
+    "flock",
+    "ftruncate",
+    "fstat",
+    "epoll_ctl",
+];
+
+/// The descriptor an event names first, for jumping between the uses of one
+/// descriptor: the annotated one when the trace has `-y` paths, else the fd
+/// argument of calls that take one, else the returned descriptor of calls
+/// that open one.
+pub fn event_fd(event: &Event, text: &str) -> Option<i32> {
+    if let Some((fd, _)) = annotations(event.raw.as_str(text)).first() {
+        return Some(*fd);
+    }
+    let name = event.name.as_str(text);
+    if OPENING.contains(&name) {
+        return match event.ret {
+            Ret::Int(fd) if fd >= 0 => i32::try_from(fd).ok(),
+            _ => None,
+        };
+    }
+    if FD_FIRST.contains(&name) {
+        return first_number(event.args.as_str(text));
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +258,37 @@ mod tests {
         );
         assert!(report.exited.is_empty());
         assert_eq!(report.repeated, vec![("/b".to_owned(), 2)]);
+    }
+
+    #[test]
+    fn event_fd_follows_annotations_then_the_syscall_shape() {
+        let text = "\
+1 10:00:00.000000 openat(AT_FDCWD</tmp>, \"/a\", O_RDONLY) = 3</a> <0.000001>
+1 10:00:00.000010 read(3</a>, \"x\", 1) = 1 <0.000001>
+1 10:00:00.000020 close(3</a>) = 0 <0.000001>
+";
+        let trace = crate::model::parse(text);
+        let source = trace.text.as_str();
+        let fds: Vec<Option<i32>> = trace
+            .events
+            .iter()
+            .map(|event| event_fd(event, source))
+            .collect();
+        assert_eq!(fds, vec![Some(3), Some(3), Some(3)]);
+
+        // Without -y annotations: the fd argument, or the open's return.
+        let plain = crate::model::parse(
+            "1 10:00:00.000000 read(4, \"x\", 1) = 1\n\
+             1 10:00:00.000010 openat(AT_FDCWD, \"/b\", O_RDONLY) = 5\n\
+             1 10:00:00.000020 mmap(NULL, 4096, PROT_READ, MAP_PRIVATE, 6, 0) = 0x7f00\n",
+        );
+        let source = plain.text.as_str();
+        let fds: Vec<Option<i32>> = plain
+            .events
+            .iter()
+            .map(|event| event_fd(event, source))
+            .collect();
+        assert_eq!(fds, vec![Some(4), Some(5), None]);
     }
 
     #[test]

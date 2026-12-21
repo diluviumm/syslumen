@@ -24,6 +24,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- `[` and `]` jump between the events that name the same file descriptor
+  (the annotated one, else the fd argument, else an open's return value).
 - The Summary panel copies its table in `strace -c` format (`copy -c`), so
   a run can be compared with strace's own summary.
 - A `syslumen-git` PKGBUILD draft under `packaging/archive/aur/` (archived:

@@ -306,6 +306,50 @@ impl SyslumenApp {
         self.select_visible(index, cx);
     }
 
+    /// Moves the selection to the next (forward) or previous visible event
+    /// that names the same file descriptor.
+    pub(super) fn jump_fd(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let Some(selected) = self.ui.selected else {
+            return;
+        };
+        let fd = {
+            let text = self.session.trace.text.as_str();
+            self.session
+                .trace
+                .events
+                .get(selected)
+                .and_then(|event| fds::event_fd(event, text))
+        };
+        let Some(fd) = fd else {
+            self.set_status("The selected event names no file descriptor.", cx);
+            return;
+        };
+        let Some(position) = self
+            .session
+            .visible
+            .iter()
+            .position(|&index| index as usize == selected)
+        else {
+            return;
+        };
+        let target = {
+            let visible = &self.session.visible;
+            let events = &self.session.trace.events;
+            let text = self.session.trace.text.as_str();
+            let matches =
+                |slot: usize| fds::event_fd(&events[visible[slot] as usize], text) == Some(fd);
+            if forward {
+                (position + 1..visible.len()).find(|&slot| matches(slot))
+            } else {
+                (0..position).rev().find(|&slot| matches(slot))
+            }
+        };
+        match target {
+            Some(slot) => self.select_visible(slot, cx),
+            None => self.set_status(format!("No other visible event with fd {fd}."), cx),
+        }
+    }
+
     pub(super) fn on_root_key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -376,6 +420,8 @@ impl SyslumenApp {
             "g" if keystroke.modifiers.shift => self.select_visible(usize::MAX, cx),
             "G" => self.select_visible(usize::MAX, cx),
             "g" => self.select_visible(0, cx),
+            "[" => self.jump_fd(false, cx),
+            "]" => self.jump_fd(true, cx),
             "pageup" => self.move_selection(-(PAGE_ROWS as isize), cx),
             "pagedown" => self.move_selection(PAGE_ROWS as isize, cx),
             "1" => {

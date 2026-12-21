@@ -96,7 +96,7 @@ impl SyslumenApp {
                             ))
                             .child(section(
                                 "Keyboard",
-                                "j / k or arrow keys: move between events. g / G: first / last. page up / page down: jump 20 rows. alt+left / alt+right: filter history. ctrl+k: command palette. 1-5: switch tabs. esc: close. Everything else is configurable in Settings -> Keyboard shortcuts; the defaults are / filter, ? help, e errors, d duration, x bookmarks, i notes, f follow, o open, s settings, b bookmark, n note and y copy.",
+                                "j / k or arrow keys: move between events. g / G: first / last. [ / ]: jump between the events of one file descriptor. page up / page down: jump 20 rows. alt+left / alt+right: filter history. ctrl+k: command palette. 1-5: switch tabs. esc: close. Everything else is configurable in Settings -> Keyboard shortcuts; the defaults are / filter, ? help, e errors, d duration, x bookmarks, i notes, f follow, o open, s settings, b bookmark, n note and y copy.",
                             ))
                             .child(section(
                                 "Reading a row",
