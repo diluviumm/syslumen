@@ -173,18 +173,48 @@ fn timestamp_token(line: &str) -> Option<&str> {
             while bytes.get(after) == Some(&b' ') {
                 after += 1;
             }
-            let token = line[after..].split(' ').next().unwrap_or("");
-            if !looks_like_timestamp(token) {
-                return None;
-            }
+            timestamp_at(&line[after..])?;
             pos = after;
         }
     }
     while bytes.get(pos) == Some(&b' ') {
         pos += 1;
     }
-    let token = line[pos..].split(' ').next().unwrap_or("");
-    looks_like_timestamp(token).then_some(token)
+    timestamp_at(&line[pos..]).map(|(token, _)| token)
+}
+
+/// The timestamp at the start of `s` and how many bytes it spans.
+/// `strace -tt` prints a date before the time (`2026-12-21 10:00:00.123456`),
+/// so one timestamp can be two tokens.
+fn timestamp_at(s: &str) -> Option<(&str, usize)> {
+    let token = s.split(' ').next().unwrap_or("");
+    if looks_like_timestamp(token) {
+        return Some((token, token.len()));
+    }
+    if !looks_like_date(token) {
+        return None;
+    }
+    let after_date = token.len();
+    let rest = s[after_date..].trim_start_matches(' ');
+    let skipped = after_date + (s[after_date..].len() - rest.len());
+    let time = rest.split(' ').next().unwrap_or("");
+    looks_like_timestamp(time).then_some((time, skipped + time.len()))
+}
+
+/// `YYYY-MM-DD`: the date `strace -tt` puts before the time.
+fn looks_like_date(s: &str) -> bool {
+    let mut parts = s.split('-');
+    let (Some(year), Some(month), Some(day), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    [year, month, day]
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+        && year.len() == 4
+        && month.len() == 2
+        && day.len() == 2
 }
 
 /// State carried between incremental parses of appended text.
@@ -680,8 +710,7 @@ fn parse_line(
             while bytes.get(after) == Some(&b' ') {
                 after += 1;
             }
-            let token = line[after..].split(' ').next().unwrap_or("");
-            if looks_like_timestamp(token) {
+            if timestamp_at(&line[after..]).is_some() {
                 pid = line[..digits].parse().ok();
                 pos = after;
             }
@@ -692,13 +721,17 @@ fn parse_line(
         pos += 1;
     }
 
-    let token = line[pos..].split(' ').next().unwrap_or("");
+    let Some((token, consumed)) = timestamp_at(&line[pos..]) else {
+        stats.unparsed += 1;
+        note_unparsed(unparsed_lines, Span::new(base, line.len()), "no timestamp");
+        return;
+    };
     let Some(t_ns) = parse_timestamp(token) else {
         stats.unparsed += 1;
         note_unparsed(unparsed_lines, Span::new(base, line.len()), "no timestamp");
         return;
     };
-    pos += token.len();
+    pos += consumed;
     while bytes.get(pos) == Some(&b' ') {
         pos += 1;
     }
@@ -1195,5 +1228,25 @@ mod tests {
             }
             assert_same(&text, 4);
         }
+    }
+
+    #[test]
+    fn parses_the_date_prefixed_timestamps_of_strace_tt() {
+        let trace = crate::model::parse(
+            "2026-12-21 10:00:00.123456 openat(AT_FDCWD, \"/a\", O_RDONLY) = 3 <0.000010>\n\
+             123  2026-12-21 10:00:01.500000 read(3, \"x\", 1) = 1 <0.000020>\n",
+        );
+        assert_eq!(trace.events.len(), 2);
+        assert_eq!(
+            trace.events[0].t_ns,
+            10 * 3600 * 1_000_000_000 + 123_456_000
+        );
+        assert_eq!(trace.events[0].pid, 0);
+        // The pid prefix in front of a date still parses as the pid.
+        assert_eq!(trace.events[1].pid, 123);
+        assert_eq!(
+            trace.events[1].t_ns,
+            10 * 3600 * 1_000_000_000 + 1_500_000_000
+        );
     }
 }
