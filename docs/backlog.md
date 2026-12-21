@@ -214,6 +214,11 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] `packaging/bump_version.py <version> [--write]` bumps Cargo.toml, the
       man page and the CHANGELOG (dry run by default).
 - [x] README walkthrough with a real trace and its output.
+- [x] The man page documents every CLI flag (it was missing `--run` and
+      `--json`). **[S]**
+- [x] README.id.md kept in sync with README.md (it had drifted: hex dump,
+      futex, the network view, thread names, multi-window, exports and
+      troubleshooting were missing). **[S]**
 - [x] Architecture doc kept in sync (it is updated per change now). **[S]**
 
 ## Parked

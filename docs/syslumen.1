@@ -52,8 +52,15 @@ Open FILE as the comparison trace of the Diff tab.
 Write the trace as csv, json, markdown, html or chrome and exit;
 FILE "-" prints to stdout.
 .TP
+.B \-\-run \fICOMMAND\fR
+Run COMMAND under strace and open the result (the arguments go to the shell
+of the strace invocation).
+.TP
 .B \-\-summary \fIFILE\fR
 Print a terminal summary and exit.
+.TP
+.B \-\-json
+With \fB\-\-summary\fR, print the summary as JSON.
 .TP
 .B \-h, \-\-help
 Show usage.

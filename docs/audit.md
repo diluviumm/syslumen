@@ -183,3 +183,7 @@ state ownership).
       (`prev` / `next` / `top`).
 - [x] Frame-time overlay in debug builds, plus the render-path allocation
       audit (see above).
+- [x] The man page was missing `--run` and `--json`; it now documents every
+      CLI flag (rendered with `man -l` to check the roff).
+- [x] README.id.md had drifted from README.md (10+ features missing); it now
+      mirrors the English list, usage examples, exports and troubleshooting.
