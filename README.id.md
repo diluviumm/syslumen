@@ -55,7 +55,7 @@ berat; Syslumen adalah penjelajah desktop native.
   filter, `?` bantuan, `Esc` menutup. Tab dan tombol bisa difokus dengan Tab,
   dan setiap aksi filter punya tombol (`e`, `d`, `x`, `f`, `o`, `s`, `h`).
 - Filter: teks bebas (syscall, args/path, pid), filter field (`pid:`,
-  `syscall:`, `path:`, `errno:`, `cat:`), eksklusi `-istilah`, errors only, durasi
+  `syscall:`, `path:`, `errno:`, `cat:`, `time:`), eksklusi `-istilah`, errors only, durasi
   minimum.
 - Panel detail: args terurai, nilai kembali, flags, salin, dan tutup.
   Stack `-k` ikut ditampilkan dan diresolusi ke baris sumber bila modulnya

@@ -24,6 +24,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The `time:` filter field matches the clock time as shown in the table
+  (`time:16:50`), so a minute or an hour can be selected from the box.
 - The Diff tab's sequence view can jump between changed blocks with
   `prev` / `next` (and `top` to return): the view parks on the chosen hunk.
 - The "Path probing" finding now names where the probed file was finally

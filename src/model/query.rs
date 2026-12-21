@@ -1,7 +1,7 @@
 //! The filter query language: boolean expressions over trace events.
 
 use super::event::Event;
-use super::export::ret_text;
+use super::export::{format_time, ret_text};
 
 /// One parsed filter query, compiled once per filter change.
 ///
@@ -61,9 +61,9 @@ enum Token {
 const NUMERIC_FIELDS: [&str; 6] = ["duration", "dur", "pid", "tid", "thread", "line"];
 
 /// Fields that accept `key=value` as a shorthand for `key:value`.
-const TEXT_FIELDS: [&str; 12] = [
+const TEXT_FIELDS: [&str; 13] = [
     "pid", "tid", "thread", "syscall", "name", "path", "arg", "args", "errno", "error", "cat",
-    "category",
+    "category", "time",
 ];
 
 fn tokenize(query: &str) -> Vec<Token> {
@@ -284,6 +284,9 @@ impl QueryTerm {
                 "cat" | "category" => {
                     contains_ci(super::category::of(event.name.as_str(text)).as_str(), value)
                 }
+                // The clock time as shown in the table ("16:50"), so a minute
+                // or an hour can be selected without brushing the timeline.
+                "time" => contains_ci(&format_time(event.t_ns), value),
                 _ => {
                     contains_ci(event.name.as_str(text), key)
                         || contains_ci(event.args.as_str(text), key)
@@ -367,5 +370,8 @@ mod tests {
         assert_eq!(names("category=io"), vec!["read"]);
         assert_eq!(names("cat:sync"), vec!["futex"]);
         assert_eq!(names("-cat:file"), vec!["read", "socket", "futex"]);
+        // `time:` matches the clock time as displayed ("10:00").
+        assert_eq!(names("time:10:00").len(), 4);
+        assert!(names("time:23:59").is_empty());
     }
 }

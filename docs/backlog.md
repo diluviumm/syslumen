@@ -62,8 +62,9 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Futex contention section in the Summary: every contended address
       (top 10) with waits, threads and total time; clicking a row filters the
       events to that address (shared with the old one-line finding). **[M]**
-- [ ] Time-range terms in the query language (`time>16:50:27`) as an
-      alternative to brushing the timeline. **[S]**
+- [x] Time selection from the query language: `time:16:50` matches the clock
+      time as displayed (a prefix, so a minute or an hour); numeric ranges stay
+      on the timeline brush, where the bounds are unambiguous. **[S]**
 - [x] Slowest calls: waiting syscalls (futex/poll/sleep) kept in their own
       list, hidden behind a `waiting: hidden/shown` toggle in the Summary. **[S]**
 - [x] Query language for filters: OR, parentheses, `duration>1000`. **[M]**

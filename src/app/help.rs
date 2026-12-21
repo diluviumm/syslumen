@@ -92,7 +92,7 @@ impl SyslumenApp {
                             ))
                             .child(section(
                                 "Filtering",
-                                "The text box matches the syscall name, its arguments (including file paths) or the thread id. Use fields: pid:1234, syscall:openat, path:/etc, errno:ENOENT, cat:network (the syscall family: io, file, memory, process, sync, network), re:^open.* for a regular expression, and a leading - to exclude (e.g. -read). A leading ? searches without filtering, and n / N jump between the matches. errors only keeps calls that returned -1. The duration chip hides calls faster than the chosen threshold.",
+                                "The text box matches the syscall name, its arguments (including file paths) or the thread id. Use fields: pid:1234, syscall:openat, path:/etc, errno:ENOENT, cat:network (the syscall family: io, file, memory, process, sync, network), time:16:50 (the clock time shown in the table), re:^open.* for a regular expression, and a leading - to exclude (e.g. -read). A leading ? searches without filtering, and n / N jump between the matches. errors only keeps calls that returned -1. The duration chip hides calls faster than the chosen threshold.",
                             ))
                             .child(section(
                                 "Keyboard",
