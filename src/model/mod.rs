@@ -4,6 +4,7 @@ pub mod export;
 pub mod fds;
 pub mod flame;
 pub mod insights;
+pub mod net;
 pub mod parser;
 pub mod payload;
 mod perf;

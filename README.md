@@ -63,7 +63,8 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
   mmap churn, clock calls that missed the vDSO), plus the process
   tree (from clone/fork returns), the open file descriptors replayed from the
   `-y` annotations (with leaks, repeatedly opened files and bytes
-  read/written per file flagged) and the
+  read/written per file flagged), the network activity (connect/accept
+  peers, DNS query names), and the
   unparsed lines with their reasons.
 - Diff tab comparing the open trace with a second one, syscall by syscall
   and as an aligned sequence diff (LCS). `--compare other.log` loads it from the CLI.

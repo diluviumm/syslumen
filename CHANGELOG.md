@@ -24,6 +24,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- A "Network" section in the Summary: connect/accept endpoints with their
+  results, failed network calls, and DNS query names decoded from the
+  resolver buffers.
 - A "File I/O" section in the Summary: bytes read and written per path,
   summed from the return values of read/write (and their families) on the
   `-y`-annotated descriptors.

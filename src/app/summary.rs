@@ -799,6 +799,44 @@ impl SyslumenApp {
                 );
             }
         }
+        let net_report = self
+            .caches
+            .net_report
+            .get(generation, || net::build(&self.session.trace));
+        if !net_report.connections.is_empty() || !net_report.dns.is_empty() {
+            rows = rows.child(div().pt_3().text_sm().child("Network"));
+            for connection in net_report.connections.iter().take(10) {
+                rows = rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_1()
+                        .text_xs()
+                        .child(
+                            div()
+                                .w(px(56.))
+                                .text_color(rgb(muted()))
+                                .child(connection.kind),
+                        )
+                        .child(div().flex_1().truncate().child(connection.peer.clone()))
+                        .child(
+                            div()
+                                .text_color(rgb(muted()))
+                                .child(connection.result.clone()),
+                        ),
+                );
+            }
+            if !net_report.dns.is_empty() {
+                rows = rows.child(
+                    div()
+                        .px_1()
+                        .text_xs()
+                        .text_color(rgb(muted()))
+                        .child(format!("DNS queries: {}", net_report.dns.join(", "))),
+                );
+            }
+        }
         if !fd_report.repeated.is_empty() {
             rows = rows.child(div().pt_3().text_sm().child("Opened more than once"));
             for (path, count) in &fd_report.repeated {
