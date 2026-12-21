@@ -14,7 +14,12 @@ and why (`no timestamp`, `unknown line`, `no return value`, ...).
 
 **Arguments are cut short (`...`).** strace truncates strings at 32 characters
 by default. Add `-s 256` (or more) when capturing. The "run under strace"
-feature already passes `-s 256`.
+feature already passes `-s 256`. The hex view of a buffer shows exactly the
+bytes strace kept - no more.
+
+**Durations look rounded.** strace prints the time spent per call with
+microsecond precision (`<0.000010>`), so Syslumen cannot show finer detail
+than the trace carries.
 
 **File names are missing from the fd column.** Use `-y` (or `-yy`); Syslumen
 shows the paths strace prints.
@@ -42,7 +47,8 @@ turn it off in Settings (or delete `last_file` in the config).
 
 **A filter hides everything.** `Esc` in the search box clears it, or press the
 `x` at the right of the filter bar. Field filters are `pid:`, `syscall:`,
-`path:`, `errno:`; a leading `-` excludes (`-ENOENT`); `re:` enables a regex.
+`path:`, `errno:`; a leading `-` excludes (`-ENOENT`); `re:` enables a regex
+(case-insensitive with an inline flag: `re:(?i)open.*`).
 
 **Where did my bookmark go?** Bookmarks and notes are stored per trace file
 name in the config. Moving or renaming the trace starts a fresh set.
@@ -76,7 +82,7 @@ the defaults are used; see [configuration.md](configuration.md) for every
 field.
 
 Shortcuts are rebindable in Settings; reserved keys (arrows, Enter, Esc,
-`1`-`5`, `j`, `k`) stay fixed.
+`1`-`5`, `j`, `k`, `[`, `]`) stay fixed.
 
 ## Reporting a problem
 

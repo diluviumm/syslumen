@@ -24,6 +24,10 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- Two more "What stands out" findings: calls that never returned (a
+  possible hang) and permission denials grouped by syscall.
+- The FAQ covers strace's microsecond duration precision, inline `(?i)`
+  regexes and the reserved `[`/`]` keys.
 - A "Network" section in the Summary: connect/accept endpoints with their
   results, failed network calls, and DNS query names decoded from the
   resolver buffers.

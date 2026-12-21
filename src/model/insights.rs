@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::event::{EventKind, Ret, Trace};
+use super::event::{EventFlags, EventKind, Ret, Trace};
 
 /// One finding: a short kind for grouping and a sentence for the user.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,6 +25,15 @@ fn short(ns: u64) -> String {
     } else {
         format!("{:.2} s", ns / 1e9)
     }
+}
+
+/// The most frequent entry, ties broken by the smaller name.
+fn top_of<'a>(counts: &HashMap<&'a str, usize>) -> (&'a str, usize) {
+    counts
+        .iter()
+        .max_by_key(|&(&name, &count)| (count, std::cmp::Reverse(name)))
+        .map(|(&name, &count)| (name, count))
+        .unwrap_or(("?", 0))
 }
 
 /// Calls that usually mean "waiting", not working.
@@ -51,6 +60,10 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
     let mut wait_ns = 0u64;
     let mut total_ns = 0u64;
     let mut clock_kernel = 0usize;
+    let mut unfinished: HashMap<&str, usize> = HashMap::new();
+    let mut unfinished_total = 0usize;
+    let mut denied: HashMap<&str, usize> = HashMap::new();
+    let mut denied_total = 0usize;
     let mut by_name: HashMap<&str, u64> = HashMap::new();
     for event in &trace.events {
         if event.kind != EventKind::Syscall {
@@ -67,8 +80,18 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
                     *enoent.entry(name).or_default() += 1;
                 }
                 "EAGAIN" => eagain += 1,
+                "EACCES" | "EPERM" => {
+                    denied_total += 1;
+                    *denied.entry(name).or_default() += 1;
+                }
                 _ => {}
             }
+        }
+        // An unfinished call that was never resumed did not return.
+        if event.flags.contains(EventFlags::UNFINISHED) && !event.flags.contains(EventFlags::PAIRED)
+        {
+            unfinished_total += 1;
+            *unfinished.entry(name).or_default() += 1;
         }
         match name {
             "mmap" => mmap += 1,
@@ -92,11 +115,26 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
             ),
         });
     }
+    if unfinished_total > 0 {
+        let (top, count) = top_of(&unfinished);
+        out.push(Insight {
+            kind: "hang",
+            text: format!(
+                "{unfinished_total} calls never returned ({top} {count}x) - the trace may have caught a hang."
+            ),
+        });
+    }
+    if denied_total > 0 {
+        let (top, count) = top_of(&denied);
+        out.push(Insight {
+            kind: "permission",
+            text: format!(
+                "Permission denied {denied_total} times ({top} {count}x) - check the file modes or the user the process runs as."
+            ),
+        });
+    }
     if enoent_total >= 10 {
-        let (top, count) = enoent
-            .into_iter()
-            .max_by_key(|&(name, count)| (count, std::cmp::Reverse(name)))
-            .unwrap_or(("?", 0));
+        let (top, count) = top_of(&enoent);
         out.push(Insight {
             kind: "enoent",
             text: format!(
@@ -149,6 +187,20 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flags_unfinished_calls_and_permission_errors() {
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 futex(0x7f00, FUTEX_WAIT, 1, NULL <unfinished ...>\n\
+             1 10:00:00.001000 openat(AT_FDCWD, \"/root/secret\", O_RDONLY) = -1 EACCES (Permission denied) <0.000010>\n",
+        );
+        let insights = build(&trace);
+        let kinds: Vec<&str> = insights.iter().map(|i| i.kind).collect();
+        assert!(kinds.contains(&"hang"), "{kinds:?}");
+        assert!(kinds.contains(&"permission"), "{kinds:?}");
+        let hang = insights.iter().find(|i| i.kind == "hang").unwrap();
+        assert!(hang.text.contains("futex 1x"), "{}", hang.text);
+    }
 
     #[test]
     fn flags_path_probing_and_the_slowest_call() {
