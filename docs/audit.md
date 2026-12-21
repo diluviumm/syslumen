@@ -144,6 +144,12 @@ strace workflow articles.
       jump between the matches (wrapping), and the counter shows
       `match k/N`. The table matcher is kept separate from the search
       matcher so the two modes never blend.
+- [x] Keyboard tour: every raw `on_click` outside `activate_button`
+      classified. The header `home` button was click-only and now goes
+      through `activate_button` (tab stop + Enter/Space); the note and
+      settings-search inputs are click-to-focus on controls that are tab
+      stops already; the settings chips are tab stops with Enter/Space
+      handlers; the flame frames stay mouse-first (a visualisation).
 - ~~Filter chips + clear-all~~: not needed. The filter bar shows the active
       query in its box and has a clear (`x`) button plus back/forward history
       (Mael's anti-duplication: chips would repeat what the box already says).

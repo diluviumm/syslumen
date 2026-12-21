@@ -34,25 +34,24 @@ impl SyslumenApp {
                     .items_center()
                     .gap_2()
                     .children(self.session.loaded.then(|| {
-                        div()
-                            .id("home")
-                            .px_2()
-                            .py_1()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(rgb(accent()))
-                            .bg(rgba(tint(accent())))
-                            .text_xs()
-                            .text_color(rgb(accent()))
-                            .hover(|style| style.bg(rgb(palette().accent_hover)))
-                            .tooltip(Self::tooltip_builder(tip_home))
-                            .on_click({
-                                let entity = entity.clone();
-                                move |_, _, cx| {
-                                    entity.update(cx, |this, cx| this.go_home(cx));
-                                }
-                            })
-                            .child("home")
+                        activate_button(
+                            div()
+                                .id("home")
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(rgb(accent()))
+                                .bg(rgba(tint(accent())))
+                                .text_xs()
+                                .text_color(rgb(accent()))
+                                .hover(|style| style.bg(rgb(palette().accent_hover)))
+                                .tooltip(Self::tooltip_builder(tip_home)),
+                            entity.clone(),
+                            !self.modal_open(),
+                            |this, cx| this.go_home(cx),
+                        )
+                        .child("home")
                     }))
                     .child(
                         div()
