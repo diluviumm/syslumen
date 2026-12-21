@@ -6,6 +6,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
 ### Changed
 
 - The weekly Bench workflow now runs every bench target (it ran only the
