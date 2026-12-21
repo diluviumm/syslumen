@@ -56,6 +56,8 @@ impl SyslumenApp {
         };
         let open_target = trace_ops::first_path_arg(event.args.as_str(text)).map(str::to_owned);
         let decoded_extras = trace_ops::decoded_extras(&name, event.args.as_str(text));
+        let buffer_dump = payload::first_buffer(&name, event.args.as_str(text))
+            .map(|bytes| payload::hexdump(&bytes));
         let field = {
             let entity = entity.clone();
             let tip = field_tip.clone();
@@ -247,6 +249,7 @@ impl SyslumenApp {
                     .into_iter()
                     .map(|(label, value)| field(label, value)),
             )
+            .children(buffer_dump.map(|dump| field("Buffer", dump)))
             .child(field("Raw line", raw_line))
             .child(
                 div()

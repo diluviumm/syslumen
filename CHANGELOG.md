@@ -24,6 +24,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The detail pane shows a hex + ASCII dump of the buffer argument of the
+  data-carrying syscalls (read, write, send/recv, getdents64, ...).
 - Thread names set with `prctl(PR_SET_NAME)` label the timeline lanes and
   the per-thread sections of the Summary.
 - `[` and `]` jump between the events that name the same file descriptor
