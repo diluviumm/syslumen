@@ -10,6 +10,12 @@ Nothing here is a promise; it is the pool to pick from.
       Windows route: `w` or the palette opens another window, each with its
       own trace, filter and selection. Tabs inside one window can come later.
 - [x] `perf trace` input format. **[M]**
+- [x] Syscall family filter field (`cat:` / `category:`: io, file, memory,
+      process, sync, network), backed by one shared `model::category` that the
+      timeline legend and colours use too. **[S]**
+- [ ] `dtruss` (macOS) input format. **[?]** Syslumen is Linux-only by design;
+      a second platform's grammar cannot be tested here. Parked until Mael
+      says otherwise.
 - [ ] bpftrace input format. **[M]** **[?]** bpftrace has no fixed output
       format (it prints whatever the probe's `printf` emits), so it needs a
       real sample from Mael before it can be parsed honestly. Parked
@@ -45,6 +51,20 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] fd lifetime view: when each descriptor was opened and closed. **[M]**
 - [x] Retry-loop detection (same syscall failing repeatedly). **[M]**
 - [x] Per-thread and per-process aggregates in the Summary. **[M]**
+- [x] Futex contention: waits grouped by address, with the threads and the
+      total time on the worst one (a hint for lock debugging). **[S]**
+- [x] The `strace -c` table embedded in the trace is parsed and compared with
+      the computed counts; disagreements are named in the Summary. **[M]**
+- [ ] Errors grouped by errno with a plain-word meaning per group
+      (`errno_description` already exists in the model). **[S]**
+- [ ] For an ENOENT chain, show where the path was finally found (the later
+      successful open of the same basename). **[M]**
+- [ ] Futex table: every waited-on address with its threads and total time
+      (the insight only shows the top one). **[M]**
+- [ ] Time-range terms in the query language (`time>16:50:27`) as an
+      alternative to brushing the timeline. **[S]**
+- [ ] Slowest calls: hide waiting syscalls (futex/poll/sleep) behind a toggle,
+      the way other viewers do. **[S]**
 - [x] Query language for filters: OR, parentheses, `duration>1000`. **[M]**
 - [x] Process-level aggregate of time per executable (from execve). **[S]**
 - [x] Signal and exit events surfaced per process. **[S]**
@@ -64,6 +84,7 @@ Nothing here is a promise; it is the pool to pick from.
   reorderable, so horizontal scrolling is not worth the complexity.
 - [x] Right-click context menu on a row (bookmark, copy, filter by pid). **[M]**
 - [x] Multi-row selection and bulk copy/bookmark. **[M]**
+- [ ] Diff: jump between changed blocks (next / previous hunk). **[S]**
 - [x] `g`/`G` and page up/down navigation. **[S]**
 - [x] Command palette (fuzzy action search). **[M]**
 - [x] Undo/redo for filter and sort state. **[M]**
@@ -99,6 +120,7 @@ Nothing here is a promise; it is the pool to pick from.
       visible instead of writing an empty file.
 - [x] High-DPI scaling check.
 - [x] Focus ring consistency pass. **[S]**
+- [x] Copy the "What stands out" findings as text (for a bug report). **[S]**
 - [x] Import/export the settings file. **[S]**
 - ~~Localisation~~: decided English only (Mael, 21 Dec). The UI stays in
   English, which is also what CONTRIBUTING says for UI text.
@@ -120,6 +142,11 @@ Nothing here is a promise; it is the pool to pick from.
       lane grouping was already benched. **[M]**
 - [x] Bench the diff algorithm: it now lives in the library
       (`model::diff`) and is benched in `benches/diff.rs` (20k events ≈ 3.8 ms).
+- [ ] Frame-time overlay in debug builds (measure before optimizing). **[S]**
+- [ ] Audit every render path for per-frame clones and allocations (the
+      header clone was one; the table, detail and timeline are next). **[M]**
+- [ ] Debounce the filter input on very large traces: compiling is ~8 us but
+      re-filtering 1M events per keystroke is visible. Measure first. **[S]**
 
 ## Robustness and security
 
@@ -162,6 +189,8 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Benchmark regression check in CI. **[L]** `benches/check_regression.py`
       compares a bench run with `benches/baseline.txt` (25% tolerance); the
       weekly `Bench` workflow runs it advisably (shared runners are noisy).
+- [ ] A GPUI test for the Summary's strace -c comparison note (the library
+      half is covered by unit tests). **[S]**
 
 ## Packaging and docs
 

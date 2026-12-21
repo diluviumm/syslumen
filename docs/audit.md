@@ -153,3 +153,27 @@ strace workflow articles.
 - ~~Filter chips + clear-all~~: not needed. The filter bar shows the active
       query in its box and has a clear (`x`) button plus back/forward history
       (Mael's anti-duplication: chips would repeat what the box already says).
+
+## Round 4 - loop (2026-12-21, second pass)
+
+Fresh pass driven by new sources: the Chris Collins strace viewer feature
+list, strace-tui, DAPLab stracetools, two Stack Overflow threads (visualising
+strace output; mapping a contended futex to a lock) and three GPUI guides
+(render batching, allocations in the render path, virtualized lists, explicit
+state ownership).
+
+- [x] Futex contention finding: waits grouped by address with the thread
+      count and total time (the address-to-lock mapping itself is a userspace
+      fact strace cannot see; the queue is what it can show).
+- [x] `cat:` syscall family filter, with the category match moved into
+      `model::category` (it existed twice in `widgets.rs`).
+- [x] The embedded `strace -c` table is compared with the computed counts:
+      two different numbers for the same trace is the worst failure mode.
+- [x] The findings can be copied as text.
+- [x] ROADMAP.md was stale (it listed finished work under Later); it now
+      points to the backlog.
+- [ ] Waiting calls are not separated in "Slowest calls" (the competitor
+      hides them by default). Queued.
+- [ ] No next/previous changed-block navigation in the Diff tab. Queued.
+- [ ] No frame-time overlay and no full render-path allocation audit yet.
+      Queued.

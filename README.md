@@ -50,7 +50,7 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
   events of one file descriptor, `1`-`4` for tabs, `/` to
   filter, `?` for help, `Esc` to close. Every global shortcut can be rebound.
 - Filters: free text (syscall, args/path, pid), field filters (`pid:`,
-  `syscall:`, `path:`, `errno:`), `-term` exclusion, errors only, minimum
+  `syscall:`, `path:`, `errno:`, `cat:`), `-term` exclusion, errors only, minimum
   duration; a leading `?` searches without narrowing the table (matching
   rows are highlighted and `n`/`N` jump between them).
 - Detail pane with parsed args, return value, flags, a hex dump of buffer
@@ -61,13 +61,15 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
   labelled with the thread's own name (`prctl(PR_SET_NAME)`) when it set one.
 - Flame graph of the `strace -k` call stacks, weighted by syscall duration.
 - Summary of syscalls by count, total time and error count, plain-word
-  findings ("what stands out": waiting share, ENOENT probing, EAGAIN loops,
+  findings ("what stands out": waiting share, futex contention by address,
+  ENOENT probing, EAGAIN loops,
   mmap churn, clock calls that missed the vDSO), plus the process
   tree (from clone/fork returns), the open file descriptors replayed from the
   `-y` annotations (with leaks, repeatedly opened files and bytes
   read/written per file flagged), the network activity (connect/accept
   peers, DNS query names), and the
-  unparsed lines with their reasons.
+  unparsed lines with their reasons, and strace's own `-c` table compared
+  with the computed counts when the trace contains one.
 - Diff tab comparing the open trace with a second one, syscall by syscall
   and as an aligned sequence diff (LCS). `--compare other.log` loads it from the CLI.
 - Bookmarks (`b` or the star button) and reusable saved filters.

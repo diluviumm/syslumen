@@ -55,7 +55,7 @@ berat; Syslumen adalah penjelajah desktop native.
   filter, `?` bantuan, `Esc` menutup. Tab dan tombol bisa difokus dengan Tab,
   dan setiap aksi filter punya tombol (`e`, `d`, `x`, `f`, `o`, `s`, `h`).
 - Filter: teks bebas (syscall, args/path, pid), filter field (`pid:`,
-  `syscall:`, `path:`, `errno:`), eksklusi `-istilah`, errors only, durasi
+  `syscall:`, `path:`, `errno:`, `cat:`), eksklusi `-istilah`, errors only, durasi
   minimum.
 - Panel detail: args terurai, nilai kembali, flags, salin, dan tutup.
   Stack `-k` ikut ditampilkan dan diresolusi ke baris sumber bila modulnya
@@ -64,8 +64,9 @@ berat; Syslumen adalah penjelajah desktop native.
 - Flame graph dari stack `strace -k`, dibobot durasi syscall.
 - Ringkasan syscall per jumlah, total waktu dan jumlah error, plus process tree
   (dari return clone/fork), daftar file descriptor terbuka hasil replay anotasi
-  `-y` (yang bocor dan yang dibuka berulang ditandai) dan baris gagal parse
-  beserta alasannya.
+  `-y` (yang bocor dan yang dibuka berulang ditandai), baris gagal parse
+  beserta alasannya, dan tabel `strace -c` bawaan trace dibandingkan dengan
+  hitungan kita bila ada.
 - Tab Diff membandingkan trace terbuka dengan trace kedua, per syscall dan
   sebagai sequence diff (LCS) yang sudah disejajarkan. `--compare other.log`
   memuatnya dari CLI.

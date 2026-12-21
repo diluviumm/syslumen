@@ -15,15 +15,22 @@ All notable changes to Syslumen are documented here. The format follows
 - The filter query language moved into the library (`model::query`), is
   benchmarked (`benches/query.rs`: 100k events in ~7 ms) and fuzzed with the
   rest of the pipeline.
-
-### Changed
-
 - The `unparsed` header chip is muted at zero (it was warning-coloured with
   nothing to warn about), and the `errors only` pill only turns red while it
   is active.
 
 ### Added
 
+- The `cat:` / `category:` filter field matches the syscall family (`io`,
+  `file`, `memory`, `process`, `sync`, `network`), backed by one shared
+  `model::category` used by the timeline legend, the colours and the query.
+- A "Futex contention" finding: waits grouped by futex address, with the
+  number of threads and the total time spent on the most contended one.
+- When the trace text also contains strace's own `-c` table, the Summary
+  compares it with the computed call counts and names every disagreement
+  (instead of silently showing two different numbers).
+- A `copy` button next to "What stands out" copies the findings as text, for
+  pasting into a bug report.
 - A leading `?` in the filter searches without narrowing the table:
   matching rows are highlighted, `n`/`N` jump between them and the counter
   shows the match position.
