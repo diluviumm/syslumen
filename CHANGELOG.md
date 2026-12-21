@@ -21,6 +21,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The "Path probing" finding now names where the probed file was finally
+  found, when a later call of the same basename succeeded.
 - The Summary's slowest list keeps waiting calls (futex, poll, sleep) in a
   separate list, hidden unless the `waiting` toggle asks for them: they are
   usually the longest but rarely the interesting ones.

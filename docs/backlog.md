@@ -57,8 +57,8 @@ Nothing here is a promise; it is the pool to pick from.
       the computed counts; disagreements are named in the Summary. **[M]**
 - [x] Errors grouped by errno carry a plain-word meaning next to each group
       (from `errno_description`). **[S]**
-- [ ] For an ENOENT chain, show where the path was finally found (the later
-      successful open of the same basename). **[M]**
+- [x] For an ENOENT chain, the finding names where the path was finally
+      found (the later successful call of the same basename). **[M]**
 - [ ] Futex table: every waited-on address with its threads and total time
       (the insight only shows the top one). **[M]**
 - [ ] Time-range terms in the query language (`time>16:50:27`) as an

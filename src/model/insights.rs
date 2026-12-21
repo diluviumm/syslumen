@@ -71,6 +71,36 @@ pub fn is_waiting(name: &str) -> bool {
     WAITING.contains(&name)
 }
 
+/// The first quoted string of the arguments: the path for path syscalls.
+fn first_path(args: &str) -> Option<&str> {
+    let start = args.find('"')? + 1;
+    let rest = &args[start..];
+    let end = rest.find('"')?;
+    Some(&rest[..end])
+}
+
+/// The last component of a path (the file name).
+fn basename(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// Calls whose first quoted argument is a path to a file.
+fn is_path_call(name: &str) -> bool {
+    matches!(
+        name,
+        "open"
+            | "openat"
+            | "stat"
+            | "newfstatat"
+            | "statx"
+            | "access"
+            | "faccessat"
+            | "execve"
+            | "readlink"
+            | "readlinkat"
+    )
+}
+
 /// Builds the findings, most useful first.
 pub fn build(trace: &Trace) -> Vec<Insight> {
     let text = trace.text.as_str();
@@ -88,6 +118,9 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
     let mut denied_total = 0usize;
     let mut by_name: HashMap<&str, u64> = HashMap::new();
     let mut futex: HashMap<&str, FutexWait> = HashMap::new();
+    // Where a probed name was finally found: basename -> successful path.
+    let mut found: HashMap<&str, &str> = HashMap::new();
+    let mut enoent_base: HashMap<&str, usize> = HashMap::new();
     for event in &trace.events {
         if event.kind != EventKind::Syscall {
             continue;
@@ -101,6 +134,11 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
                 "ENOENT" => {
                     enoent_total += 1;
                     *enoent.entry(name).or_default() += 1;
+                    if is_path_call(name)
+                        && let Some(path) = first_path(event.args.as_str(text))
+                    {
+                        *enoent_base.entry(basename(path)).or_default() += 1;
+                    }
                 }
                 "EAGAIN" => eagain += 1,
                 "EACCES" | "EPERM" => {
@@ -121,6 +159,14 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
             "munmap" => munmap += 1,
             "clock_gettime" | "gettimeofday" => clock_kernel += 1,
             _ => {}
+        }
+        // A successful path call records where a probed name lives.
+        if is_path_call(name)
+            && matches!(event.ret, Ret::Int(_))
+            && let Some(path) = first_path(event.args.as_str(text))
+            && !path.is_empty()
+        {
+            found.entry(basename(path)).or_insert(path);
         }
         if WAITING.contains(&name) {
             wait_ns += dur;
@@ -182,11 +228,21 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
     }
     if enoent_total >= 10 {
         let (top, count) = top_of(&enoent);
+        let mut text = format!(
+            "Path probing: {enoent_total} lookups failed with ENOENT ({top} {count}x) - library or config search paths."
+        );
+        // When one of the probed names was opened later, say where it lives.
+        if let Some((base, hits)) = enoent_base
+            .iter()
+            .max_by_key(|&(base, &hits)| (hits, std::cmp::Reverse(base)))
+            && *hits > 1
+            && let Some(path) = found.get(base)
+        {
+            text.push_str(&format!(" {base} was found at {path}."));
+        }
         out.push(Insight {
             kind: "enoent",
-            text: format!(
-                "Path probing: {enoent_total} lookups failed with ENOENT ({top} {count}x) - library or config search paths."
-            ),
+            text,
         });
     }
     if eagain >= 5 {
@@ -256,6 +312,31 @@ mod tests {
              1 10:00:00.020000 read(3, \"x\", 1) = 1 <0.001000>\n",
         ));
         assert!(single.iter().all(|i| i.kind != "futex"), "{single:?}");
+    }
+
+    #[test]
+    fn the_enoent_chain_says_where_the_name_was_found() {
+        let mut text = String::new();
+        for i in 0..10 {
+            text.push_str(&format!(
+                "1 10:00:00.00000{i} openat(AT_FDCWD, \"/opt/lib/libfoo.so\", O_RDONLY) = -1 ENOENT (No such file or directory) <0.000010>\n"
+            ));
+        }
+        text.push_str(
+            "1 10:00:00.000100 openat(AT_FDCWD, \"/usr/lib/libfoo.so\", O_RDONLY) = 3 <0.000020>\n",
+        );
+        let trace = crate::model::parse(&text);
+        let insight = build(&trace)
+            .into_iter()
+            .find(|i| i.kind == "enoent")
+            .expect("enoent insight");
+        assert!(
+            insight
+                .text
+                .contains("libfoo.so was found at /usr/lib/libfoo.so"),
+            "{}",
+            insight.text
+        );
     }
 
     #[test]
