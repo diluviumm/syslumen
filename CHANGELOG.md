@@ -21,6 +21,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The Summary's slowest list keeps waiting calls (futex, poll, sleep) in a
+  separate list, hidden unless the `waiting` toggle asks for them: they are
+  usually the longest but rarely the interesting ones.
 - The `cat:` / `category:` filter field matches the syscall family (`io`,
   `file`, `memory`, `process`, `sync`, `network`), backed by one shared
   `model::category` used by the timeline legend, the colours and the query.

@@ -63,8 +63,8 @@ Nothing here is a promise; it is the pool to pick from.
       (the insight only shows the top one). **[M]**
 - [ ] Time-range terms in the query language (`time>16:50:27`) as an
       alternative to brushing the timeline. **[S]**
-- [ ] Slowest calls: hide waiting syscalls (futex/poll/sleep) behind a toggle,
-      the way other viewers do. **[S]**
+- [x] Slowest calls: waiting syscalls (futex/poll/sleep) kept in their own
+      list, hidden behind a `waiting: hidden/shown` toggle in the Summary. **[S]**
 - [x] Query language for filters: OR, parentheses, `duration>1000`. **[M]**
 - [x] Process-level aggregate of time per executable (from execve). **[S]**
 - [x] Signal and exit events surfaced per process. **[S]**
@@ -189,8 +189,9 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Benchmark regression check in CI. **[L]** `benches/check_regression.py`
       compares a bench run with `benches/baseline.txt` (25% tolerance); the
       weekly `Bench` workflow runs it advisably (shared runners are noisy).
-- [ ] A GPUI test for the Summary's strace -c comparison note (the library
-      half is covered by unit tests). **[S]**
+- [x] Compare the embedded `strace -c` table: the note text now lives in
+      `Summary::strace_c_note` and is unit-tested; the render path is covered
+      by `renders_every_tab`. **[S]**
 
 ## Packaging and docs
 
