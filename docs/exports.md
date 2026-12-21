@@ -39,7 +39,9 @@ read as a spreadsheet formula (`=`, `+`, `-`, `@`) are prefixed with `'`.
 
 ## HTML
 
-A single self-contained file: the table, an inline style and a small script
+A single self-contained file: the "What stands out" findings and the
+per-syscall summary (plus the `strace -c` comparison when the trace carries
+its own table) above the event table, an inline style and a small script
 with a filter box that hides non-matching rows and highlights matches. It
 declares a strict Content-Security-Policy (`default-src 'none'`), so it loads
 nothing from the network and can be shared or opened offline.

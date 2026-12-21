@@ -16,14 +16,18 @@ impl SyslumenApp {
             .to_owned();
         self.ui.man_page = Some(name.clone());
         self.ui.man_text = None;
+        let still_open = name.clone();
         cx.spawn(async move |this, cx| {
             let text = cx
                 .background_executor()
                 .spawn(async move { man_text(&name) })
                 .await;
             this.update(cx, |this, cx| {
-                this.ui.man_text = Some(text);
-                cx.notify();
+                // The user may have closed it, or asked for another syscall.
+                if this.ui.man_page.as_deref() == Some(still_open.as_str()) {
+                    this.ui.man_text = Some(text);
+                    cx.notify();
+                }
             })
             .ok();
         })

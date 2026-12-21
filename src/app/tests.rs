@@ -2224,3 +2224,33 @@ fn long_tokens_get_wrap_points() {
             .all(|chunk| chunk.chars().count() <= 16)
     );
 }
+
+#[gpui::test]
+fn the_man_page_opens_for_the_selected_syscall(cx: &mut gpui::TestAppContext) {
+    let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
+    let window = cx.add_window(|_, cx| {
+        SyslumenApp::new(Some(trace), "demo.log", Tab::Events, None, false, None, cx)
+    });
+    window
+        .update(cx, |app, _, cx| {
+            // No selection: nothing opens, a status line explains why.
+            app.open_man_for_selected(cx);
+            assert!(app.ui.man_page.is_none());
+
+            let name = app.session.trace.events[0]
+                .name
+                .as_str(app.session.trace.text.as_str())
+                .to_owned();
+            app.ui.selected = Some(0);
+            app.open_man_for_selected(cx);
+            assert_eq!(app.ui.man_page.as_deref(), Some(name.as_str()));
+            assert!(app.ui.man_text.is_none(), "the text starts empty");
+        })
+        .unwrap();
+    cx.run_until_parked();
+    window
+        .update(cx, |app, _, _| {
+            assert!(app.ui.man_text.is_some(), "the page text arrives");
+        })
+        .unwrap();
+}
