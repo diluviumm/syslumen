@@ -49,6 +49,9 @@ const WAITING: &[&str] = &[
     "clock_nanosleep",
 ];
 
+/// A silence longer than this between two events is worth flagging.
+const SILENT_GAP_NS: u64 = 100_000_000;
+
 /// The waits on one futex address: how many, how long, from which threads.
 #[derive(Default)]
 struct FutexWait {
@@ -242,6 +245,41 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
             ),
         });
     }
+    // Long silences: a hang often shows as no syscall finishing at all.
+    // Measured from the END of the previous call (t + duration), so a long
+    // blocking call with -T does not count as silence. Only for traces whose
+    // events are time-ordered: a merged trace can jump between sources.
+    let mut prev_end: Option<u64> = None;
+    let mut silent_gaps = 0usize;
+    let mut longest_gap = (0u64, 0u64);
+    let mut ordered = true;
+    for event in &trace.events {
+        if let Some(end) = prev_end {
+            if event.t_ns < end {
+                ordered = false;
+                break;
+            }
+            let gap = event.t_ns - end;
+            if gap >= SILENT_GAP_NS {
+                silent_gaps += 1;
+                if gap > longest_gap.0 {
+                    longest_gap = (gap, end);
+                }
+            }
+        }
+        prev_end = Some(event.t_ns + event.dur_ns.unwrap_or(0));
+    }
+    if ordered && silent_gaps > 0 {
+        out.push(Insight {
+            kind: "gap",
+            text: format!(
+                "{} silent gap(s) over 100 ms (the longest {} from {}) - no syscall finished in that window: userspace work, a blocking call without -T, or a stopped process.",
+                silent_gaps,
+                short(longest_gap.0),
+                super::export::format_time(longest_gap.1)
+            ),
+        });
+    }
     if denied_total > 0 {
         let (top, count) = top_of(&denied);
         out.push(Insight {
@@ -387,6 +425,20 @@ mod tests {
         let kinds: Vec<&str> = build(&trace).iter().map(|i| i.kind).collect();
         assert!(kinds.contains(&"enoent"), "{kinds:?}");
         assert!(kinds.contains(&"slowest"), "{kinds:?}");
+    }
+
+    #[test]
+    fn flags_a_long_silence_between_events() {
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000010>\n\
+             1 10:00:02.500000 read(3, \"y\", 1) = 1 <0.000010>\n",
+        );
+        let insight = build(&trace)
+            .into_iter()
+            .find(|i| i.kind == "gap")
+            .expect("gap insight");
+        assert!(insight.text.contains("2.50 s"), "{}", insight.text);
+        assert!(insight.text.contains("10:00:00.000"), "{}", insight.text);
     }
 
     #[test]

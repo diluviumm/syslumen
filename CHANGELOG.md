@@ -26,6 +26,12 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- `strace -tt` timestamps that carry a date (`2026-12-21 10:00:00.123456`, what
+  strace prints after a midnight rollover) are parsed like plain times.
+- A "silent gaps" finding: stretches over 100 ms with no syscall finishing,
+  measured from the end of the previous call (a long blocking call with `-T`
+  does not count). It points at the longest one; merged traces whose events
+  are not time-ordered are left alone.
 - The HTML export opens with the "What stands out" findings and the
   per-syscall summary (plus the `strace -c` comparison when the trace carries
   its own table), so a shared report reads on its own before the event table.

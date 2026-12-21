@@ -66,7 +66,7 @@ berat; Syslumen adalah penjelajah desktop native.
 - Flame graph dari stack `strace -k`, dibobot durasi syscall.
 - Ringkasan syscall per jumlah, total waktu dan jumlah error, temuan bahasa
   awam ("what stands out": porsi waktu menunggu, kontensi futex per alamat,
-  probing ENOENT, loop EAGAIN, churn mmap, clock yang lewat vDSO), plus process
+  probing ENOENT, loop EAGAIN, jeda hening, churn mmap, clock yang lewat vDSO), plus process
   tree (dari return clone/fork), file descriptor terbuka hasil replay anotasi
   `-y` (yang bocor, yang dibuka berulang dan byte baca/tulis per file
   ditandai), aktivitas network (peer connect/accept, nama query DNS), baris

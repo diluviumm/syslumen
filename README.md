@@ -62,7 +62,7 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
 - Flame graph of the `strace -k` call stacks, weighted by syscall duration.
 - Summary of syscalls by count, total time and error count, plain-word
   findings ("what stands out": waiting share, futex contention by address,
-  ENOENT probing, EAGAIN loops,
+  ENOENT probing, EAGAIN loops, silent gaps,
   mmap churn, clock calls that missed the vDSO), plus the process
   tree (from clone/fork returns), the open file descriptors replayed from the
   `-y` annotations (with leaks, repeatedly opened files and bytes

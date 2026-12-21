@@ -6,6 +6,10 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Product and input
 
+- [x] `strace -tt` timestamps with a date prefix (`2026-12-21 10:00:00.123456`)
+      parse; strace prints the date after a midnight rollover. **[S]**
+- [x] A "silent gaps" finding (no syscall finished for over 100 ms, measured
+      from the end of the previous call; skipped when events are not ordered). **[S]**
 - [x] Workspace with several traces open at once (tabs or windows). **[L]**
       Windows route: `w` or the palette opens another window, each with its
       own trace, filter and selection. Tabs inside one window can come later.
