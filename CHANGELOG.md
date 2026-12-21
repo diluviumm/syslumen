@@ -24,6 +24,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- A leading `?` in the filter searches without narrowing the table:
+  matching rows are highlighted, `n`/`N` jump between them and the counter
+  shows the match position.
 - Two more "What stands out" findings: calls that never returned (a
   possible hang) and permission denials grouped by syscall.
 - The FAQ covers strace's microsecond duration precision, inline `(?i)`

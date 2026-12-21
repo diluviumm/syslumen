@@ -350,6 +350,30 @@ impl SyslumenApp {
         }
     }
 
+    /// Jumps to the next (or previous) `?` search match, wrapping around.
+    pub(super) fn next_match(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let len = self.session.search_hits.len();
+        if len == 0 {
+            return;
+        }
+        let pos = match (self.session.search_pos, forward) {
+            (None, true) => 0,
+            (None, false) => len - 1,
+            (Some(pos), true) => (pos + 1) % len,
+            (Some(pos), false) => (pos + len - 1) % len,
+        };
+        self.session.search_pos = Some(pos);
+        let event = self.session.search_hits[pos] as usize;
+        if let Some(slot) = self
+            .session
+            .visible
+            .iter()
+            .position(|&index| index as usize == event)
+        {
+            self.select_visible(slot, cx);
+        }
+    }
+
     pub(super) fn on_root_key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -422,6 +446,8 @@ impl SyslumenApp {
             "g" => self.select_visible(0, cx),
             "[" => self.jump_fd(false, cx),
             "]" => self.jump_fd(true, cx),
+            "n" if !self.session.search_hits.is_empty() => self.next_match(true, cx),
+            "N" if !self.session.search_hits.is_empty() => self.next_match(false, cx),
             "pageup" => self.move_selection(-(PAGE_ROWS as isize), cx),
             "pagedown" => self.move_selection(PAGE_ROWS as isize, cx),
             "1" => {

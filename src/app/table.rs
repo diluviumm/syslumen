@@ -122,6 +122,7 @@ impl SyslumenApp {
         let bookmarks = self.ui.bookmarks.clone();
         let notes = self.ui.notes.clone();
         let multi = self.ui.multi.clone();
+        let search_hits = self.session.search_hits.clone();
         let sources = self.session.sources.clone();
         let time_tip = self.tip("When the syscall started (strace -tt). Click to sort.", cx);
         let pid_tip = self.tip(
@@ -263,12 +264,15 @@ impl SyslumenApp {
                         let is_noted = notes.contains_key(&event_index);
                         let is_selected = selected_index == Some(event_index);
                         let is_multi = multi.contains(&event_index);
+                        let is_match = search_hits.binary_search(&(event_index as u32)).is_ok();
                         let background = if is_selected {
                             selected()
                         } else if is_multi {
                             palette().hover
                         } else if is_error {
                             palette().error_bg
+                        } else if is_match {
+                            palette().accent_bg
                         } else if event_index.is_multiple_of(2) {
                             bg()
                         } else {

@@ -139,9 +139,11 @@ strace workflow articles.
       comparison) - no input-reachable panic.
 - [x] Settings serde round-trip is already covered (`json_round_trips`, the
       flat legacy keys test), and `from_json` returns `None` on garbage.
-- [ ] Highlight-only search mode (`n`/`N`): the table lists only matches, so
-      the old next-match idea was rejected; highlighting without filtering is
-      the real feature if wanted.
+- [x] Highlight-only search mode: a leading `?` in the filter searches
+      without narrowing the table, matching rows are highlighted, `n`/`N`
+      jump between the matches (wrapping), and the counter shows
+      `match k/N`. The table matcher is kept separate from the search
+      matcher so the two modes never blend.
 - ~~Filter chips + clear-all~~: not needed. The filter bar shows the active
       query in its box and has a clear (`x`) button plus back/forward history
       (Mael's anti-duplication: chips would repeat what the box already says).

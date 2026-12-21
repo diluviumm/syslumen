@@ -362,6 +362,43 @@ fn the_diff_switches_between_comparisons(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn a_question_prefix_searches_without_filtering(cx: &mut gpui::TestAppContext) {
+    let text = "1 10:00:00.000000 read(3, \"x\", 1) = 1 <0.000001>\n\
+                1 10:00:00.000010 openat(AT_FDCWD, \"/a\", O_RDONLY) = 4 <0.000001>\n\
+                1 10:00:00.000020 read(4, \"y\", 1) = 1 <0.000001>\n";
+    let window = cx.add_window(|_, cx| {
+        SyslumenApp::new(
+            Some(syslumen::model::parse(text)),
+            "s.log",
+            Tab::Events,
+            None,
+            false,
+            None,
+            cx,
+        )
+    });
+    window
+        .update(cx, |app, _, cx| {
+            app.session.query = "?read".to_owned();
+            app.apply_filter();
+            assert_eq!(app.session.visible.len(), 3, "nothing is filtered out");
+            assert_eq!(app.session.search_hits, vec![0, 2], "the matching events");
+            app.next_match(true, cx);
+            assert_eq!(app.ui.selected, Some(0));
+            app.next_match(true, cx);
+            assert_eq!(app.ui.selected, Some(2));
+            app.next_match(true, cx);
+            assert_eq!(app.ui.selected, Some(0), "wraps around");
+            // A normal query filters again and drops the matches.
+            app.session.query = "read".to_owned();
+            app.apply_filter();
+            assert_eq!(app.session.visible.len(), 2);
+            assert!(app.session.search_hits.is_empty());
+        })
+        .unwrap();
+}
+
+#[gpui::test]
 fn brackets_jump_between_the_events_of_one_fd(cx: &mut gpui::TestAppContext) {
     let text = "1 10:00:00.000000 openat(AT_FDCWD</tmp>, \"/a\", O_RDONLY) = 3</a> <0.000001>\n\
                 1 10:00:00.000010 read(3</a>, \"x\", 1) = 1 <0.000001>\n\

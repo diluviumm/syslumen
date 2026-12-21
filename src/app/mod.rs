@@ -308,6 +308,10 @@ struct SessionState {
     error: Option<AppError>,
     query: String,
     errors_only: bool,
+    /// Event indices matching a `?` search (highlight mode), in order.
+    search_hits: Vec<u32>,
+    /// Position in `search_hits` for `n`/`N`; `None` before the first jump.
+    search_pos: Option<usize>,
     min_duration_index: usize,
     visible: Arc<Vec<u32>>,
     lanes: Arc<Vec<Lane>>,
@@ -470,6 +474,8 @@ impl SyslumenApp {
                 error: None,
                 query: String::new(),
                 errors_only: false,
+                search_hits: Vec::new(),
+                search_pos: None,
                 min_duration_index: 0,
                 visible: Arc::new(Vec::new()),
                 lanes: Arc::new(Vec::new()),

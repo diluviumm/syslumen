@@ -50,7 +50,9 @@ heavyweight trace analyzers; Syslumen is a native desktop explorer.
   events of one file descriptor, `1`-`4` for tabs, `/` to
   filter, `?` for help, `Esc` to close. Every global shortcut can be rebound.
 - Filters: free text (syscall, args/path, pid), field filters (`pid:`,
-  `syscall:`, `path:`, `errno:`), `-term` exclusion, errors only, minimum duration.
+  `syscall:`, `path:`, `errno:`), `-term` exclusion, errors only, minimum
+  duration; a leading `?` searches without narrowing the table (matching
+  rows are highlighted and `n`/`N` jump between them).
 - Detail pane with parsed args, return value, flags, a hex dump of buffer
   arguments, copy and close; `-k`
   stacks are listed there and resolved to source lines when the module still

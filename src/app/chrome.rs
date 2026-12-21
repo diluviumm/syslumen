@@ -365,425 +365,432 @@ impl SyslumenApp {
         let tip_history_back = self.tip("Go back to the previous filter (Alt+Left).", cx);
         let tip_history_forward = self.tip("Go forward to the next filter (Alt+Right).", cx);
         let query = self.session.query.as_str();
-        let filter_bar = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py_1()
-            .border_b_1()
-            .border_color(rgb(border()))
-            .child(
-                div()
-                    .id("search")
-                    .tooltip(Self::tooltip_builder(tip_search))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .flex()
-                    .items_center()
-                    .w(px(380.))
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .bg(rgb(panel()))
-                    .border_1()
-                    .border_color(rgb(if focused { accent() } else { border() }))
-                    .track_focus(&focus)
-                    .role(Role::TextInput)
-                    .aria_label("Filter events")
-                    .aria_value(query)
-                    .on_key_down(cx.listener(Self::on_search_key_down))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        window.focus(&this.ui.focus, cx);
-                    }))
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_color(rgb(if query.is_empty() { muted() } else { text() }))
-                            .child(if query.is_empty() {
-                                "filter: syscall, path, pid...".to_owned()
-                            } else {
-                                format!("{query}|")
-                            }),
-                    )
-                    .children((!query.is_empty()).then(|| {
-                        activate_button(
+        let filter_bar =
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_1()
+                .border_b_1()
+                .border_color(rgb(border()))
+                .child(
+                    div()
+                        .id("search")
+                        .tooltip(Self::tooltip_builder(tip_search))
+                        .tooltip_show_delay(Self::tooltip_delay())
+                        .flex()
+                        .items_center()
+                        .w(px(380.))
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .bg(rgb(panel()))
+                        .border_1()
+                        .border_color(rgb(if focused { accent() } else { border() }))
+                        .track_focus(&focus)
+                        .role(Role::TextInput)
+                        .aria_label("Filter events")
+                        .aria_value(query)
+                        .on_key_down(cx.listener(Self::on_search_key_down))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            window.focus(&this.ui.focus, cx);
+                        }))
+                        .child(
                             div()
-                                .id("clear-filter")
-                                .px_1()
-                                .rounded_sm()
-                                .text_color(rgb(muted()))
-                                .hover(|style| style.bg(rgb(palette().hover)))
-                                .tooltip(Self::tooltip_builder(tip_clear))
-                                .tooltip_show_delay(Self::tooltip_delay()),
-                            entity.clone(),
-                            !modal,
-                            |this, _cx| {
+                                .flex_1()
+                                .text_color(rgb(if query.is_empty() { muted() } else { text() }))
+                                .child(if query.is_empty() {
+                                    "filter: syscall, path, pid...".to_owned()
+                                } else {
+                                    format!("{query}|")
+                                }),
+                        )
+                        .children((!query.is_empty()).then(|| {
+                            activate_button(
+                                div()
+                                    .id("clear-filter")
+                                    .px_1()
+                                    .rounded_sm()
+                                    .text_color(rgb(muted()))
+                                    .hover(|style| style.bg(rgb(palette().hover)))
+                                    .tooltip(Self::tooltip_builder(tip_clear))
+                                    .tooltip_show_delay(Self::tooltip_delay()),
+                                entity.clone(),
+                                !modal,
+                                |this, _cx| {
+                                    this.session.query.clear();
+                                    this.apply_filter();
+                                },
+                            )
+                            .child("x")
+                        }))
+                        .tab_stop(!modal)
+                        .focus(|style| style.border_color(rgb(accent())))
+                        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                                 this.session.query.clear();
                                 this.apply_filter();
-                            },
-                        )
-                        .child("x")
-                    }))
-                    .tab_stop(!modal)
-                    .focus(|style| style.border_color(rgb(accent())))
-                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.session.query.clear();
-                            this.apply_filter();
-                            cx.notify();
-                        }
-                    })),
-            )
-            .child({
-                activate_button(
+                                cx.notify();
+                            }
+                        })),
+                )
+                .child({
+                    activate_button(
+                        div()
+                            .id("filter-back")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .text_xs()
+                            .text_color(rgb(if can_back { text() } else { muted() }))
+                            .hover(|style| style.bg(rgb(palette().hover)))
+                            .tooltip(Self::tooltip_builder(tip_history_back))
+                            .tooltip_show_delay(Self::tooltip_delay()),
+                        entity.clone(),
+                        !modal && can_back,
+                        |this, cx| this.filter_history_back(cx),
+                    )
+                    .aria_label("Previous filter")
+                    .child("<-")
+                })
+                .child({
+                    activate_button(
+                        div()
+                            .id("filter-forward")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .text_xs()
+                            .text_color(rgb(if can_forward { text() } else { muted() }))
+                            .hover(|style| style.bg(rgb(palette().hover)))
+                            .tooltip(Self::tooltip_builder(tip_history_forward))
+                            .tooltip_show_delay(Self::tooltip_delay()),
+                        entity.clone(),
+                        !modal && can_forward,
+                        |this, cx| this.filter_history_forward(cx),
+                    )
+                    .aria_label("Next filter")
+                    .child("->")
+                })
+                .child(
                     div()
-                        .id("filter-back")
+                        .id("errors-chip")
+                        .tooltip(Self::tooltip_builder(tip_errors))
+                        .tooltip_show_delay(Self::tooltip_delay())
                         .px_2()
                         .py_1()
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(border()))
-                        .text_xs()
-                        .text_color(rgb(if can_back { text() } else { muted() }))
-                        .hover(|style| style.bg(rgb(palette().hover)))
-                        .tooltip(Self::tooltip_builder(tip_history_back))
-                        .tooltip_show_delay(Self::tooltip_delay()),
-                    entity.clone(),
-                    !modal && can_back,
-                    |this, cx| this.filter_history_back(cx),
-                )
-                .aria_label("Previous filter")
-                .child("<-")
-            })
-            .child({
-                activate_button(
-                    div()
-                        .id("filter-forward")
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(rgb(border()))
-                        .text_xs()
-                        .text_color(rgb(if can_forward { text() } else { muted() }))
-                        .hover(|style| style.bg(rgb(palette().hover)))
-                        .tooltip(Self::tooltip_builder(tip_history_forward))
-                        .tooltip_show_delay(Self::tooltip_delay()),
-                    entity.clone(),
-                    !modal && can_forward,
-                    |this, cx| this.filter_history_forward(cx),
-                )
-                .aria_label("Next filter")
-                .child("->")
-            })
-            .child(
-                div()
-                    .id("errors-chip")
-                    .tooltip(Self::tooltip_builder(tip_errors))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(if errors_only { accent() } else { border() }))
-                    .bg(rgb(if errors_only {
-                        palette().accent_bg
-                    } else {
-                        panel()
-                    }))
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
+                        .border_color(rgb(if errors_only { accent() } else { border() }))
+                        .bg(rgb(if errors_only {
+                            palette().accent_bg
+                        } else {
+                            panel()
+                        }))
+                        .on_click({
+                            let entity = entity.clone();
+                            move |_, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    this.session.errors_only = !this.session.errors_only;
+                                    this.apply_filter();
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .text_color(rgb(if errors_only { error_text() } else { muted() }))
+                        .child("errors only")
+                        .tab_stop(!modal)
+                        .role(Role::Button)
+                        .focus(|style| style.border_color(rgb(accent())))
+                        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                                 this.session.errors_only = !this.session.errors_only;
                                 this.apply_filter();
                                 cx.notify();
-                            });
-                        }
-                    })
-                    .text_color(rgb(if errors_only { error_text() } else { muted() }))
-                    .child("errors only")
-                    .tab_stop(!modal)
-                    .role(Role::Button)
-                    .focus(|style| style.border_color(rgb(accent())))
-                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.session.errors_only = !this.session.errors_only;
-                            this.apply_filter();
-                            cx.notify();
-                        }
-                    })),
-            )
-            .child(
-                div()
-                    .id("duration-chip")
-                    .tooltip(Self::tooltip_builder(tip_duration))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(if min_duration > 0 { accent() } else { border() }))
-                    .bg(rgb(if min_duration > 0 {
-                        palette().accent_bg
-                    } else {
-                        panel()
-                    }))
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
+                            }
+                        })),
+                )
+                .child(
+                    div()
+                        .id("duration-chip")
+                        .tooltip(Self::tooltip_builder(tip_duration))
+                        .tooltip_show_delay(Self::tooltip_delay())
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(if min_duration > 0 { accent() } else { border() }))
+                        .bg(rgb(if min_duration > 0 {
+                            palette().accent_bg
+                        } else {
+                            panel()
+                        }))
+                        .on_click({
+                            let entity = entity.clone();
+                            move |_, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    this.session.custom_duration = None;
+                                    this.ui.duration_input.clear();
+                                    this.session.min_duration_index =
+                                        (this.session.min_duration_index + 1) % MIN_DURATIONS.len();
+                                    this.apply_filter();
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .text_color(rgb(palette().warning))
+                        .child(if min_duration == 0 {
+                            "any duration".to_owned()
+                        } else {
+                            format!(">= {}", Self::format_dur(Some(min_duration)))
+                        })
+                        .tab_stop(!modal)
+                        .role(Role::Button)
+                        .focus(|style| style.border_color(rgb(accent())))
+                        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                                 this.session.custom_duration = None;
                                 this.ui.duration_input.clear();
                                 this.session.min_duration_index =
                                     (this.session.min_duration_index + 1) % MIN_DURATIONS.len();
                                 this.apply_filter();
                                 cx.notify();
-                            });
-                        }
-                    })
-                    .text_color(rgb(palette().warning))
-                    .child(if min_duration == 0 {
-                        "any duration".to_owned()
-                    } else {
-                        format!(">= {}", Self::format_dur(Some(min_duration)))
-                    })
-                    .tab_stop(!modal)
-                    .role(Role::Button)
-                    .focus(|style| style.border_color(rgb(accent())))
-                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.session.custom_duration = None;
-                            this.ui.duration_input.clear();
-                            this.session.min_duration_index =
-                                (this.session.min_duration_index + 1) % MIN_DURATIONS.len();
-                            this.apply_filter();
-                            cx.notify();
-                        }
-                    })),
-            )
-            .child(
-                div()
-                    .id("duration-input")
-                    .flex()
-                    .items_center()
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(if self.session.custom_duration.is_some() {
-                        palette().warning
-                    } else {
-                        border()
-                    }))
-                    .bg(rgb(bg()))
-                    .track_focus(&self.ui.duration_focus)
-                    .role(Role::TextInput)
-                    .aria_label("Minimum duration in microseconds")
-                    .on_key_down(cx.listener(Self::on_duration_key_down))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        window.focus(&this.ui.duration_focus, cx);
-                    }))
-                    .child(div().text_xs().text_color(rgb(muted())).child(
-                        if self.ui.duration_input.is_empty() {
-                            "us".to_owned()
-                        } else {
-                            format!("{} us", self.ui.duration_input)
-                        },
-                    )),
-            )
-            .children(has_filter.then(|| {
-                activate_button(
+                            }
+                        })),
+                )
+                .child(
                     div()
-                        .id("save-filter")
+                        .id("duration-input")
+                        .flex()
+                        .items_center()
                         .px_2()
                         .py_1()
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(border()))
-                        .bg(rgb(panel()))
-                        .hover(|style| style.bg(rgb(palette().hover)))
-                        .tooltip(Self::tooltip_builder(tip_save_filter))
-                        .tooltip_show_delay(Self::tooltip_delay()),
-                    entity.clone(),
-                    !modal,
-                    move |this, cx| this.save_current_filter(cx),
+                        .border_color(rgb(if self.session.custom_duration.is_some() {
+                            palette().warning
+                        } else {
+                            border()
+                        }))
+                        .bg(rgb(bg()))
+                        .track_focus(&self.ui.duration_focus)
+                        .role(Role::TextInput)
+                        .aria_label("Minimum duration in microseconds")
+                        .on_key_down(cx.listener(Self::on_duration_key_down))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            window.focus(&this.ui.duration_focus, cx);
+                        }))
+                        .child(div().text_xs().text_color(rgb(muted())).child(
+                            if self.ui.duration_input.is_empty() {
+                                "us".to_owned()
+                            } else {
+                                format!("{} us", self.ui.duration_input)
+                            },
+                        )),
                 )
-                .child("+ save filter")
-            }))
-            .child(
-                div()
-                    .id("bookmark-chip")
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(if bookmarked_only { accent() } else { border() }))
-                    .bg(rgb(if bookmarked_only {
-                        palette().accent_bg
-                    } else {
-                        panel()
-                    }))
-                    .tooltip(Self::tooltip_builder(tip_bookmarks))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
+                .children(has_filter.then(|| {
+                    activate_button(
+                        div()
+                            .id("save-filter")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(border()))
+                            .bg(rgb(panel()))
+                            .hover(|style| style.bg(rgb(palette().hover)))
+                            .tooltip(Self::tooltip_builder(tip_save_filter))
+                            .tooltip_show_delay(Self::tooltip_delay()),
+                        entity.clone(),
+                        !modal,
+                        move |this, cx| this.save_current_filter(cx),
+                    )
+                    .child("+ save filter")
+                }))
+                .child(
+                    div()
+                        .id("bookmark-chip")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(if bookmarked_only { accent() } else { border() }))
+                        .bg(rgb(if bookmarked_only {
+                            palette().accent_bg
+                        } else {
+                            panel()
+                        }))
+                        .tooltip(Self::tooltip_builder(tip_bookmarks))
+                        .tooltip_show_delay(Self::tooltip_delay())
+                        .on_click({
+                            let entity = entity.clone();
+                            move |_, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    this.ui.bookmarked_only = !this.ui.bookmarked_only;
+                                    this.apply_filter();
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .text_color(rgb(palette().button))
+                        .child(format!("bookmarks ({bookmark_count})"))
+                        .tab_stop(!modal)
+                        .role(Role::Button)
+                        .focus(|style| style.border_color(rgb(accent())))
+                        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                                 this.ui.bookmarked_only = !this.ui.bookmarked_only;
                                 this.apply_filter();
                                 cx.notify();
-                            });
-                        }
-                    })
-                    .text_color(rgb(palette().button))
-                    .child(format!("bookmarks ({bookmark_count})"))
-                    .tab_stop(!modal)
-                    .role(Role::Button)
-                    .focus(|style| style.border_color(rgb(accent())))
-                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.ui.bookmarked_only = !this.ui.bookmarked_only;
+                            }
+                        })),
+                )
+                .children(time_range.map(|(start, end)| {
+                    activate_button(
+                        div()
+                            .id("time-range-chip")
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(accent()))
+                            .bg(rgb(palette().accent_bg)),
+                        entity.clone(),
+                        !modal,
+                        |this, _cx| {
+                            this.session.time_range = None;
                             this.apply_filter();
-                            cx.notify();
-                        }
-                    })),
-            )
-            .children(time_range.map(|(start, end)| {
-                activate_button(
+                        },
+                    )
+                    .child(format!(
+                        "{} - {}  x",
+                        Self::format_time(start),
+                        Self::format_time(end)
+                    ))
+                }))
+                .child(
                     div()
-                        .id("time-range-chip")
+                        .id("notes-chip")
                         .px_2()
                         .py_1()
                         .rounded_md()
                         .border_1()
-                        .border_color(rgb(accent()))
-                        .bg(rgb(palette().accent_bg)),
-                    entity.clone(),
-                    !modal,
-                    |this, _cx| {
-                        this.session.time_range = None;
-                        this.apply_filter();
-                    },
-                )
-                .child(format!(
-                    "{} - {}  x",
-                    Self::format_time(start),
-                    Self::format_time(end)
-                ))
-            }))
-            .child(
-                div()
-                    .id("notes-chip")
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(if notes_only { accent() } else { border() }))
-                    .bg(rgb(if notes_only {
-                        palette().accent_bg
-                    } else {
-                        panel()
-                    }))
-                    .tooltip(Self::tooltip_builder(tip_notes))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
+                        .border_color(rgb(if notes_only { accent() } else { border() }))
+                        .bg(rgb(if notes_only {
+                            palette().accent_bg
+                        } else {
+                            panel()
+                        }))
+                        .tooltip(Self::tooltip_builder(tip_notes))
+                        .tooltip_show_delay(Self::tooltip_delay())
+                        .on_click({
+                            let entity = entity.clone();
+                            move |_, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    this.ui.notes_only = !this.ui.notes_only;
+                                    this.apply_filter();
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .text_color(rgb(palette().button))
+                        .child(format!("notes ({note_count})"))
+                        .tab_stop(!modal)
+                        .role(Role::Button)
+                        .focus(|style| style.border_color(rgb(accent())))
+                        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                                 this.ui.notes_only = !this.ui.notes_only;
                                 this.apply_filter();
                                 cx.notify();
-                            });
-                        }
-                    })
-                    .text_color(rgb(palette().button))
-                    .child(format!("notes ({note_count})"))
-                    .tab_stop(!modal)
-                    .role(Role::Button)
-                    .focus(|style| style.border_color(rgb(accent())))
-                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.ui.notes_only = !this.ui.notes_only;
-                            this.apply_filter();
-                            cx.notify();
-                        }
-                    })),
-            )
-            .child(
-                div()
-                    .id("follow-chip")
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(if follow { accent() } else { border() }))
-                    .bg(if follow {
-                        rgba(tint(accent()))
-                    } else {
-                        rgb(panel())
-                    })
-                    .tooltip(Self::tooltip_builder(tip_follow))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
+                            }
+                        })),
+                )
+                .child(
+                    div()
+                        .id("follow-chip")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(if follow { accent() } else { border() }))
+                        .bg(if follow {
+                            rgba(tint(accent()))
+                        } else {
+                            rgb(panel())
+                        })
+                        .tooltip(Self::tooltip_builder(tip_follow))
+                        .tooltip_show_delay(Self::tooltip_delay())
+                        .on_click({
+                            let entity = entity.clone();
+                            move |_, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    this.toggle_follow(cx);
+                                });
+                            }
+                        })
+                        .text_color(rgb(accent()))
+                        .child(if follow { "following" } else { "follow" })
+                        .tab_stop(!modal)
+                        .role(Role::Button)
+                        .focus(|style| style.border_color(rgb(accent())))
+                        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                                 this.toggle_follow(cx);
-                            });
-                        }
-                    })
-                    .text_color(rgb(accent()))
-                    .child(if follow { "following" } else { "follow" })
-                    .tab_stop(!modal)
-                    .role(Role::Button)
-                    .focus(|style| style.border_color(rgb(accent())))
-                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.toggle_follow(cx);
-                        }
-                    })),
-            )
-            .child(
-                div()
-                    .id("export")
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(rgb(if can_export {
-                        border()
-                    } else {
-                        palette().muted_dim
-                    }))
-                    .bg(rgb(panel()))
-                    .text_color(rgb(if can_export { text() } else { muted() }))
-                    .hover(|style| style.bg(rgb(palette().hover)))
-                    .tooltip(Self::tooltip_builder(tip_export))
-                    .tooltip_show_delay(Self::tooltip_delay())
-                    .on_click({
-                        let entity = entity.clone();
-                        move |_, _, cx| {
-                            entity.update(cx, |this, cx| {
+                            }
+                        })),
+                )
+                .child(
+                    div()
+                        .id("export")
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(rgb(if can_export {
+                            border()
+                        } else {
+                            palette().muted_dim
+                        }))
+                        .bg(rgb(panel()))
+                        .text_color(rgb(if can_export { text() } else { muted() }))
+                        .hover(|style| style.bg(rgb(palette().hover)))
+                        .tooltip(Self::tooltip_builder(tip_export))
+                        .tooltip_show_delay(Self::tooltip_delay())
+                        .on_click({
+                            let entity = entity.clone();
+                            move |_, _, cx| {
+                                entity.update(cx, |this, cx| {
+                                    this.open_export_menu(cx);
+                                });
+                            }
+                        })
+                        .child("Export")
+                        .tab_stop(!modal)
+                        .role(Role::Button)
+                        .focus(|style| style.border_color(rgb(accent())))
+                        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                                 this.open_export_menu(cx);
-                            });
-                        }
-                    })
-                    .child("Export")
-                    .tab_stop(!modal)
-                    .role(Role::Button)
-                    .focus(|style| style.border_color(rgb(accent())))
-                    .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.open_export_menu(cx);
-                        }
-                    })),
-            )
-            .child(
-                div()
-                    .text_color(rgb(muted()))
-                    .child(format!("{visible_count} / {total_events} events")),
-            );
+                            }
+                        })),
+                )
+                .child(div().text_color(rgb(muted())).child(
+                    if self.session.search_hits.is_empty() {
+                        format!("{visible_count} / {total_events} events")
+                    } else {
+                        format!(
+                            "match {} / {}  |  {visible_count} / {total_events} events",
+                            self.session.search_pos.map(|pos| pos + 1).unwrap_or(0),
+                            self.session.search_hits.len()
+                        )
+                    },
+                ));
 
         let saved_row = (!self.ui.settings.saved_filters.is_empty()).then(|| {
             div()

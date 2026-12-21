@@ -677,7 +677,11 @@ impl SyslumenApp {
         }
         let names = process_names(&self.session.trace);
         let state = FilterState {
-            query: self.session.query.to_ascii_lowercase(),
+            query: if self.session.query.starts_with('?') {
+                self.session.query[1..].to_ascii_lowercase()
+            } else {
+                self.session.query.to_ascii_lowercase()
+            },
             errors_only: self.session.errors_only,
             bookmarked_only: self.ui.bookmarked_only,
             notes_only: self.ui.notes_only,
@@ -693,6 +697,35 @@ impl SyslumenApp {
         let bookmarks = self.ui.bookmarks.clone();
         let notes = &self.ui.notes;
         let events = &self.session.trace.events;
+        // A `?` query searches without filtering: the matches are recorded
+        // for n/N and the table keeps every event.
+        let searching = self.session.query.starts_with('?');
+        if searching {
+            self.session.search_hits = events
+                .iter()
+                .enumerate()
+                .filter(|(_, event)| matcher.matches(event, text))
+                .map(|(index, _)| index as u32)
+                .collect();
+            self.session.search_pos = None;
+        } else {
+            self.session.search_hits.clear();
+            self.session.search_pos = None;
+        }
+        let state = if searching {
+            FilterState {
+                query: String::new(),
+                ..state
+            }
+        } else {
+            state
+        };
+        // In search mode the table is not narrowed by the query.
+        let table_matcher = if searching {
+            QueryMatcher::new("")
+        } else {
+            matcher
+        };
         // When the new filter can only narrow the last result, walk that
         // (usually much shorter) list instead of the whole trace.
         let refine = self
@@ -705,7 +738,7 @@ impl SyslumenApp {
                 events,
                 text,
                 self.session.visible.iter().map(|&index| index as usize),
-                &matcher,
+                &table_matcher,
                 &state,
                 &bookmarks,
                 notes,
@@ -716,7 +749,7 @@ impl SyslumenApp {
                 events,
                 text,
                 0..events.len(),
-                &matcher,
+                &table_matcher,
                 &state,
                 &bookmarks,
                 notes,
