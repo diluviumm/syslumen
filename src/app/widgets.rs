@@ -1,4 +1,5 @@
 use super::*;
+use syslumen::model::category::Category;
 
 impl SyslumenApp {
     pub(super) fn format_time(t_ns: u64) -> String {
@@ -28,34 +29,20 @@ impl SyslumenApp {
     }
 
     pub(super) fn category_color(name: &str) -> u32 {
-        match name {
-            "read" | "write" | "pread64" | "pwrite64" | "readv" | "writev" => palette().cat_file,
-            "openat" | "open" | "close" | "stat" | "fstat" | "newfstatat" | "statx" | "access"
-            | "lseek" | "getdents64" => palette().accent,
-            "mmap" | "mprotect" | "munmap" | "brk" | "mremap" => palette().cat_mem,
-            "clone" | "clone3" | "execve" | "exit" | "exit_group" | "wait4" => palette().warning,
-            "futex" | "rt_sigprocmask" | "rt_sigaction" | "nanosleep" | "clock_nanosleep" => {
-                palette().cat_lock
-            }
-            "socket" | "connect" | "accept" | "accept4" | "sendto" | "recvfrom" | "bind"
-            | "listen" => palette().cat_net,
-            _ => palette().muted_dim,
+        match syslumen::model::category::of(name) {
+            Category::Io => palette().cat_file,
+            Category::File => palette().accent,
+            Category::Memory => palette().cat_mem,
+            Category::Process => palette().warning,
+            Category::Sync => palette().cat_lock,
+            Category::Network => palette().cat_net,
+            Category::Other => palette().muted_dim,
         }
     }
 
     /// The legend group of a syscall, matching the legend labels.
     pub(super) fn category_of(name: &str) -> &'static str {
-        match name {
-            "read" | "write" | "pread64" | "pwrite64" | "readv" | "writev" => "I/O",
-            "openat" | "open" | "close" | "stat" | "fstat" | "newfstatat" | "statx" | "access"
-            | "lseek" | "getdents64" => "file",
-            "mmap" | "mprotect" | "munmap" | "brk" | "mremap" => "memory",
-            "clone" | "clone3" | "execve" | "exit" | "exit_group" | "wait4" => "process",
-            "futex" | "rt_sigprocmask" | "rt_sigaction" | "nanosleep" | "clock_nanosleep" => "sync",
-            "socket" | "connect" | "accept" | "accept4" | "sendto" | "recvfrom" | "bind"
-            | "listen" => "network",
-            _ => "other",
-        }
+        syslumen::model::category::of(name).label()
     }
 
     /// Makes a control reachable with Tab and activatable with Enter or Space.

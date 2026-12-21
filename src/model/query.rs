@@ -61,8 +61,9 @@ enum Token {
 const NUMERIC_FIELDS: [&str; 6] = ["duration", "dur", "pid", "tid", "thread", "line"];
 
 /// Fields that accept `key=value` as a shorthand for `key:value`.
-const TEXT_FIELDS: [&str; 10] = [
-    "pid", "tid", "thread", "syscall", "name", "path", "arg", "args", "errno", "error",
+const TEXT_FIELDS: [&str; 12] = [
+    "pid", "tid", "thread", "syscall", "name", "path", "arg", "args", "errno", "error", "cat",
+    "category",
 ];
 
 fn tokenize(query: &str) -> Vec<Token> {
@@ -280,6 +281,9 @@ impl QueryTerm {
                 "syscall" | "name" => contains_ci(event.name.as_str(text), value),
                 "path" | "arg" | "args" => contains_ci(event.args.as_str(text), value),
                 "errno" | "error" => contains_ci(&ret_text(event, text), value),
+                "cat" | "category" => {
+                    contains_ci(super::category::of(event.name.as_str(text)).as_str(), value)
+                }
                 _ => {
                     contains_ci(event.name.as_str(text), key)
                         || contains_ci(event.args.as_str(text), key)
@@ -335,4 +339,33 @@ pub fn contains_ci(haystack: &str, needle_lower: &str) -> bool {
             .zip(needle)
             .all(|(a, b)| a.eq_ignore_ascii_case(b))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn category_field_matches_the_syscall_family() {
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 read(3, \"x\", 1) = 1\n\
+             1 10:00:00.000010 socket(AF_INET, SOCK_STREAM, 0) = 3\n\
+             1 10:00:00.000020 openat(AT_FDCWD, \"/a\", O_RDONLY) = 4\n\
+             1 10:00:00.000030 futex(0x1, FUTEX_WAIT, 0) = 0\n",
+        );
+        let text = trace.text.as_str();
+        let names = |query: &str| -> Vec<String> {
+            let matcher = QueryMatcher::new(query);
+            trace
+                .events
+                .iter()
+                .filter(|event| matcher.matches(event, text))
+                .map(|event| event.name.as_str(text).to_owned())
+                .collect()
+        };
+        assert_eq!(names("cat:network"), vec!["socket"]);
+        assert_eq!(names("category=io"), vec!["read"]);
+        assert_eq!(names("cat:sync"), vec!["futex"]);
+        assert_eq!(names("-cat:file"), vec!["read", "socket", "futex"]);
+    }
 }
