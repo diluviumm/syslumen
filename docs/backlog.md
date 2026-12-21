@@ -254,3 +254,6 @@ Nothing here is a promise; it is the pool to pick from.
 
 - AUR upload (Mael's account), crates.io token, bpftrace sample,
   attach-to-pid: waiting on Mael or the sandbox.
+- [ ] Summary section navigation: the page now stacks 15+ sections. A
+  collapse-per-header, a section index bar or sub-tabs are all plausible;
+  the shape is a taste call, so it waits for Mael. **[?]**
