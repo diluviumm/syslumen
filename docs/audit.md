@@ -142,3 +142,6 @@ strace workflow articles.
 - [ ] Highlight-only search mode (`n`/`N`): the table lists only matches, so
       the old next-match idea was rejected; highlighting without filtering is
       the real feature if wanted.
+- ~~Filter chips + clear-all~~: not needed. The filter bar shows the active
+      query in its box and has a clear (`x`) button plus back/forward history
+      (Mael's anti-duplication: chips would repeat what the box already says).
