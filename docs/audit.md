@@ -112,3 +112,33 @@ Fresh pass over every source file, test, doc and packaging script.
 - [x] Many clickable controls are not tab stops (detail star/copy/close,
       export formats, recent files, summary rows, modal close buttons, color
       chips and swatches, key chips, compare buttons).
+
+## Round 3 - loop (2026-12-21)
+
+Fresh pass driven by the competitor/UX research: strace-tui, strace-viewer
+(streaky), the Chris Collins viewer, LogRocket's filter-UX guide and two
+strace workflow articles.
+
+- [x] `[`/`]` jump between the events of one file descriptor
+      (`model::fds::event_fd`: annotation, else fd argument, else open return).
+- [x] Thread names from `prctl(PR_SET_NAME)` label the timeline lanes and the
+      Summary thread sections, with the incremental summary kept in sync.
+- [x] Hex + ASCII dump of buffer arguments in the detail pane
+      (`model::payload` decodes strace's C escapes).
+- [x] Header chip/pill only warn when they mean it (`0 unparsed` and the idle
+      `errors only` pill are muted).
+- [x] "What stands out" findings: waiting share, never-returned calls (a
+      possible hang), permission denials, ENOENT probing, EAGAIN loops, mmap
+      churn, clock calls that missed the vDSO, the slowest syscall.
+- [x] Bytes read/written per path (from read/write return values on the `-y`
+      descriptors) and a Network section (connect/accept peers, failed calls,
+      DNS query names decoded from the resolver buffers).
+- [x] Panic audit of every `unwrap`/`expect` outside `#[cfg(test)]`: all are
+      invariant expects (a parse without a control never cancels; the query
+      builder pops one node it just counted; the diff key implies a
+      comparison) - no input-reachable panic.
+- [x] Settings serde round-trip is already covered (`json_round_trips`, the
+      flat legacy keys test), and `from_json` returns `None` on garbage.
+- [ ] Highlight-only search mode (`n`/`N`): the table lists only matches, so
+      the old next-match idea was rejected; highlighting without filtering is
+      the real feature if wanted.
