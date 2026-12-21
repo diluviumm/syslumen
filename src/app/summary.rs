@@ -774,6 +774,31 @@ impl SyslumenApp {
                 );
             }
         }
+        if !fd_report.io.is_empty() {
+            rows = rows.child(div().pt_3().text_sm().child("File I/O"));
+            for (path, read, written) in fd_report.io.iter().take(10) {
+                rows = rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_1()
+                        .text_xs()
+                        .child(
+                            div()
+                                .w(px(150.))
+                                .text_right()
+                                .text_color(rgb(muted()))
+                                .child(format!(
+                                    "{} in / {} out",
+                                    Self::format_bytes(*read),
+                                    Self::format_bytes(*written)
+                                )),
+                        )
+                        .child(div().flex_1().truncate().child(path.clone())),
+                );
+            }
+        }
         if !fd_report.repeated.is_empty() {
             rows = rows.child(div().pt_3().text_sm().child("Opened more than once"));
             for (path, count) in &fd_report.repeated {

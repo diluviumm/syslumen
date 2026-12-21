@@ -47,7 +47,16 @@ pub struct FdReport {
     /// When each descriptor was opened and (if it was) closed:
     /// (pid, fd, path, opened_ns, closed_ns), longest-lived first.
     pub lifetimes: Vec<(u32, i32, String, u64, Option<u64>)>,
+    /// Bytes read and written per path: (path, read, written), busiest
+    /// first.
+    pub io: Vec<(String, u64, u64)>,
 }
+
+/// Syscalls whose return value is the byte count of a read.
+const READERS: &[&str] = &["read", "pread64", "readv", "recvfrom", "recvmsg", "recv"];
+
+/// Syscalls whose return value is the byte count of a write.
+const WRITERS: &[&str] = &["write", "pwrite64", "writev", "sendto", "sendmsg", "send"];
 
 /// Builds the fd report by replaying every event of the trace.
 pub fn build(trace: &Trace) -> FdReport {
@@ -58,6 +67,7 @@ pub fn build(trace: &Trace) -> FdReport {
     // Descriptors currently open: (pid, fd) -> (path, opened_at).
     let mut live: HashMap<(u32, i32), (String, u64)> = HashMap::new();
     let mut lifetimes: Vec<(u32, i32, String, u64, Option<u64>)> = Vec::new();
+    let mut io: HashMap<String, (u64, u64)> = HashMap::new();
     for event in &trace.events {
         let fds = table.entry(event.pid).or_default();
         let mut last = None;
@@ -80,6 +90,18 @@ pub fn build(trace: &Trace) -> FdReport {
             && let Some(path) = last
         {
             *opens.entry(path.to_owned()).or_default() += 1;
+        }
+        // The return value of a read or write is its byte count.
+        if let Some(path) = last
+            && let Ret::Int(n) = &event.ret
+            && *n > 0
+        {
+            let entry = io.entry(path.to_owned()).or_default();
+            if READERS.contains(&name) {
+                entry.0 += *n as u64;
+            } else if WRITERS.contains(&name) {
+                entry.1 += *n as u64;
+            }
         }
         if event.kind == EventKind::Exit {
             exited.insert(event.pid);
@@ -120,11 +142,18 @@ pub fn build(trace: &Trace) -> FdReport {
             .then(a.1.cmp(&b.1))
     });
     lifetimes.truncate(50);
+    let mut io: Vec<(String, u64, u64)> = io
+        .into_iter()
+        .map(|(path, (read, written))| (path, read, written))
+        .collect();
+    io.sort_by(|a, b| (b.1 + b.2).cmp(&(a.1 + a.2)).then_with(|| a.0.cmp(&b.0)));
+    io.truncate(20);
     FdReport {
         table,
         exited,
         repeated,
         lifetimes,
+        io,
     }
 }
 
@@ -258,6 +287,19 @@ mod tests {
         );
         assert!(report.exited.is_empty());
         assert_eq!(report.repeated, vec![("/b".to_owned(), 2)]);
+    }
+
+    #[test]
+    fn io_counts_follow_read_and_write_returns() {
+        let text = "\
+1 10:00:00.000000 openat(AT_FDCWD</tmp>, \"/a\", O_RDONLY) = 3</a> <0.000001>
+1 10:00:00.000010 read(3</a>, \"x\", 10) = 4 <0.000001>
+1 10:00:00.000020 write(3</a>, \"y\", 10) = 6 <0.000001>
+1 10:00:00.000030 close(3</a>) = 0 <0.000001>
+";
+        let trace = crate::model::parse(text);
+        let report = build(&trace);
+        assert_eq!(report.io, vec![("/a".to_owned(), 4, 6)]);
     }
 
     #[test]

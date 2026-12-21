@@ -9,6 +9,20 @@ impl SyslumenApp {
         syslumen::model::export::format_dur(dur)
     }
 
+    /// A short byte count: B, KiB, MiB or GiB.
+    pub(super) fn format_bytes(bytes: u64) -> String {
+        let bytes = bytes as f64;
+        if bytes < 1024.0 {
+            format!("{bytes:.0} B")
+        } else if bytes < 1024.0 * 1024.0 {
+            format!("{:.1} KiB", bytes / 1024.0)
+        } else if bytes < 1024.0 * 1024.0 * 1024.0 {
+            format!("{:.1} MiB", bytes / 1024.0 / 1024.0)
+        } else {
+            format!("{:.2} GiB", bytes / 1024.0 / 1024.0 / 1024.0)
+        }
+    }
+
     pub(super) fn ret_text(event: &Event, text: &str) -> String {
         syslumen::model::export::ret_text(event, text)
     }

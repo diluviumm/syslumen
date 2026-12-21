@@ -24,6 +24,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- A "File I/O" section in the Summary: bytes read and written per path,
+  summed from the return values of read/write (and their families) on the
+  `-y`-annotated descriptors.
 - A "What stands out" section in the Summary: plain-word findings (waiting
   share, ENOENT path probing, EAGAIN loops, mmap churn, clock calls that
   missed the vDSO, the slowest syscall by time), computed once per trace
