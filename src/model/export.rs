@@ -122,7 +122,9 @@ h1{font-size:18px;margin:0 0 4px}.meta{color:#5c6672;font-size:12px;margin:0 0 1
 input{padding:6px 10px;width:min(360px,100%);margin:0 0 16px;border:1px solid #d3d8de;border-radius:6px}\
 table{border-collapse:collapse;font-size:12px;width:100%}\
 th,td{text-align:left;padding:3px 8px;border-bottom:1px solid #eef0f3;white-space:pre}\
-th{position:sticky;top:0;background:#f6f7f9}tr.hit td{background:#fff3c4}tr.err td{background:#fbe3e1}tr.hit.err td{background:#f7dcc0}td:nth-child(2){text-align:right}";
+th{position:sticky;top:0;background:#f6f7f9}tr.hit td{background:#fff3c4}tr.err td{background:#fbe3e1}tr.hit.err td{background:#f7dcc0}td:nth-child(2){text-align:right}\
+h2{font-size:13px;margin:18px 0 6px}ul.findings{padding-left:18px;font-size:12px;margin:0 0 6px}ul.findings li{margin:2px 0}\
+#s{margin-bottom:12px}#s td,#s th{text-align:right}#s td:first-child,#s th:first-child{text-align:left}";
 
 const HTML_SCRIPT: &str = "document.getElementById('q').addEventListener('input',function(e){\
 var q=e.target.value.toLowerCase();\
@@ -206,6 +208,7 @@ pub fn write_export(
             }
         }
         ExportFormat::Html => {
+            let summary = trace.summary();
             writeln!(out, "<!doctype html>")?;
             writeln!(
                 out,
@@ -216,10 +219,52 @@ pub fn write_export(
             writeln!(out, "<h1>{}</h1>", html_escape(label))?;
             writeln!(
                 out,
-                "<p class=\"meta\">{} of {} events visible</p>",
+                "<p class=\"meta\">{} of {} events visible · {} syscalls · {} errors</p>",
                 indices.len(),
-                trace.events.len()
+                trace.events.len(),
+                summary.syscalls,
+                summary.errors
             )?;
+            // The findings and the per-syscall table travel with the events,
+            // so a shared report is readable on its own.
+            let findings = super::insights::build(trace);
+            if !findings.is_empty() {
+                writeln!(out, "<h2>What stands out</h2><ul class=\"findings\">")?;
+                for finding in &findings {
+                    writeln!(out, "<li>{}</li>", html_escape(&finding.text))?;
+                }
+                writeln!(out, "</ul>")?;
+            }
+            writeln!(out, "<h2>Summary</h2>")?;
+            writeln!(
+                out,
+                "<table id=\"s\"><thead><tr><th>syscall</th><th>calls</th><th>total</th><th>p95</th><th>errors</th></tr></thead><tbody>"
+            )?;
+            let mut ranked: Vec<&super::NameAgg> = summary.by_name.iter().collect();
+            ranked.sort_by(|a, b| {
+                b.total_ns
+                    .cmp(&a.total_ns)
+                    .then_with(|| a.name.cmp(&b.name))
+            });
+            for agg in ranked.iter().take(30) {
+                writeln!(
+                    out,
+                    "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    html_escape(&agg.name),
+                    agg.count,
+                    format_dur(Some(agg.total_ns)),
+                    format_dur(Some(agg.percentile(0.95))),
+                    agg.errors
+                )?;
+            }
+            writeln!(out, "</tbody></table>")?;
+            if let Some(rows) = super::summary::parse_strace_c(text) {
+                writeln!(
+                    out,
+                    "<p class=\"meta\">{}</p>",
+                    html_escape(&summary.strace_c_note(&rows))
+                )?;
+            }
             writeln!(
                 out,
                 "<input id=\"q\" type=\"search\" placeholder=\"filter events...\" autocomplete=\"off\">"
@@ -318,6 +363,34 @@ mod tests {
             assert!(!out.is_empty(), "{format:?} wrote nothing");
             assert!(std::str::from_utf8(&out).is_ok(), "{format:?} is not UTF-8");
         }
+    }
+
+    #[test]
+    fn the_html_report_carries_the_summary_and_findings() {
+        let mut text = String::from(
+            "1 10:00:00.000000 openat(AT_FDCWD, \"/a<b>\", O_RDONLY) = 3 <0.000030>\n",
+        );
+        for i in 0..12 {
+            text.push_str(&format!(
+                "1 10:00:00.0000{i:02} openat(AT_FDCWD, \"/opt/lib{i}\", O_RDONLY) = -1 ENOENT (No such file or directory) <0.000010>\n"
+            ));
+        }
+        let trace = super::super::parse(&text);
+        let indices: Vec<u32> = (0..trace.events.len() as u32).collect();
+        let mut out = Vec::new();
+        write_export(&mut out, ExportFormat::Html, "t.log", &trace, &indices).unwrap();
+        let html = String::from_utf8(out).unwrap();
+        assert!(
+            html.contains("<h2>What stands out</h2>"),
+            "findings section"
+        );
+        assert!(html.contains("<h2>Summary</h2>"), "summary section");
+        assert!(
+            html.contains("Path probing"),
+            "the enoent finding is rendered"
+        );
+        assert!(!html.contains("/a<b>"), "event args must be escaped");
+        assert!(html.contains("a&lt;b&gt;"), "the escaped path is present");
     }
 
     #[test]

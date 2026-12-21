@@ -38,8 +38,12 @@ src/
 └── model/
     ├── mod.rs         module root
     ├── event.rs       Span, Event, Ret, EventFlags, ParseStats, Trace, TraceText
+    ├── category.rs    syscall families (io, file, memory, process, sync, network)
     ├── export.rs      CSV, JSON, Markdown, HTML and Chrome Trace exporters
     ├── diff.rs        per-syscall diff rows and the aligned sequence diff
+    ├── insights.rs    plain-word findings and futex contention
+    ├── net.rs         network activity (peers, failures, DNS names)
+    ├── payload.rs     buffer arguments: C escapes decoded, hex dump
     ├── parser.rs      strace line grammar, unfinished/resumed pairing, parallel chunks
     ├── perf.rs        perf script / ftrace enter-exit pairing
     ├── stack.rs       -k stack frame parsing

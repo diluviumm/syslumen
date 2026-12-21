@@ -26,6 +26,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- The HTML export opens with the "What stands out" findings and the
+  per-syscall summary (plus the `strace -c` comparison when the trace carries
+  its own table), so a shared report reads on its own before the event table.
 - The `time:` filter field matches the clock time as shown in the table
   (`time:16:50`), so a minute or an hour can be selected from the box.
 - The Diff tab's sequence view can jump between changed blocks with

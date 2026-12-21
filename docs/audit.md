@@ -187,3 +187,13 @@ state ownership).
       CLI flag (rendered with `man -l` to check the roff).
 - [x] README.id.md had drifted from README.md (10+ features missing); it now
       mirrors the English list, usage examples, exports and troubleshooting.
+
+## Round 5 - report and docs sweep (2026-12-21)
+
+- [x] The HTML export was an events table only; it now opens with the
+      findings and the per-syscall summary (and the `strace -c` note when the
+      trace has its own table), all escaped - a shared report reads on its own.
+- [x] docs/architecture.md was missing four model modules
+      (`category`, `insights`, `net`, `payload`).
+- [x] The FAQ explains futex and the newer filter fields.
+- [x] The man page examples show `--export`.

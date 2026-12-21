@@ -71,6 +71,7 @@ Show the version.
 .nf
 syslumen trace.log
 syslumen --tab timeline --sort duration:desc trace.log
+syslumen --export markdown events.md trace.log
 ssh host cat /var/log/app.log | syslumen -
 syslumen a.log b.log
 .fi

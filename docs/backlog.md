@@ -219,6 +219,13 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] README.id.md kept in sync with README.md (it had drifted: hex dump,
       futex, the network view, thread names, multi-window, exports and
       troubleshooting were missing). **[S]**
+- [x] The HTML report carries the "What stands out" findings, the per-syscall
+      summary and the embedded `strace -c` note before the filterable event
+      table (it was events only). **[M]**
+- [x] docs/architecture.md lists the newer model modules (category, insights,
+      net, payload). **[S]**
+- [x] The FAQ covers futex (why it dominates, what the contention section
+      shows) and the `cat:` / `time:` fields. **[S]**
 - [x] Architecture doc kept in sync (it is updated per change now). **[S]**
 
 ## Parked

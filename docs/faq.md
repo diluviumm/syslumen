@@ -47,8 +47,16 @@ turn it off in Settings (or delete `last_file` in the config).
 
 **A filter hides everything.** `Esc` in the search box clears it, or press the
 `x` at the right of the filter bar. Field filters are `pid:`, `syscall:`,
-`path:`, `errno:`; a leading `-` excludes (`-ENOENT`); `re:` enables a regex
-(case-insensitive with an inline flag: `re:(?i)open.*`).
+`path:`, `errno:`, `cat:` (the syscall family: io, file, memory, process,
+sync, network) and `time:` (the clock time shown in the table); a leading `-`
+excludes (`-ENOENT`); `re:` enables a regex (case-insensitive with an inline
+flag: `re:(?i)open.*`).
+
+**futex dominates my trace.** futex is how Linux implements locks and thread
+sleeps, so a thread waiting on a mutex shows up as `futex(FUTEX_WAIT)`. The
+Summary's "Futex contention" section groups the waits by address (waits,
+threads and total time) and a row filters the events to that address. The
+address-to-lock mapping is a userspace fact strace cannot see.
 
 **Where did my bookmark go?** Bookmarks and notes are stored per trace file
 name in the config. Moving or renaming the trace starts a fresh set.
