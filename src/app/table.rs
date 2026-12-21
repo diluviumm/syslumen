@@ -265,6 +265,11 @@ impl SyslumenApp {
                         let is_selected = selected_index == Some(event_index);
                         let is_multi = multi.contains(&event_index);
                         let is_match = search_hits.binary_search(&(event_index as u32)).is_ok();
+                        // Build the row's texts once: each is shown in a cell
+                        // and repeated in the aria label.
+                        let time_text = Self::format_time(event.t_ns);
+                        let name_text = event.name.as_str(text);
+                        let ret_string = Self::ret_text(event, text);
                         let background = if is_selected {
                             selected()
                         } else if is_multi {
@@ -353,7 +358,7 @@ impl SyslumenApp {
                                             .w(px(widths[0]))
                                             .flex_shrink_0()
                                             .truncate()
-                                            .child(Self::format_time(event.t_ns))
+                                            .child(time_text.clone())
                                             .into_any_element(),
                                         ColumnId::Pid => div()
                                             .w(px(widths[1]))
@@ -369,7 +374,7 @@ impl SyslumenApp {
                                                 "{}{}{}",
                                                 if is_bookmarked { "★ " } else { "" },
                                                 if is_noted { "✎ " } else { "" },
-                                                event.name.as_str(text)
+                                                name_text
                                             ))
                                             .into_any_element(),
                                         ColumnId::Args => div()
@@ -383,7 +388,7 @@ impl SyslumenApp {
                                             .flex_shrink_0()
                                             .text_right()
                                             .truncate()
-                                            .child(Self::ret_text(event, text))
+                                            .child(ret_string.clone())
                                             .into_any_element(),
                                         ColumnId::Duration => div()
                                             .w(px(widths[4]))
@@ -418,12 +423,7 @@ impl SyslumenApp {
                         row = row
                             .role(Role::Row)
                             .aria_selected(selected_index == Some(event_index))
-                            .aria_label(format!(
-                                "{} {} {}",
-                                Self::format_time(event.t_ns),
-                                event.name.as_str(text),
-                                Self::ret_text(event, text)
-                            ));
+                            .aria_label(format!("{} {} {}", time_text, name_text, ret_string));
                         row
                     })
                     .collect::<Vec<_>>()

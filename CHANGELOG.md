@@ -8,6 +8,9 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Changed
 
+- The events table formats each row's texts once (they were built twice,
+  for the cells and the aria label) and the Summary no longer clones its
+  rows every frame. Same output, less work per frame.
 - `SyslumenApp`'s 105 fields are grouped into `UiState`, `SessionState` and
   `Caches` (same behaviour, checked by the compiler and the full test suite).
 - The diff algorithm moved into the library (`model::diff`) together with its

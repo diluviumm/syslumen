@@ -79,10 +79,9 @@ impl SyslumenApp {
             .max(1) as f32;
         let summary_sort = self.ui.summary_sort;
         let limit = self.ui.summary_limit;
-        let shown: Vec<NameAgg> = ordered_rows(&self.session.summary.by_name, summary_sort)
+        let shown: Vec<&NameAgg> = ordered_rows(&self.session.summary.by_name, summary_sort)
             .into_iter()
             .take(limit)
-            .cloned()
             .collect();
         let marker = |column: SummaryColumn| match summary_sort {
             Some((active, ascending)) if active == column => {

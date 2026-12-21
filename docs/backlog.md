@@ -145,8 +145,11 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Bench the diff algorithm: it now lives in the library
       (`model::diff`) and is benched in `benches/diff.rs` (20k events ≈ 3.8 ms).
 - [ ] Frame-time overlay in debug builds (measure before optimizing). **[S]**
-- [ ] Audit every render path for per-frame clones and allocations (the
-      header clone was one; the table, detail and timeline are next). **[M]**
+- [x] Audit every render path for per-frame clones and allocations: the
+      events table formatted each row's time/name/return twice (cell + aria
+      label) and the Summary cloned up to 40 `NameAgg` (each with its
+      histogram) per frame; both fixed. Timeline, detail and chrome only
+      clone `Arc`s or small structs. **[M]**
 - ~~Debounce the filter input~~: already there. `schedule_filter` coalesces
   keystrokes with a 120 ms generation-checked timer, so a large trace is
   filtered once, not per key.

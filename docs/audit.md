@@ -172,6 +172,11 @@ state ownership).
 - [x] The findings can be copied as text.
 - [x] ROADMAP.md was stale (it listed finished work under Later); it now
       points to the backlog.
+- [x] Render-path audit: the events table built each row's time, name and
+      return text twice (cell and aria label), and the Summary cloned up to
+      40 `NameAgg` per frame (each carries a 48-bucket histogram). Both now
+      compute once; the timeline, detail and chrome clones are `Arc` or small
+      structs only.
 - [ ] Waiting calls are not separated in "Slowest calls" (the competitor
       hides them by default). Queued.
 - [ ] No next/previous changed-block navigation in the Diff tab. Queued.
