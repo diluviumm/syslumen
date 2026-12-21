@@ -24,6 +24,10 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
+- A "What stands out" section in the Summary: plain-word findings (waiting
+  share, ENOENT path probing, EAGAIN loops, mmap churn, clock calls that
+  missed the vDSO, the slowest syscall by time), computed once per trace
+  generation.
 - The detail pane shows a hex + ASCII dump of the buffer argument of the
   data-carrying syscalls (read, write, send/recv, getdents64, ...).
 - Thread names set with `prctl(PR_SET_NAME)` label the timeline lanes and

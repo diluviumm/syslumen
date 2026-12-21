@@ -209,6 +209,22 @@ impl SyslumenApp {
                     ),
                 ),
         );
+        let insights = self.caches.insights.get(self.session.trace_generation, || {
+            insights::build(&self.session.trace)
+        });
+        if !insights.is_empty() {
+            rows = rows.child(div().pt_3().text_sm().child("What stands out"));
+            for insight in insights {
+                rows = rows.child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .text_xs()
+                        .child(div().text_color(rgb(accent())).child("-"))
+                        .child(div().flex_1().child(insight.text.clone())),
+                );
+            }
+        }
         rows = rows.child(div().pt_3().text_sm().child("Slowest calls"));
         if self.session.slowest.is_empty() {
             rows = rows.child(

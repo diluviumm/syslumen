@@ -16,7 +16,7 @@ use gpui::{
 };
 use syslumen::model::{
     AppendState, Event, EventFlags, EventKind, NameAgg, Ret, Summary, Trace, TraceText,
-    errno_description, fds, parse_stack, payload, proctree,
+    errno_description, fds, insights, parse_stack, payload, proctree,
 };
 
 mod cache;
@@ -353,6 +353,7 @@ struct SessionState {
 /// Derived values, rebuilt when the trace generation changes.
 struct Caches {
     fd_report: cache::TraceCache<fds::FdReport>,
+    insights: cache::TraceCache<Vec<insights::Insight>>,
     process_tree: cache::TraceCache<Vec<proctree::ProcessNode>>,
     exec_times: cache::TraceCache<Vec<(String, u64, usize)>>,
     retry_loops: cache::TraceCache<Vec<(u32, String, usize, usize)>>,
@@ -503,6 +504,7 @@ impl SyslumenApp {
             },
             caches: Caches {
                 fd_report: cache::TraceCache::default(),
+                insights: cache::TraceCache::default(),
                 process_tree: cache::TraceCache::default(),
                 exec_times: cache::TraceCache::default(),
                 retry_loops: cache::TraceCache::default(),
