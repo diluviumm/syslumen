@@ -1,6 +1,7 @@
 # Roadmap
 
-Not a promise, just the current direction.
+Not a promise, just the current direction. The full candidate pool lives in
+[docs/backlog.md](docs/backlog.md).
 
 ## Next
 
@@ -9,9 +10,7 @@ Not a promise, just the current direction.
 
 ## Later
 
-- Workspace with several traces open at once.
-- More input formats (bpftrace).
-- Distribution packages beyond the AppImage.
+- More input formats (bpftrace), once a real sample exists to parse honestly.
 
 ## Done
 
