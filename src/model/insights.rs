@@ -262,20 +262,24 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
         });
     }
     // Long silences: a hang often shows as no syscall finishing at all.
-    // Measured from the END of the previous call (t + duration), so a long
-    // blocking call with -T does not count as silence. Only for traces whose
-    // events are time-ordered: a merged trace can jump between sources.
-    let mut prev_end: Option<u64> = None;
+    // Measured against the frontier (the latest end time of any call so far),
+    // so a long blocking call with -T and interleaved threads are not gaps.
+    // Skipped when the event times go backwards: a merged trace can jump
+    // between sources.
+    let mut prev_start: Option<u64> = None;
+    let mut frontier: Option<u64> = None;
     let mut silent_gaps = 0usize;
     let mut longest_gap = (0u64, 0u64);
     let mut ordered = true;
     for event in &trace.events {
-        if let Some(end) = prev_end {
-            if event.t_ns < end {
-                ordered = false;
-                break;
-            }
-            let gap = event.t_ns - end;
+        if let Some(prev) = prev_start
+            && event.t_ns < prev
+        {
+            ordered = false;
+            break;
+        }
+        if let Some(end) = frontier {
+            let gap = event.t_ns.saturating_sub(end);
             if gap >= SILENT_GAP_NS {
                 silent_gaps += 1;
                 if gap > longest_gap.0 {
@@ -283,7 +287,9 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
                 }
             }
         }
-        prev_end = Some(event.t_ns + event.dur_ns.unwrap_or(0));
+        let end = event.t_ns + event.dur_ns.unwrap_or(0);
+        frontier = Some(frontier.map_or(end, |frontier| frontier.max(end)));
+        prev_start = Some(event.t_ns);
     }
     if ordered && silent_gaps > 0 {
         out.push(Insight {
@@ -492,6 +498,21 @@ mod tests {
         );
         let kinds: Vec<&str> = build(&trace).iter().map(|i| i.kind).collect();
         assert!(!kinds.contains(&"gap"), "{kinds:?}");
+    }
+
+    #[test]
+    fn a_gap_after_an_interleaved_thread_is_still_found() {
+        // Thread 2 acts inside thread 1's 2 s call, then everyone is silent.
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 poll([{fd=3}], 1, 2000) = 0 (Timeout) <2.000000>\n\
+             2 10:00:00.500000 read(4, \"x\", 1) = 1 <0.000010>\n\
+             1 10:00:03.000000 read(3, \"y\", 1) = 1 <0.000010>\n",
+        );
+        let insight = build(&trace)
+            .into_iter()
+            .find(|i| i.kind == "gap")
+            .expect("gap insight");
+        assert!(insight.text.contains("1.00 s"), "{}", insight.text);
     }
 
     #[test]
