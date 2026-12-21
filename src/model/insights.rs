@@ -52,6 +52,22 @@ const WAITING: &[&str] = &[
 /// A silence longer than this between two events is worth flagging.
 const SILENT_GAP_NS: u64 = 100_000_000;
 
+/// Argument markers that usually mean a credential is in the trace. The
+/// finding never repeats the value, only the kind, so the warning itself is
+/// safe to share.
+const SECRET_MARKERS: &[(&str, &str)] = &[
+    ("password=", "password"),
+    ("passwd=", "password"),
+    ("--password", "password"),
+    ("token=", "token"),
+    ("--token", "token"),
+    ("secret=", "secret"),
+    ("api_key=", "api key"),
+    ("apikey=", "api key"),
+    ("authorization: bearer", "bearer token"),
+    ("private key-----", "private key"),
+];
+
 /// The waits on one futex address: how many, how long, from which threads.
 #[derive(Default)]
 struct FutexWait {
@@ -280,6 +296,33 @@ pub fn build(trace: &Trace) -> Vec<Insight> {
             ),
         });
     }
+    // Credentials in the arguments: warn before the trace is shared. The
+    // values themselves are never repeated.
+    let mut secrets: HashMap<&str, usize> = HashMap::new();
+    for event in &trace.events {
+        let args = event.args.as_str(text);
+        for (marker, label) in SECRET_MARKERS {
+            if super::query::contains_ci(args, marker) {
+                *secrets.entry(label).or_default() += 1;
+                break;
+            }
+        }
+    }
+    if !secrets.is_empty() {
+        let total: usize = secrets.values().sum();
+        let mut kinds: Vec<String> = secrets
+            .iter()
+            .map(|(label, count)| format!("{label} {count}x"))
+            .collect();
+        kinds.sort();
+        out.push(Insight {
+            kind: "secret",
+            text: format!(
+                "{total} argument(s) look like credentials ({}) - redact them before sharing this trace or its exports.",
+                kinds.join(", ")
+            ),
+        });
+    }
     if denied_total > 0 {
         let (top, count) = top_of(&denied);
         out.push(Insight {
@@ -439,6 +482,34 @@ mod tests {
             .expect("gap insight");
         assert!(insight.text.contains("2.50 s"), "{}", insight.text);
         assert!(insight.text.contains("10:00:00.000"), "{}", insight.text);
+    }
+
+    #[test]
+    fn a_long_call_with_a_duration_is_not_a_silent_gap() {
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 poll([{fd=3}], 1, 2000) = 0 (Timeout) <2.000010>\n\
+             1 10:00:02.000010 read(3, \"y\", 1) = 1 <0.000010>\n",
+        );
+        let kinds: Vec<&str> = build(&trace).iter().map(|i| i.kind).collect();
+        assert!(!kinds.contains(&"gap"), "{kinds:?}");
+    }
+
+    #[test]
+    fn flags_credentials_without_repeating_them() {
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 execve(\"/usr/bin/mysql\", [\"mysql\", \"-u\", \"root\", \"--password=hunter2\"], 0x1) = 0 <0.000010>\n\
+             1 10:00:00.000020 write(4, \"Authorization: Bearer abc123\", 30) = 30 <0.000010>\n\
+             1 10:00:00.000030 read(3, \"plain\", 5) = 5 <0.000010>\n",
+        );
+        let insight = build(&trace)
+            .into_iter()
+            .find(|i| i.kind == "secret")
+            .expect("secret insight");
+        assert!(insight.text.contains("2 argument(s)"), "{}", insight.text);
+        assert!(insight.text.contains("password 1x"), "{}", insight.text);
+        assert!(insight.text.contains("bearer token 1x"), "{}", insight.text);
+        assert!(!insight.text.contains("hunter2"), "{}", insight.text);
+        assert!(!insight.text.contains("abc123"), "{}", insight.text);
     }
 
     #[test]

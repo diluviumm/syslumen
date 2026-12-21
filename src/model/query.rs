@@ -61,9 +61,9 @@ enum Token {
 const NUMERIC_FIELDS: [&str; 6] = ["duration", "dur", "pid", "tid", "thread", "line"];
 
 /// Fields that accept `key=value` as a shorthand for `key:value`.
-const TEXT_FIELDS: [&str; 13] = [
+const TEXT_FIELDS: [&str; 14] = [
     "pid", "tid", "thread", "syscall", "name", "path", "arg", "args", "errno", "error", "cat",
-    "category", "time",
+    "category", "time", "fd",
 ];
 
 fn tokenize(query: &str) -> Vec<Token> {
@@ -287,6 +287,12 @@ impl QueryTerm {
                 // The clock time as shown in the table ("16:50"), so a minute
                 // or an hour can be selected without brushing the timeline.
                 "time" => contains_ci(&format_time(event.t_ns), value),
+                // The descriptor an event names first, by the same rule as
+                // the fd jump (`[` / `]`): the -y annotation, else the fd
+                // argument, else the returned descriptor of an open.
+                "fd" => {
+                    super::fds::event_fd(event, text).is_some_and(|fd| fd.to_string() == *value)
+                }
                 _ => {
                     contains_ci(event.name.as_str(text), key)
                         || contains_ci(event.args.as_str(text), key)
@@ -373,5 +379,29 @@ mod tests {
         // `time:` matches the clock time as displayed ("10:00").
         assert_eq!(names("time:10:00").len(), 4);
         assert!(names("time:23:59").is_empty());
+    }
+
+    #[test]
+    fn fd_field_matches_the_descriptor_an_event_names() {
+        let trace = crate::model::parse(
+            "1 10:00:00.000000 read(3, \"x\", 1) = 1\n\
+             1 10:00:00.000010 socket(AF_INET, SOCK_STREAM, 0) = 5\n\
+             1 10:00:00.000020 openat(AT_FDCWD, \"/a\", O_RDONLY) = 4\n\
+             1 10:00:00.000030 close(3) = 0\n",
+        );
+        let text = trace.text.as_str();
+        let names = |query: &str| -> Vec<String> {
+            let matcher = QueryMatcher::new(query);
+            trace
+                .events
+                .iter()
+                .filter(|event| matcher.matches(event, text))
+                .map(|event| event.name.as_str(text).to_owned())
+                .collect()
+        };
+        assert_eq!(names("fd:3"), vec!["read", "close"]);
+        assert_eq!(names("fd:5"), vec!["socket"]);
+        assert_eq!(names("fd=4"), vec!["openat"]);
+        assert!(names("fd:99").is_empty());
     }
 }

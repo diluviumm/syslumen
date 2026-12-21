@@ -26,8 +26,14 @@ All notable changes to Syslumen are documented here. The format follows
 
 ### Added
 
-- `strace -tt` timestamps that carry a date (`2026-12-21 10:00:00.123456`, what
-  strace prints after a midnight rollover) are parsed like plain times.
+- The `fd:` filter field matches the descriptor an event names first (the
+  same rule as the `[` / `]` fd jump), so one descriptor's whole life can be
+  listed from the box.
+- A "credentials" finding: arguments that look like a password, token, secret,
+  API key, bearer token or private key are counted and named by kind (never
+  repeated), as a warning before the trace or its export is shared.
+- Timestamps prefixed with a date (`2026-12-21 10:00:00.123456`) are parsed
+  like plain times, so date-stamped trace files open cleanly.
 - A "silent gaps" finding: stretches over 100 ms with no syscall finishing,
   measured from the end of the previous call (a long blocking call with `-T`
   does not count). It points at the longest one; merged traces whose events

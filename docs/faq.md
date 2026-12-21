@@ -37,6 +37,10 @@ files separately or split the trace with `split`/`head`. A single file above
 **"failed to read ...".** Check the path and permissions. Piping through
 `syslumen -` avoids the file entirely.
 
+**The trace is gzipped (`.gz`).** Syslumen reads text, so decompress on the way
+in: `zcat trace.log.gz | syslumen -` (same for `.zst`: `zstd -dc`, `.xz`: `xz -dc`).
+Follow mode works on the pipe too.
+
 **The window is blank or fails to start.** Syslumen needs a Wayland or X11
 display and Vulkan. On a headless machine try `Xvfb :99 & DISPLAY=:99 syslumen`.
 
@@ -48,7 +52,8 @@ turn it off in Settings (or delete `last_file` in the config).
 **A filter hides everything.** `Esc` in the search box clears it, or press the
 `x` at the right of the filter bar. Field filters are `pid:`, `syscall:`,
 `path:`, `errno:`, `cat:` (the syscall family: io, file, memory, process,
-sync, network) and `time:` (the clock time shown in the table); a leading `-`
+sync, network), `fd:` (a descriptor, by the same rule as the fd jump) and `time:`
+(the clock time shown in the table); a leading `-`
 excludes (`-ENOENT`); `re:` enables a regex (case-insensitive with an inline
 flag: `re:(?i)open.*`).
 

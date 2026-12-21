@@ -6,8 +6,8 @@ Nothing here is a promise; it is the pool to pick from.
 
 ## Product and input
 
-- [x] `strace -tt` timestamps with a date prefix (`2026-12-21 10:00:00.123456`)
-      parse; strace prints the date after a midnight rollover. **[S]**
+- [x] Timestamps with a date prefix (`2026-12-21 10:00:00.123456`) parse like
+      plain times. **[S]**
 - [x] A "silent gaps" finding (no syscall finished for over 100 ms, measured
       from the end of the previous call; skipped when events are not ordered). **[S]**
 - [x] Workspace with several traces open at once (tabs or windows). **[L]**
@@ -59,6 +59,11 @@ Nothing here is a promise; it is the pool to pick from.
       total time on the worst one (a hint for lock debugging). **[S]**
 - [x] The `strace -c` table embedded in the trace is parsed and compared with
       the computed counts; disagreements are named in the Summary. **[M]**
+- [x] A "credentials" finding: arguments that look like a password, token,
+      secret, API key, bearer token or private key are counted by kind (the
+      values are never repeated) as a warning before sharing the trace. **[S]**
+- [x] `fd:` filter field: the descriptor an event names first, by the same rule
+      as the `[` / `]` fd jump. **[S]**
 - [x] Errors grouped by errno carry a plain-word meaning next to each group
       (from `errno_description`). **[S]**
 - [x] For an ENOENT chain, the finding names where the path was finally
@@ -232,6 +237,8 @@ Nothing here is a promise; it is the pool to pick from.
       net, payload). **[S]**
 - [x] The FAQ covers futex (why it dominates, what the contention section
       shows) and the `cat:` / `time:` fields. **[S]**
+- [x] FAQ: gzipped traces are read through a pipe (`zcat trace.gz | syslumen -`,
+      same for `zst`/`xz`); no new dependency. **[S]**
 - [x] Architecture doc kept in sync (it is updated per change now). **[S]**
 
 ## Parked
