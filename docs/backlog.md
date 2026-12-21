@@ -189,6 +189,8 @@ Nothing here is a promise; it is the pool to pick from.
 - [x] Fuzz targets for the exporters and the flame graph. **[S]**
 - [x] End-to-end follow test: append to a file and assert the table grows.
       **[M]**
+- [x] The futex row click (filter to that address) is a tested app method
+      (`filter_futex`), not an anonymous closure. **[S]**
 - [x] Coverage gate in CI: `cargo llvm-cov --fail-under-lines 72`
       (measured 76.1% on 2026-12-19).
 - [x] Mutation testing in CI: a weekly `mutants.yml` runs cargo-mutants on the

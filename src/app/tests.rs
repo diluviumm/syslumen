@@ -1111,6 +1111,40 @@ fn filter_history_moves_back_and_forward(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn a_futex_row_filters_to_that_address(cx: &mut gpui::TestAppContext) {
+    let trace = syslumen::model::parse(
+        "1 10:00:00.000000 futex(0x7f00, FUTEX_WAIT_PRIVATE, 1, NULL) = 0 <0.010000>\n\
+         2 10:00:00.010000 futex(0x7f00, FUTEX_WAKE_PRIVATE, 1) = 0 <0.000010>\n\
+         1 10:00:00.020000 futex(0x8a00, FUTEX_WAIT_PRIVATE, 1, NULL) = 0 <0.020000>\n\
+         1 10:00:00.040000 read(3, \"x\", 1) = 1 <0.000001>\n",
+    );
+    let window = cx.add_window(|_, cx| {
+        SyslumenApp::new(
+            Some(trace),
+            "futex.log",
+            Tab::Summary,
+            None,
+            false,
+            None,
+            cx,
+        )
+    });
+    window
+        .update(cx, |app, _, _| {
+            app.filter_futex("0x7f00");
+            assert_eq!(app.session.query, "futex 0x7f00");
+            assert_eq!(app.ui.tab, Tab::Events);
+            let text = app.session.trace.text.as_str();
+            assert_eq!(app.session.visible.len(), 2, "only the two 0x7f00 waits");
+            assert!(app.session.visible.iter().all(|&i| {
+                let event = &app.session.trace.events[i as usize];
+                event.name.as_str(text) == "futex" && event.args.as_str(text).contains("0x7f00")
+            }));
+        })
+        .unwrap();
+}
+
+#[gpui::test]
 fn dropping_a_file_can_merge_it(cx: &mut gpui::TestAppContext) {
     let trace = syslumen::model::parse(include_str!("../../samples/demo.log"));
     let window = cx.add_window(|_, cx| {

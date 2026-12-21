@@ -818,6 +818,13 @@ impl SyslumenApp {
         self.session.last_filter = Some(state);
     }
 
+    /// Shows the events that mention one futex address in the table.
+    pub(super) fn filter_futex(&mut self, addr: &str) {
+        self.session.query = format!("futex {addr}");
+        self.apply_filter();
+        self.ui.tab = Tab::Events;
+    }
+
     /// Coalesces keystrokes so a large trace is filtered once, not per key.
     pub(super) fn schedule_filter(&mut self, cx: &mut Context<Self>) {
         self.session.filter_generation += 1;

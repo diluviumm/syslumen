@@ -291,11 +291,7 @@ impl SyslumenApp {
                             .hover(|style| style.bg(rgb(palette().hover))),
                         entity.clone(),
                         focusable,
-                        move |this, _cx| {
-                            this.session.query = format!("futex {addr}");
-                            this.apply_filter();
-                            this.ui.tab = Tab::Events;
-                        },
+                        move |this, _cx| this.filter_futex(&addr),
                     )
                     .focus(|style| style.border_color(rgb(accent())).bg(rgb(palette().hover)))
                     .aria_label(format!("Filter the events of futex address {}", wait.addr))
