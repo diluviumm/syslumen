@@ -55,8 +55,8 @@ Nothing here is a promise; it is the pool to pick from.
       total time on the worst one (a hint for lock debugging). **[S]**
 - [x] The `strace -c` table embedded in the trace is parsed and compared with
       the computed counts; disagreements are named in the Summary. **[M]**
-- [ ] Errors grouped by errno with a plain-word meaning per group
-      (`errno_description` already exists in the model). **[S]**
+- [x] Errors grouped by errno carry a plain-word meaning next to each group
+      (from `errno_description`). **[S]**
 - [ ] For an ENOENT chain, show where the path was finally found (the later
       successful open of the same basename). **[M]**
 - [ ] Futex table: every waited-on address with its threads and total time

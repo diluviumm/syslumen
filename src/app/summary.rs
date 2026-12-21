@@ -372,7 +372,13 @@ impl SyslumenApp {
                 .focus(|style| style.border_color(rgb(accent())).bg(rgb(palette().hover)))
                 .aria_label(format!("Filter by errno {name}"))
                 .child(div().w(px(140.)).child(name.clone()))
-                .child(div().text_color(rgb(error_text())).child(count.to_string())),
+                .child(div().text_color(rgb(error_text())).child(count.to_string()))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_color(rgb(muted()))
+                        .child(syslumen::model::errno_description(name).unwrap_or("")),
+                ),
             );
         }
         let sort_cell = |label: &'static str, column: SummaryColumn, width: f32| {
