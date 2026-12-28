@@ -84,6 +84,7 @@ mod tests {
     use super::cleanup_stale_run_dirs;
 
     #[test]
+    #[cfg_attr(miri, ignore = "creates and removes directories on disk")]
     fn stale_run_dirs_are_cleaned_but_live_ones_stay() {
         let base = std::env::temp_dir();
         // A pid that cannot be alive on Linux (max is 2^22 by default).
