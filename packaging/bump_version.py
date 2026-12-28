@@ -4,8 +4,8 @@
 Cargo.toml, the man page header and a new CHANGELOG section. Cargo.lock updates
 itself on the next build. Dry-run by default:
 
-    packaging/bump_version.py 0.6.0
-    packaging/bump_version.py 0.6.0 --write
+    packaging/bump_version.py 0.2.0
+    packaging/bump_version.py 0.2.0 --write
 """
 
 import datetime
