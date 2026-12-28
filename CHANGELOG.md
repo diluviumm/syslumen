@@ -6,7 +6,11 @@ All notable changes to Syslumen are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-21
+## [0.1.0] - 2026-12-29
+
+The first public release. Everything was developed in a private series first;
+0.1.0 is that series' complete feature set at the point of publication. The
+entries below (0.5.23 and older) record the private development history.
 
 ### Changed
 
@@ -322,6 +326,8 @@ All notable changes to Syslumen are documented here. The format follows
 
 - `mutants.out/` and `mutants.out.old/` mutation-test scratch output from the
   repository (they stay on disk, now ignored).
+
+**Private development series** (pre-public; kept for reference)
 
 ## [0.5.23] - 2026-12-19
 
