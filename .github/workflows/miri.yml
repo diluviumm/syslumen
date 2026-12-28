@@ -1,0 +1,23 @@
+name: Miri
+
+# Weekly, and on demand: Miri interprets every test, so an hour-long job like
+# this one does not belong in the per-push pipeline. The push CI keeps the
+# fast checks; undefined behaviour gets this slower sweep.
+on:
+  schedule:
+    - cron: "47 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  miri:
+    name: Miri
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: nightly
+          components: miri, rust-src
+      - name: Undefined behaviour in the model
+        run: cargo miri test --lib --no-default-features
