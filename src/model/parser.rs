@@ -1133,6 +1133,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "builds and parses 50k events; throughput, not UB")]
     fn cancellation_stops_the_parse() {
         let mut text = String::new();
         for i in 0..50_000u32 {
@@ -1156,6 +1157,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "20k events and the demo trace; throughput, not UB")]
     fn parallel_parsing_matches_sequential() {
         assert_same(include_str!("../../samples/demo.log"), 3);
         assert_same(include_str!("../../samples/demo.log"), 7);
@@ -1199,6 +1201,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "200 random parses; throughput, not UB")]
     fn parallel_parsing_matches_sequential_on_random_lines() {
         const PIECES: &[&str] = &[
             "1 10:00:00.000000 ",

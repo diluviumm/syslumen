@@ -44,7 +44,11 @@ CI fails below 72% lines.
 unfinished/resumed pairs; it runs on stable as part of `cargo test`.
 
 Miri (nightly) checks the model for undefined behavior. The memory-mapped
-tests are skipped because Miri does not implement `mmap`:
+tests are skipped because Miri does not implement `mmap`, and the four
+throughput stress tests (50k-event cancellation, 20k-event parallel parse, the
+200-iteration random parser and Myers loops) carry `#[cfg_attr(miri, ignore)]`:
+they measure speed, not undefined behavior, and would each take the
+interpreter many minutes. In CI, Miri runs weekly in `miri.yml`:
 
 ```sh
 rustup +nightly component add miri

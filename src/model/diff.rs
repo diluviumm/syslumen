@@ -453,6 +453,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "200 Myers runs; throughput, not UB")]
     fn random_alignments_are_valid_and_shortest() {
         let alphabet = ["a", "b", "c", "d"];
         let mut rng = Rng(0xdead_beef);
